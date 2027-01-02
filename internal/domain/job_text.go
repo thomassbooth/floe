@@ -25,24 +25,25 @@ func quoted(said heard.Text, reader heard.Sandbox, more string) string {
 	return "> " + strings.ReplaceAll(text, "\n", "\n> ") + cut
 }
 
-// called names an agent's window where floe types it into another: by its number, as its
-// name can be any words of the agent, or of whatever else runs there.
-func (p Party) called() string {
-	return cmp.Or(p.Target(), "a window that has closed")
+// called names an agent's window for a reader: by its name, or if that is from a sandbox that
+// the reader is not in, by its number.
+func (p Party) called(reader heard.Sandbox) string {
+	return p.Name.Or(reader, cmp.Or(p.Target(), "a window that has closed"))
 }
 
 // brief is what floe types into an agent to hand it a task of the job.
 func (j *Job) brief(t Task, out outside) string {
 	var b strings.Builder
+	reader := out.place(t.Agent.Pane)
 	from := "the user"
 	switch {
 	// Who wrote the task is not known: its leader, the user, or another agent.
 	case j.Name != "" && j.Leader.IsUser():
 		from = fmt.Sprintf("the job %q", j.Name)
 	case j.Name != "":
-		from = fmt.Sprintf("the job %q, which the agent in %s leads", j.Name, j.Leader.called())
+		from = fmt.Sprintf("the job %q, which the agent in %s leads", j.Name, j.Leader.called(reader))
 	case !j.Leader.IsUser():
-		from = "the agent in " + j.Leader.called() + " and not the user"
+		from = "the agent in " + j.Leader.called(reader) + " and not the user"
 	}
 	fmt.Fprintf(&b, "[floe] Your task %q, from %s:\n\n%s\n", t.Name, from, t.Prompt)
 	if j.Goal != "" {
@@ -56,7 +57,7 @@ func (j *Job) brief(t Task, out outside) string {
 		if !ok {
 			continue
 		}
-		fmt.Fprintf(&b, "\nWhat came before it, %q by %s, reported:\n%s\n", first.Name, first.Agent.called(), quoted(first.Report, out.place(t.Agent.Pane), "floe task show "+shellQuote(first.Name)))
+		fmt.Fprintf(&b, "\nWhat came before it, %q by %s, reported:\n%s\n", first.Name, first.Agent.called(reader), quoted(first.Report, reader, "floe task show "+shellQuote(first.Name)))
 	}
 	if scope := out.Scope(t); t.Worktree != "" && scope.Limits() {
 		b.WriteString("\nOnce you say that it is finished, floe looks at what changed in your worktree since now, committed or not.")
@@ -228,7 +229,7 @@ func (j Job) Charge(by Party) string {
 	var b strings.Builder
 	begun := ""
 	if !by.IsUser() {
-		begun = ", which the agent in " + by.called() + " began and not the user"
+		begun = ", which the agent in " + by.known() + " began and not the user"
 	}
 	fmt.Fprintf(&b, "[floe] You lead the job %q%s. Its goal is:\n%s\n", j.Name, begun, j.Goal)
 	if len(j.Tasks) == 0 {
@@ -335,9 +336,9 @@ func plural(n int, one, more string) string {
 }
 
 // told is how a leader is told of a task: one of a job with a name need not be from it.
-func (j *Job) told(t Task) string {
+func (j *Job) told(t Task, reader heard.Sandbox) string {
 	if j.Name == "" {
-		return fmt.Sprintf("The task %q you gave %s", t.Name, t.Agent.called())
+		return fmt.Sprintf("The task %q you gave %s", t.Name, t.Agent.called(reader))
 	}
 	where := ""
 	if target := t.Agent.Target(); target != "" {
@@ -356,13 +357,15 @@ type Asked struct {
 func (js *Jobs) Ask(asked []Asked) string {
 	var b strings.Builder
 	for _, a := range asked {
-		q, ok := a.Question.Within(js.place(js.jobOf(a.Task).Leader.Pane))
+		j := js.jobOf(a.Task)
+		reader := js.place(j.Leader.Pane)
+		q, ok := a.Question.Within(reader)
 		if !ok {
-			fmt.Fprintf(&b, "%s waits for the user's answer to what it asks. %s\n", js.jobOf(a.Task).told(a.Task), withheld)
+			fmt.Fprintf(&b, "%s waits for the user's answer to what it asks. %s\n", j.told(a.Task, reader), withheld)
 			continue
 		}
 		fmt.Fprintf(&b, "%s waits for your answer. Its agent asks:\n%s\nTo answer, run: %s\n",
-			js.jobOf(a.Task).told(a.Task), quoted(heard.Outside(q.text()), heard.Nowhere, "floe agent list --json"), q.howToAnswer(a.Task.Agent.Target()))
+			j.told(a.Task, reader), quoted(heard.Outside(q.text()), heard.Nowhere, "floe agent list --json"), q.howToAnswer(a.Task.Agent.Target()))
 	}
 	b.WriteString("Answer what is settled already, or ask another agent that may know. Otherwise ask the user here, with what you recommend, and do not guess. floe tells you of a question once.")
 	return b.String()
@@ -374,14 +377,14 @@ func (j *Job) tidings(t Task, reader heard.Sandbox) string {
 	more := "floe task show " + shellQuote(t.Name)
 	switch t.State {
 	case TaskDone:
-		fmt.Fprintf(&b, "%s is done. It reported:\n%s\n", j.told(t), quoted(t.Report, reader, more))
+		fmt.Fprintf(&b, "%s is done. It reported:\n%s\n", j.told(t, reader), quoted(t.Report, reader, more))
 		if t.Unreviewed() {
 			fmt.Fprintf(&b, "It was to be reviewed, and floe says of that: %s.\n", t.ReviewText())
 		}
 	case TaskStuck:
-		fmt.Fprintf(&b, "%s is stuck. It said:\n%s\nTo help it, run: floe agent prompt %s \"ANSWER\"\n", j.told(t), quoted(t.Report, reader, more), shellQuote(t.Agent.Target()))
+		fmt.Fprintf(&b, "%s is stuck. It said:\n%s\nTo help it, run: floe agent prompt %s \"ANSWER\"\n", j.told(t, reader), quoted(t.Report, reader, more), shellQuote(t.Agent.Target()))
 	default:
-		fmt.Fprintf(&b, "%s stopped, and may not be done: %s.\n", j.told(t), strings.TrimSuffix(t.Report.Or(reader, withheld), "."))
+		fmt.Fprintf(&b, "%s stopped, and may not be done: %s.\n", j.told(t, reader), strings.TrimSuffix(t.Report.Or(reader, withheld), "."))
 		if t.Failure.Failed() {
 			b.WriteString(t.Failure.printed(reader))
 		}

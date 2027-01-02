@@ -36,7 +36,7 @@ func (p Party) IsUser() bool { return p == Party{} }
 const unnamed = "(from inside a sandbox)"
 
 // known is the name by which agents may hear of it: its window's, unless that is from a sandbox.
-func (p Party) known() string { return p.Name.Or(heard.Nowhere, p.called()) }
+func (p Party) known() string { return p.called(heard.Nowhere) }
 
 // Target names the window for the CLI, as WindowInfo.Target does, or is "" once
 // it has closed.

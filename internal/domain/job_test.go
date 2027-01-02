@@ -96,7 +96,7 @@ func TestATaskFollowsTheOneBeforeIt(t *testing.T) {
 	// It can still say so later.
 	js.end(server.Pane, TaskDone, "GET /export")
 	brief := js.Brief(js.next(css.Pane, "button"))
-	for _, want := range []string{`Your task "button", from the agent in work:1 and not the user`, "do button", `"api" by work:2`, "> GET /export", "floe task done"} {
+	for _, want := range []string{`Your task "button", from the agent in export and not the user`, "do button", `"api" by server`, "> GET /export", "floe task done"} {
 		if !strings.Contains(brief, want) {
 			t.Errorf("the brief lacks %q:\n%s", want, brief)
 		}
@@ -443,7 +443,7 @@ func TestATaskWaitsForAllOfThoseBeforeIt(t *testing.T) {
 	js.Begin(again.ID, js.tick())
 	js.end(css.Pane, TaskDone, "in the top bar")
 	brief := js.Brief(js.next(other.Pane, "review"))
-	for _, want := range []string{`"api" by work:2`, "> GET /export", `"button" by work:3`, "> in the top bar"} {
+	for _, want := range []string{`"api" by server`, "> GET /export", `"button" by css`, "> in the top bar"} {
 		if !strings.Contains(brief, want) {
 			t.Errorf("no %q in:\n%s", want, brief)
 		}

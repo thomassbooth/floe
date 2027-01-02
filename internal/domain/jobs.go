@@ -41,6 +41,17 @@ func (js *Jobs) place(pane PaneID) heard.Sandbox {
 	return js.SandboxOf(pane)
 }
 
+// NameHeard notes that what the window with a pane was last called may come from a sandbox.
+func (js *Jobs) NameHeard(pane PaneID, from heard.Sandbox) {
+	for _, j := range js.jobs {
+		j.parties(func(p *Party) {
+			if p.Pane == pane {
+				p.Name = p.Name.AlsoFrom(from)
+			}
+		})
+	}
+}
+
 // List returns all jobs, oldest first.
 func (js *Jobs) List() []Job {
 	out := make([]Job, len(js.jobs))
