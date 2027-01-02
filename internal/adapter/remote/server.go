@@ -57,7 +57,10 @@ type Server struct {
 
 	mu       sync.Mutex
 	listener net.Listener
-	conns    map[*protocol.Conn]bool
+	// held is set while accepting is, and ended closes once Serve accepts no more.
+	held  *hold
+	ended chan struct{}
+	conns map[*protocol.Conn]bool
 	// recorders names the clients that can profile themselves, and recordings
 	// has those asked to, by the ID each will answer with.
 	recorders  map[*protocol.Conn]string
@@ -66,6 +69,10 @@ type Server struct {
 	closed     bool
 	wg         sync.WaitGroup
 }
+
+// hold is one time that Serve accepts nobody. stopped closes once that is so, and over once it
+// may go on.
+type hold struct{ stopped, over chan struct{} }
 
 // NewServer returns a server that lets in only clients of the same build. Any
 // other may ask for a survey: what stopping the server would end. It tells all
@@ -84,6 +91,7 @@ func NewServer(connect func() LocalClient, survey func() (running []string, know
 		conns:        make(map[*protocol.Conn]bool),
 		recorders:    make(map[*protocol.Conn]string),
 		recordings:   make(map[uint64]recording),
+		ended:        make(chan struct{}),
 	}
 }
 
@@ -104,16 +112,27 @@ func (s *Server) tryHandOver(exe, release string) error {
 // holdAccepting leaves connections waiting to be accepted, for whichever server goes on.
 func (s *Server) holdAccepting() (goOn func()) {
 	s.accepting.Lock()
+	h := &hold{stopped: make(chan struct{}), over: make(chan struct{})}
 	s.mu.Lock()
 	l, ok := s.listener.(interface{ SetDeadline(time.Time) error })
+	s.held = h
 	s.mu.Unlock()
 	if ok {
 		_ = l.SetDeadline(time.Now())
+		// One that it was about to accept still comes in despite the deadline.
+		select {
+		case <-h.stopped:
+		case <-s.ended:
+		}
 	}
 	return func() {
 		if ok {
 			_ = l.SetDeadline(time.Time{})
 		}
+		s.mu.Lock()
+		s.held = nil
+		s.mu.Unlock()
+		close(h.over)
 		s.accepting.Unlock()
 	}
 }
@@ -135,11 +154,12 @@ func passes(err error) bool {
 }
 
 // Serve accepts connections on l until ctx is done or l fails for good, then waits for
-// the service to detach their clients, cutting stragglers after drainTimeout.
+// the service to detach their clients, cutting stragglers after drainTimeout. It is for one call.
 func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	stop := context.AfterFunc(ctx, func() { _ = l.Close() })
 	defer stop()
 	defer s.shutdown()
+	defer close(s.ended)
 	s.mu.Lock()
 	s.listener = l
 	s.mu.Unlock()
@@ -151,8 +171,13 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 				return nil
 			}
 			if errors.Is(err, os.ErrDeadlineExceeded) {
-				s.accepting.Lock() // until it is known who goes on
-				s.accepting.Unlock()
+				s.mu.Lock()
+				h := s.held
+				s.mu.Unlock()
+				if h != nil {
+					close(h.stopped)
+					<-h.over // as it is known who goes on
+				}
 				continue
 			}
 			if !passes(err) {
