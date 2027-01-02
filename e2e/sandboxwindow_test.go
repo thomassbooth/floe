@@ -109,13 +109,14 @@ func TestASandboxedShellWindowWorksAsAnyOther(t *testing.T) {
 	if !b.hasFocus(1) {
 		t.Error("the window took the focus")
 	}
-	top := regexp.MustCompile(`┬─ ▣ 2 [^╮]*╮`).FindString(b.screen())
 	main := filepath.Join(b.runtime(), "floe", "default.sock")
 	if _, err := os.Stat(main); err != nil {
 		t.Fatal(err)
 	}
 	b.runIn(target, `cd sub; echo "ga""te=${FLOE_GATE:+yes} main=[$FLOE] size=$(stty size)"`)
 	line := b.shows(target, "gate=yes main=[] size=")
+	// By now the window is drawn at the size that it was given.
+	top := regexp.MustCompile(`┬─ ▣ 2 [^╮]*╮`).FindString(b.screen())
 	if want := fmt.Sprintf("size=27 %d", len([]rune(top))-2); !strings.Contains(line, want) || top == "" {
 		t.Errorf("inside it says %q, want the size of %q: %s", line, top, want)
 	}
