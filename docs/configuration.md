@@ -96,7 +96,8 @@ open and floe says what to install. It never runs the window's program without a
 
 - `ctrl+b` `S`, and `--sandbox` on `floe new-window`, `split-right`, `split-down` and `agent start`, start one
   window in a sandbox. `--no-sandbox` starts one outside, whatever `sandbox` says.
-- The folder says which sandbox: windows in one project share it, as fsb's own `--join` does, and so do
+- The folder says which sandbox: windows in one project share it, as fsb's own `--join` does (each git
+  worktree of a repository is a project of its own here, with a sandbox of its own), and so do
   the windows that a program in a sandbox opens with floe's commands. Those open in the background, in the
   same sandbox, and cannot be opened outside of it.
 - After a restart of floe a sandboxed window opens again in a sandbox, at the root of its project and not in

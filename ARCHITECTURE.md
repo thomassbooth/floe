@@ -407,8 +407,9 @@ never waits) and whether a folder is of the caller's project (`Inside`), off the
   If fsb is missing or lacks an option, `Start` fails with what to install, and the host starts nothing:
   `TestAProgramForASandboxDoesNotStartWithoutOne`.
 - **A run** (`sandbox.run`) is one sandbox with the windows in it. The folder says which: fsb is asked with
-  `--dry-run` for the home of the folder's project, and a window in a project whose run is up joins it with
-  `--join`, once the run's socket is there. A run's sockets are fixed when it starts, so it has one gate, that of
+  `--dry-run` for the home and the root of the folder's project, and a window in a project whose run is up joins
+  it with `--join`, once the run's socket is there. The worktrees of a repository have one home and a root each,
+  and fsb lets nothing join from another root, so each has a run of its own. A run's sockets are fixed when it starts, so it has one gate, that of
   the window that began it, and the pane of that window is the run's *group*. `Runs` tells the service of a pane's
   run (`Service.Sandboxed`) before fsb starts, so that it is known before anything inside can ask.
   The pane keeps the root of the run's project, and that is its folder for a restart (`Host.WorkingDir`): never

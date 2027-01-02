@@ -39,7 +39,8 @@ func newRunsWorld(home string) *runsWorld {
 // The steps: a window opens in a project, one is opened from inside a run, one closes, and
 // fsb begins or ends listening for a run.
 func (w *runsWorld) steps() []string {
-	steps := []string{"open a", "open b"}
+	// a2 is another worktree of the repository of a: the same home with fsb, another root.
+	steps := []string{"open a", "open a2", "open b"}
 	if len(w.guests) == 0 && w.next < 3 {
 		steps = append(steps, "guest")
 	}
@@ -64,10 +65,13 @@ func (w *runsWorld) do(step string) error {
 	switch {
 	case strings.HasPrefix(step, "open "):
 		w.next++
-		home := strings.TrimPrefix(step, "open ")
-		in, err := w.r.enter(w.next, 0, project{home: home, root: "/" + home}, true)
+		name := strings.TrimPrefix(step, "open ")
+		in, err := w.r.enter(w.next, 0, project{home: name[:1], root: "/" + name}, true)
 		if err != nil {
 			return fmt.Errorf("a window cannot be opened in a sandbox: %w", err)
+		}
+		if in.root != "/"+name {
+			return fmt.Errorf("a window in /%s joined the run of %s, which fsb refuses", name, in.root)
 		}
 		w.began[in.group] = true
 		w.open = append(w.open, w.next)
@@ -136,12 +140,12 @@ func (w *runsWorld) holds() error {
 	names, live := map[string]bool{}, map[string]bool{}
 	for group, in := range r.runs {
 		if in.owns && !in.dead {
-			if live[in.home] {
-				return fmt.Errorf("project %s has two runs that windows could join", in.home)
+			if live[in.key()] {
+				return fmt.Errorf("project %s has two runs that windows could join", in.root)
 			}
-			live[in.home] = true
-			if r.homes[in.home] != group {
-				return fmt.Errorf("the run of %d is up and no window of its project %s would join it", group, in.home)
+			live[in.key()] = true
+			if r.homes[in.key()] != group {
+				return fmt.Errorf("the run of %d is up and no window of its project %s would join it", group, in.root)
 			}
 		}
 		switch {
@@ -157,7 +161,7 @@ func (w *runsWorld) holds() error {
 		names[in.name] = true
 	}
 	for home, group := range r.homes {
-		if in := r.runs[group]; in == nil || in.home != home {
+		if in := r.runs[group]; in == nil || in.key() != home {
 			return fmt.Errorf("project %s has the run of %d, which is not its own", home, group)
 		}
 	}

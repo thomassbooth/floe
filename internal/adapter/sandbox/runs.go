@@ -50,7 +50,7 @@ type Runs struct {
 
 	mu sync.Mutex
 	// runs are those with a window, by their group, and homes those that floe began, by the
-	// home of their project: a folder of a project whose run is up joins it.
+	// key of their project: a folder of a project whose run is up joins it.
 	runs  map[domain.PaneID]*run
 	homes map[string]domain.PaneID
 	panes map[domain.PaneID]domain.PaneID
@@ -78,6 +78,12 @@ type run struct {
 	first    domain.PaneID
 	up, dead bool
 }
+
+// key tells the projects of runs apart. The worktrees of one repository have one home with
+// fsb and a root each, and a run is of one root: fsb lets nothing join it from another.
+func (p project) key() string { return p.home + "\x00" + p.root }
+
+func (in *run) key() string { return project{home: in.home, root: in.root}.key() }
 
 // Start is how to start a pane's program in a sandbox.
 type Start struct {
@@ -188,7 +194,7 @@ func (r *Runs) within(fsb string, group domain.PaneID, dir string, env []string)
 			return project{}, errOutside
 		}
 	}
-	if asked.home != in.home {
+	if asked != in {
 		return project{}, errOutside
 	}
 	return in, nil
@@ -279,7 +285,7 @@ func (r *Runs) enter(pane, group domain.PaneID, of project, mayBegin bool) (*run
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if group == 0 {
-		group = r.homes[of.home]
+		group = r.homes[of.key()]
 		if known := r.runs[group]; known == nil || known.dead {
 			group = 0
 		}
@@ -307,7 +313,7 @@ func (r *Runs) enter(pane, group domain.PaneID, of project, mayBegin bool) (*run
 		}
 		r.runs[in.group] = in
 		if in.owns {
-			r.homes[in.home] = in.group
+			r.homes[in.key()] = in.group
 		}
 	}
 	in.panes[pane] = true
@@ -371,8 +377,8 @@ func (r *Runs) Over(pane domain.PaneID) bool {
 	over := len(in.panes) == 0
 	if over {
 		delete(r.runs, group)
-		if r.homes[in.home] == group {
-			delete(r.homes, in.home)
+		if r.homes[in.key()] == group {
+			delete(r.homes, in.key())
 		}
 	}
 	r.mu.Unlock()
@@ -440,8 +446,8 @@ func (r *Runs) Learn() {
 			}
 			r.mu.Lock()
 			in.home, in.root = of.home, of.root
-			if _, taken := r.homes[in.home]; in.owns && !taken && r.runs[in.group] == in {
-				r.homes[in.home] = in.group
+			if _, taken := r.homes[in.key()]; in.owns && !taken && r.runs[in.group] == in {
+				r.homes[in.key()] = in.group
 			}
 			r.mu.Unlock()
 			break

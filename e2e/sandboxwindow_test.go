@@ -453,3 +453,32 @@ func TestAnAgentInASandboxStartedByHandIsShownAsInOne(t *testing.T) {
 	b.runIn("1:1", agent)
 	b.waitFor(" ! 1 ")
 }
+
+// The worktrees of a repository have one home with fsb, and a sandbox is of one of them. A
+// window in another gets a sandbox of its own, while one in the same joins.
+func TestASandboxedWindowInAWorktreeWorksBesideOneInItsRepository(t *testing.T) {
+	t.Parallel()
+	b := launchBoxed(t)
+	tree := filepath.Join(b.home, "tree")
+	for _, args := range [][]string{{"init", "-q"}, {"-c", "user.name=a", "-c", "user.email=a@b", "commit", "-q", "--allow-empty", "-m", "x"}, {"worktree", "add", "-q", tree}} {
+		if out, err := exec.Command("git", append([]string{"-C", b.project}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v", out, err)
+		}
+	}
+	first := b.open()
+	b.runIn(first, `echo "rea""dy"`)
+	b.shows(first, "ready")
+	second := strings.TrimSpace(b.mustFloe("new-window", "--sandbox", "--no-focus", "-c", tree))
+	b.runIn(second, `echo x > wrote; echo "wro""te=$? in=$(pwd)"`)
+	if line := b.shows(second, "wrote="); !strings.Contains(line, "wrote=0 in="+tree) {
+		t.Errorf("the window in the worktree says %q\n%s", line, b.screen())
+	}
+	if _, err := os.Stat(filepath.Join(tree, "wrote")); err != nil {
+		t.Errorf("nothing was written in the worktree: %v", err)
+	}
+	// It is a sandbox of the worktree alone: the repository's own folder is not its to write.
+	b.runIn(second, `echo x > `+filepath.Join(b.project, "stray")+`; echo "str""ay=$?"`)
+	if line := b.shows(second, "stray="); strings.Contains(line, "stray=0") {
+		t.Errorf("the worktree's sandbox wrote into the repository's folder: %q", line)
+	}
+}
