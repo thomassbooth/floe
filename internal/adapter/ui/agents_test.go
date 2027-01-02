@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/input"
 )
 
@@ -72,13 +73,13 @@ func cellOf(t *testing.T, canvas *lipgloss.Canvas, y int, text string) int {
 }
 
 func agentIn(session domain.SessionID, name string, window domain.WindowID, pane domain.PaneID, a domain.Agent) domain.WindowInfo {
-	return domain.WindowInfo{Session: session, SessionName: name, Window: window, Pane: pane, Label: a.Kind, Agent: a}
+	return domain.WindowInfo{Session: session, SessionName: name, Window: window, Pane: pane, Label: heard.Outside(a.Kind), Agent: a}
 }
 
 var (
-	blocked = domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: "Allow rm -rf build?"}
+	blocked = domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: heard.Outside("Allow rm -rf build?")}
 	done    = domain.Agent{Kind: "codex", State: domain.AgentIdle, Unseen: true}
-	failed  = domain.Agent{Kind: "claude", State: domain.AgentIdle, Failed: true, Unseen: true, Message: "API overloaded"}
+	failed  = domain.Agent{Kind: "claude", State: domain.AgentIdle, Failed: true, Unseen: true, Message: heard.Outside("API overloaded")}
 	working = domain.Agent{Kind: "claude", State: domain.AgentWorking}
 	idle    = domain.Agent{Kind: "claude", State: domain.AgentIdle}
 )
@@ -472,7 +473,7 @@ func TestAnAgentThatStartsWaitingAlertsOnce(t *testing.T) {
 
 	// Still blocked, with another question: nothing new.
 	c.m.alert = nil
-	c.m.agentsChanged(c.m.view, []domain.WindowInfo{agentIn(1, "work", 2, 2, domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: "And this?"})})
+	c.m.agentsChanged(c.m.view, []domain.WindowInfo{agentIn(1, "work", 2, 2, domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: heard.Outside("And this?")})})
 	if c.m.alert != nil {
 		t.Fatal("an agent that stays blocked raises nothing more")
 	}
@@ -494,13 +495,13 @@ func TestAnAlertOfAFailureSaysWhyAndKeepsItsKey(t *testing.T) {
 	t.Parallel()
 	c := newClient(t)
 	long := failed
-	long.Message = strings.Repeat("overloaded ", 10)
+	long.Message = heard.Outside(strings.Repeat("overloaded ", 10))
 	for _, tt := range []struct {
 		agent domain.Agent
 		want  string
 	}{
 		{failed, "claude in work:2 failed: API overloaded · ctrl+b g"},
-		{long, "claude in work:2 failed: " + long.Message[:39] + "… · ctrl+b g"},
+		{long, "claude in work:2 failed: " + long.Message.ForUser()[:39] + "… · ctrl+b g"},
 		{domain.Agent{Kind: "claude", State: domain.AgentIdle, Failed: true, Unseen: true}, "claude in work:2 failed · ctrl+b g"},
 	} {
 		c.m.agentsChanged(c.m.view, []domain.WindowInfo{agentIn(1, "work", 2, 2, working)})
@@ -509,7 +510,7 @@ func TestAnAlertOfAFailureSaysWhyAndKeepsItsKey(t *testing.T) {
 			t.Errorf("alert %+v, want %q", c.m.alert, tt.want)
 		}
 	}
-	if got := alertText(agentIn(1, "work", 2, 2, long), "", true); !strings.HasSuffix(got, long.Message) {
+	if got := alertText(agentIn(1, "work", 2, 2, long), "", true); !strings.HasSuffix(got, long.Message.ForUser()) {
 		t.Errorf("the desktop hears it in full: %q", got)
 	}
 }

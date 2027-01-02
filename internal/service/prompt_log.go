@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
@@ -24,13 +25,59 @@ type promptLog struct {
 	children map[agent.ID]*promptChild
 	// tellsTexts is set if the agent tells what it was asked.
 	tellsTexts bool
+	// asked are the texts that the agent was asked, by the number of the news.
+	asked map[int]*askedText
 	// unheard are the subagents that ended and have not woken the agent.
 	unheard []agent.ID
+}
+
+// comparedText is a text as it is compared, which is done over and over.
+type comparedText struct {
+	plain string
+	// lined has each line that is not empty as plain text, with a line break before and after
+	// it, or is empty if there are none.
+	lined string
+}
+
+func compared(text string) comparedText {
+	c := comparedText{plain: plainText(text)}
+	if lines := textLines(text); len(lines) > 0 {
+		c.lined = "\n" + strings.Join(lines, "\n") + "\n"
+	}
+	return c
+}
+
+// askedText also keeps what came of looking for prompts in it, as it is looked through again
+// after each bit of news. One in a sandbox can have that be many long ones.
+type askedText struct {
+	comparedText
+	found map[lookedFor]foundAt
+}
+
+type lookedFor struct {
+	prompt *typedPrompt
+	from   int
+}
+
+type foundAt struct {
+	after int
+	ok    bool
+}
+
+func (a *askedText) find(p *typedPrompt, from int) (after int, ok bool) {
+	key := lookedFor{prompt: p, from: from}
+	at, known := a.found[key]
+	if !known {
+		at.after, at.ok = p.within(a.comparedText, from)
+		a.found[key] = at
+	}
+	return at.after, at.ok
 }
 
 type typedPrompt struct {
 	at   time.Time
 	text string
+	comparedText
 	// heard is the number of what floe last heard that the agent took in before.
 	heard int
 	// drafted is set if text that nobody had sent was there before it, and went along.
@@ -179,9 +226,21 @@ func (l *promptLog) match(taken []lifecycle.Taken, tellsTexts bool) {
 	l.tellsTexts = tellsTexts
 	for _, p := range l.typed {
 		p.taken, p.turn, p.since, p.passed, p.unsure = false, nil, p.at, false, false
+		if p.plain == "" && p.text != "" {
+			p.comparedText = compared(p.text)
+		}
 	}
 	for _, t := range l.turns {
 		t.has, t.told, t.repeats, t.vague, t.took = nil, false, false, false, nil
+	}
+	before := l.asked
+	l.asked = make(map[int]*askedText, len(taken))
+	for _, k := range taken {
+		text, known := before[k.Number]
+		if !known {
+			text = &askedText{comparedText: compared(k.Text), found: make(map[lookedFor]foundAt)}
+		}
+		l.asked[k.Number] = text
 	}
 	last := lifecycle.Taken{}
 	var lastIn *promptTurn
@@ -295,13 +354,14 @@ func (l *promptLog) waiting(k lifecycle.Taken) []*typedPrompt {
 // in that text, or else something that the user typed. It reports whether there was any.
 func (l *promptLog) takeText(k lifecycle.Taken, in *promptTurn) bool {
 	waiting := l.waiting(k)
-	took := slices.IndexFunc(waiting, func(p *typedPrompt) bool { return !p.byUser && sameText(k.Text, p.text) })
+	asked := strings.TrimSuffix(l.asked[k.Number].plain, "…")
+	took := slices.IndexFunc(waiting, func(p *typedPrompt) bool { return !p.byUser && sameText(asked, p.plain) })
 	if took >= 0 {
 		waiting[took].takenIn(in, k)
 	} else {
-		rest := textLines(k.Text)
+		rest := 0
 		for i, p := range waiting {
-			if after, ok := p.within(rest); ok {
+			if after, ok := l.asked[k.Number].find(p, rest); ok {
 				took, rest = i, after
 				p.takenIn(in, k)
 			}
@@ -370,26 +430,27 @@ func textLines(text string) []string {
 	return out
 }
 
-// sameText reports whether what an agent was asked is what was typed. Hooks can hand it
+// sameText reports whether what an agent was asked is what was typed, both as plain text. Hooks can hand it
 // on without its line breaks and without its end.
 func sameText(asked, typed string) bool {
-	asked, typed = strings.TrimSuffix(plainText(asked), "…"), plainText(typed)
-	return asked == strings.TrimSuffix(typed, "…") || len([]rune(asked)) >= cutPrompt && strings.HasPrefix(typed, asked)
+	return asked == strings.TrimSuffix(typed, "…") || strings.HasPrefix(typed, asked) && utf8.RuneCountInString(asked) >= cutPrompt
 }
 
-// within looks for p as lines of its own, and returns the lines after it.
-func (p *typedPrompt) within(lines []string) ([]string, bool) {
-	own := textLines(p.text)
-	if len(own) == 0 {
-		return nil, false
+// within looks for p as lines of its own from a place in an asked text on, and returns where
+// those after it begin.
+func (p *typedPrompt) within(asked comparedText, from int) (after int, ok bool) {
+	if p.lined == "" {
+		return 0, false
 	}
-	for i := 0; i+len(own) <= len(lines); i++ {
-		first := lines[i] == own[0] || p.drafted && strings.HasSuffix(lines[i], own[0])
-		if first && slices.Equal(lines[i+1:i+len(own)], own[1:]) {
-			return lines[i+len(own):], true
-		}
+	rest, own := asked.lined[from:], p.lined
+	if p.drafted {
+		own = own[1:] // the first can be the end of a line
 	}
-	return nil, p.drafted && len(lines) == 1 && strings.HasSuffix(lines[0], plainText(p.text))
+	if i := strings.Index(rest, own); i >= 0 {
+		return from + i + len(own) - 1, true
+	}
+	one := strings.Count(rest, "\n") == 2
+	return len(asked.lined), p.drafted && one && strings.HasSuffix(rest[:len(rest)-1], p.plain)
 }
 
 // promptOutcome is how far the work on a prompt is.

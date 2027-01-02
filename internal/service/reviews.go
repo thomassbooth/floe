@@ -63,10 +63,17 @@ func (s *jobService) openReviewer(t domain.Task) {
 	if s.open == nil {
 		return
 	}
-	w, err := s.open(t.Job, t.Agent.Pane, t.Agent.Session, domain.CreateWindow{
+	// The reviewer of work that was done in a sandbox reads and runs it, so it is in that
+	// sandbox too: its checkout is a worktree of the same project. Any other is outside, as
+	// a job is all in one sandbox or all outside.
+	create := domain.CreateWindow{
 		Dir: t.Round.Scratch, Program: domain.Program{Args: t.ReviewArgs, Env: s.checks.env(t.Job)},
-		Name: t.Name + " review",
-	})
+		Name: t.Name + " review", Sandbox: domain.SandboxOff,
+	}
+	if job, _ := s.jobs.Job(t.Job); job.Sandbox || t.Sandbox {
+		create.Program, create.Sandbox = domain.Program{Args: t.ReviewArgs, Sandbox: true}, domain.SandboxOn
+	}
+	w, err := s.open(t.Job, t.Agent.Pane, t.Agent.Session, create)
 	if err != nil {
 		s.act(s.jobs.NotOpened(t.ID, errors.Is(err, errNotShown), err.Error(), s.now()))
 		return

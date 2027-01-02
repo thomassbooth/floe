@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // working is the job of export, led by lead, with api at work.
@@ -26,7 +28,7 @@ func (js *jobsAt) fails(f TurnFailure, roll float64) (Task, time.Duration) {
 	return got, got.RetryAt.Sub(js.now)
 }
 
-var overloaded = TurnFailure{Why: "overloaded", Kind: FailurePassing}
+var overloaded = TurnFailure{Why: heard.Outside("overloaded"), Kind: FailurePassing}
 
 func TestTheWaitsAfterFailedTurnsGrow(t *testing.T) {
 	js, api := working(t, Retry{Set: true, Times: 20})
@@ -47,7 +49,7 @@ func TestTheWaitsAfterFailedTurnsGrow(t *testing.T) {
 
 func TestATaskWaitsUntilItsLimitResets(t *testing.T) {
 	js, api := working(t, Retry{})
-	limited := TurnFailure{Why: "limit", Kind: FailureLimited, Resets: js.now.Add(3 * time.Hour)}
+	limited := TurnFailure{Why: heard.Outside("limit"), Kind: FailureLimited, Resets: js.now.Add(3 * time.Hour)}
 	if got, _ := js.fails(limited, 0); !got.RetryAt.Equal(limited.Resets.Add(limitGrace)) {
 		t.Errorf("goes on at %v", got.RetryAt)
 	}
@@ -66,13 +68,13 @@ func TestFailedTurnsThatStopATask(t *testing.T) {
 		want  string
 	}{
 		"never":         {Retry{Set: true}, overloaded, "its turn failed: overloaded"},
-		"no reset time": {Retry{}, TurnFailure{Why: "Used up.", Kind: FailureLimited}, "its turn failed: Used up. It did not say when its limit resets, so floe cannot wait for that"},
-		"a far limit":   {Retry{}, TurnFailure{Why: "Used up.", Kind: FailureLimited, Resets: time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)}, "its turn failed: Used up. It said that its limit resets more than 8 days from now, so floe does not wait for that"},
-		"a person":      {Retry{}, TurnFailure{Why: "sign in", Kind: FailureNeedsPerson}, "its turn failed: sign in"},
+		"no reset time": {Retry{}, TurnFailure{Why: heard.Outside("Used up."), Kind: FailureLimited}, "its turn failed: Used up. It did not say when its limit resets, so floe cannot wait for that"},
+		"a far limit":   {Retry{}, TurnFailure{Why: heard.Outside("Used up."), Kind: FailureLimited, Resets: time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)}, "its turn failed: Used up. It said that its limit resets more than 8 days from now, so floe does not wait for that"},
+		"a person":      {Retry{}, TurnFailure{Why: heard.Outside("sign in"), Kind: FailureNeedsPerson}, "its turn failed: sign in"},
 		"unknown":       {Retry{}, TurnFailure{}, "its turn failed: it did not say why"},
 	} {
 		js, _ := working(t, tc.retry)
-		if got, _ := js.fails(tc.fails, 0); got.State != TaskStopped || got.Report != tc.want || got.Retrying() {
+		if got, _ := js.fails(tc.fails, 0); got.State != TaskStopped || got.Report.ForUser() != tc.want || got.Retrying() {
 			t.Errorf("%s: %s, %q", name, got.State, got.Report)
 		}
 	}
@@ -93,7 +95,7 @@ func TestFailedChecksAndTurnsCountTogether(t *testing.T) {
 	}
 	got, _ = js.fails(overloaded, 0)
 	want := "it was tried 3 times, and the last time its turn failed: overloaded. Before that, its check failed, with exit code 1"
-	if got.State != TaskStopped || got.Report != want {
+	if got.State != TaskStopped || got.Report.ForUser() != want {
 		t.Errorf("%s: %q", got.State, got.Report)
 	}
 	if told := js.Tidings(js.News(lead.Pane), nil, nil, time.Time{}); !strings.Contains(told, want) {
@@ -123,7 +125,7 @@ func TestWhatStopsATaskThatWaitsToBeTriedAgain(t *testing.T) {
 	}
 	saved := js.List()
 	js.Closed(api.Agent.Pane, js.tick())
-	if got := js.named("api"); got.Report != "its agent's window was closed. Before that, its turn failed: overloaded" || got.Retrying() {
+	if got := js.named("api"); got.Report.ForUser() != "its agent's window was closed. Before that, its turn failed: overloaded" || got.Retrying() {
 		t.Errorf("got %+v", got)
 	}
 	js.Restore(saved, js.tick())
@@ -136,7 +138,7 @@ func TestATaskGivenByHandIsNotTriedAgain(t *testing.T) {
 	js := newJobsAt(t)
 	api := js.give("api", server, "")
 	js.Begin(api.ID, js.tick())
-	if got, _ := js.fails(overloaded, 0); got.State != TaskStopped || got.Tries != 0 || got.Report != "its turn failed: overloaded" {
+	if got, _ := js.fails(overloaded, 0); got.State != TaskStopped || got.Tries != 0 || got.Report.ForUser() != "its turn failed: overloaded" {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -151,9 +153,9 @@ func TestFloeLooksAgainAtATaskThatIsToBeTriedAgain(t *testing.T) {
 		after time.Duration
 	}{
 		"soon":            {3, overloaded, 0, firstRetryWait},
-		"in hours":        {3, TurnFailure{Why: "limit", Kind: FailureLimited}, 5 * time.Hour, maxRetryLook},
+		"in hours":        {3, TurnFailure{Why: heard.Outside("limit"), Kind: FailureLimited}, 5 * time.Hour, maxRetryLook},
 		"it has no tries": {0, overloaded, 0, 0},
-		"no use":          {3, TurnFailure{Why: "no credit"}, 0, 0},
+		"no use":          {3, TurnFailure{Why: heard.Outside("no credit")}, 0, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			js, api := working(t, Retry{Set: true, Times: tc.times})

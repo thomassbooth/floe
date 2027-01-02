@@ -34,6 +34,7 @@ func DefaultKeymap() Keymap {
 			{Name: "machines", Keys: []domain.Key{char('r')}, Action: ActionMachines, Group: "Go to", Help: "machines"},
 
 			{Name: "new-window", Keys: []domain.Key{char('c')}, Command: domain.NewWindow{}, Group: "Open", Help: "new window"},
+			{Name: "new-sandboxed", Keys: []domain.Key{char('S')}, Command: domain.NewWindow{Sandbox: domain.SandboxOn}, Group: "Open", Help: "new in a sandbox"},
 			{Name: "split-right", Keys: []domain.Key{char('|'), char('%')}, Command: domain.SplitWindow{Dir: domain.Right}, Group: "Open", Help: "split right"},
 			{Name: "split-down", Keys: []domain.Key{char('-'), char('"')}, Command: domain.SplitWindow{Dir: domain.Down}, Group: "Open", Help: "split down"},
 			{Name: "new-session", Keys: []domain.Key{char('C')}, Command: domain.CreateSession{}, Group: "Open", Help: "new session"},

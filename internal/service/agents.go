@@ -8,6 +8,7 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // agentService puts what lifeService knows of the agents in each pane on the
@@ -33,18 +34,20 @@ type agentService struct {
 	// unheard is until when the requests that another server passed on may wait for
 	// someone who can pass an answer on, or zero.
 	unheard time.Time
+	// source is the sandbox that what the agent in a pane says may come from.
+	source func(domain.PaneID) heard.Sandbox
 	// timer fires when time alone may change what shows.
 	timer   <-chan time.Time
 	timerAt time.Time
 }
 
 func newAgentService(server *domain.Server, life *lifeService, screens *reconcileService, now func() time.Time, after func(time.Duration) <-chan time.Time) *agentService {
-	return &agentService{server: server, life: life, screens: screens, now: now, after: after, shows: make(map[domain.PaneID]*agentShow), held: make(map[domain.PaneID]*heldRest)}
+	return &agentService{source: func(domain.PaneID) heard.Sandbox { return heard.Nowhere }, server: server, life: life, screens: screens, now: now, after: after, shows: make(map[domain.PaneID]*agentShow), held: make(map[domain.PaneID]*heldRest)}
 }
 
 func (a *agentService) show(pane domain.PaneID) *agentShow {
 	if a.shows[pane] == nil {
-		a.shows[pane] = newAgentShow(pane, a.life.life, a.screens)
+		a.shows[pane] = newAgentShow(pane, func() heard.Sandbox { return a.source(pane) }, a.life.life, a.screens)
 	}
 	a.changed = true
 	return a.shows[pane]
@@ -58,11 +61,26 @@ func (a *agentService) observed(c domain.ObserveAgent, news bool, by domain.Clie
 		s.atPrompt = false
 	}
 	if c.Call != nil {
-		s.noteCall(*c.Call)
+		s.noteCall(*c.Call, a.roomForCalls(c.Pane))
 	}
 	if c.Question != nil {
 		s.noteRequest(c, by)
 	}
+}
+
+// roomForCalls is how much text of calls the window of one in a sandbox can hold, besides what
+// the others of that sandbox do.
+func (a *agentService) roomForCalls(pane domain.PaneID) int {
+	room, in := maxConfinedHeld, a.source(pane)
+	if in == heard.Nowhere {
+		return room
+	}
+	for p, s := range a.shows {
+		if p != pane && a.source(p) == in {
+			room -= s.heldText()
+		}
+	}
+	return room
 }
 
 func (a *agentService) sighted(n domain.PaneNotice) { a.show(n.Pane).sighted(n) }
@@ -88,7 +106,7 @@ func (a *agentService) refresh() []*domain.Session {
 		shown, afresh := s.agent(now)
 		old, _ := sess.WindowForPane(pane)
 		shown = a.withoutHeld(pane, shown, old.Agent, now)
-		cleared := afresh && sess.DescribeAgent(pane, "")
+		cleared := afresh && sess.DescribeAgent(pane, heard.Text{})
 		if sess.SetAgent(pane, shown, now, a.watched(sess, pane)) || cleared {
 			changed = append(changed, sess)
 		}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // crew is a session of agents that work for each other, and their jobs.
@@ -24,12 +25,12 @@ func nestedJobs(t *testing.T, h int) *crew {
 	add := func(label string, lead int, state domain.AgentState, d time.Duration, subagents ...string) {
 		id := len(c.agents) + 1
 		w := agentIn(1, "shop", domain.WindowID(id), domain.PaneID(10+id), ago(domain.Agent{Kind: "claude", State: state}, d))
-		w.Label = label
+		w.Label = heard.Outside(label)
 		if lead > 0 {
 			w.Leader = domain.PaneID(10 + lead)
 		}
 		for _, name := range subagents {
-			w.Agent.Subagents = append(w.Agent.Subagents, domain.Subagent{ID: name, Description: name, State: domain.AgentWorking})
+			w.Agent.Subagents = append(w.Agent.Subagents, domain.Subagent{ID: name, Description: heard.Outside(name), State: domain.AgentWorking})
 		}
 		c.agents = append(c.agents, w)
 	}
@@ -68,7 +69,7 @@ func (c *crew) update() {
 	s.Windows = nil
 	for _, w := range c.agents {
 		v := first
-		v.ID, v.Pane, v.Name, v.Agent, v.Focused = w.Window, w.Pane, w.Label, w.Agent, w.Label == "fix login"
+		v.ID, v.Pane, v.Name, v.Agent, v.Focused = w.Window, w.Pane, w.Label.ForUser(), w.Agent, w.Label.ForUser() == "fix login"
 		s.Windows = append(s.Windows, v)
 	}
 	c.show(s)
@@ -108,9 +109,9 @@ func TestSubagentsOfThoseThatLead(t *testing.T) {
 	t.Parallel()
 	c := nestedJobs(t, 40)
 	some := []domain.Subagent{
-		{ID: "a", Description: "read the docs", State: domain.AgentWorking},
-		{ID: "b", Description: "run the tests", State: domain.AgentIdle},
-		{ID: "c", Description: "which port", State: domain.AgentBlocked, Since: sidebarNow.Add(-time.Minute)},
+		{ID: "a", Description: heard.Outside("read the docs"), State: domain.AgentWorking},
+		{ID: "b", Description: heard.Outside("run the tests"), State: domain.AgentIdle},
+		{ID: "c", Description: heard.Outside("which port"), State: domain.AgentBlocked, Since: sidebarNow.Add(-time.Minute)},
 	}
 	c.agents[0].Agent.Subagents, c.agents[1].Agent.Subagents = some[:1], some
 	c.agents[3].Agent.Subagents = some[1:2]
@@ -138,7 +139,7 @@ func TestSubagentsOfThoseThatLead(t *testing.T) {
 func TestWhyAnAgentInATreeFailedIsUnderItsName(t *testing.T) {
 	t.Parallel()
 	c := nestedJobs(t, 30)
-	c.agents[2].Agent.Failed, c.agents[2].Agent.State, c.agents[2].Agent.Message = true, domain.AgentIdle, "API error 529"
+	c.agents[2].Agent.Failed, c.agents[2].Agent.State, c.agents[2].Agent.Message = true, domain.AgentIdle, heard.Outside("API error 529")
 	c.update()
 	if text := strings.Join(c.sidebarText(), "\n"); !strings.Contains(text, "\n  │ │   API error 529\n  │ │ read the old") {
 		t.Errorf("sidebar:\n%s", text)
@@ -278,7 +279,7 @@ func TestLongNamesTwoLevelsDown(t *testing.T) {
 	t.Parallel()
 	c := nestedJobs(t, 30)
 	long := "a name that goes on for longer than fits"
-	c.agents[0].Label = long
+	c.agents[0].Label = heard.Outside(long)
 	for i := range c.jobs {
 		for k := range c.jobs[i].Tasks {
 			c.jobs[i].Tasks[k].Name = long

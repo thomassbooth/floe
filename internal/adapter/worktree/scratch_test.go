@@ -32,8 +32,11 @@ func TestAScratchCheckoutHasTheCommitAndCannotChangeTheWork(t *testing.T) {
 	write(t, dir, "docs/new.md", "new\n")
 	head := commit(t, dir, "the work")
 	write(t, dir, "build/out", "ignored\n")
-	root := t.TempDir()
-	g := NewGit(root)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := NewGit(root, plainly)
 	defer g.Close()
 
 	g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir, Since: base})
@@ -121,7 +124,7 @@ func TestAScratchCheckoutIsOfTheCommitWhateverElseIsInTheWorktree(t *testing.T) 
 	t.Parallel()
 	dir, base := project(t)
 	root := t.TempDir()
-	g := NewGit(root)
+	g := NewGit(root, plainly)
 	defer g.Close()
 	// floe is told what is in no commit, apart from what differs from where the work began.
 	write(t, dir, "docs/new.md", "new\n")
@@ -211,7 +214,7 @@ func TestWhatAnEarlierRunLeftIsRemoved(t *testing.T) {
 func TestAnInterruptedCheckoutIsMadeAgain(t *testing.T) {
 	t.Parallel()
 	dir, base := project(t)
-	g := NewGit(t.TempDir())
+	g := NewGit(t.TempDir(), plainly)
 	defer g.Close()
 	for range 5 {
 		g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir})
@@ -227,5 +230,183 @@ func TestAnInterruptedCheckoutIsMadeAgain(t *testing.T) {
 	}
 	if out := run(t, got.Scratch, "status", "--porcelain"); out != "" {
 		t.Errorf("it is not clean: %q", out)
+	}
+}
+
+// For a task in a sandbox the checkout is a worktree of its repository, which a program in
+// that sandbox can read, at no branch. Making and removing it runs no hook of the repository.
+func TestAScratchCheckoutForASandboxIsAWorktreeOfItsRepository(t *testing.T) {
+	t.Parallel()
+	dir, base := project(t)
+	run(t, dir, "checkout", "-q", "-b", "csv-api")
+	write(t, dir, "api/export.go", "package api // csv\n")
+	head := commit(t, dir, "the work")
+	run(t, dir, "config", "core.hooksPath", hooked(t))
+	g := NewGit(t.TempDir(), plainly)
+	defer g.Close()
+
+	g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir, Since: base, Sandbox: true})
+	got := take(t, g)
+	if got.Err != "" || got.Head != head || !slices.Equal(got.Changed, []string{"api/export.go"}) {
+		t.Fatalf("got %+v", got)
+	}
+	scratch := got.Scratch
+	if common := run(t, scratch, "rev-parse", "--path-format=absolute", "--git-common-dir"); common != filepath.Join(dir, ".git") {
+		t.Errorf("it is a checkout of %s", common)
+	}
+	if at, branch := run(t, scratch, "rev-parse", "HEAD"), run(t, scratch, "rev-parse", "--abbrev-ref", "HEAD"); at != head || branch != "HEAD" {
+		t.Errorf("it is at %s, on %s", at, branch)
+	}
+	if left := entries(t, scratch); slices.Contains(left, "1") || slices.Contains(left, "0") {
+		t.Errorf("making it ran a hook of the repository: %q", left)
+	}
+	g.Start(domain.TreeRequest{ID: 8, Kind: domain.TreeDiscard, Dir: scratch})
+	if got := take(t, g); got.Err != "" {
+		t.Fatalf("got %+v", got)
+	}
+	if _, err := os.Stat(scratch); err == nil {
+		t.Error("the checkout is still there")
+	}
+	if list := run(t, dir, "worktree", "list"); strings.Contains(list, scratch) {
+		t.Errorf("git still knows of it:\n%s", list)
+	}
+}
+
+// floe makes the worktree of a task in a sandbox itself, and removes it again with its
+// branch if the job does not begin.
+func TestFloeMakesAndRemovesTheWorktreeOfATask(t *testing.T) {
+	t.Parallel()
+	dir, _ := project(t)
+	g := NewGit(t.TempDir(), plainly)
+	defer g.Close()
+	g.Start(domain.TreeRequest{ID: 1, Kind: domain.TreeMake, Dir: dir, Branch: "side"})
+	made := take(t, g)
+	if made.Err != "" || made.Made != Dir(dir, "side") || !made.Created || !made.NewBranch {
+		t.Fatalf("got %+v", made)
+	}
+	if branch := run(t, made.Made, "rev-parse", "--abbrev-ref", "HEAD"); branch != "side" {
+		t.Errorf("it is on %s", branch)
+	}
+	g.Start(domain.TreeRequest{ID: 2, Kind: domain.TreeMake, Dir: dir, Branch: "side"})
+	if again := take(t, g); again.Err != "" || again.Made != made.Made || again.Created || again.NewBranch {
+		t.Errorf("asked for again: %+v", again)
+	}
+	g.Start(domain.TreeRequest{ID: 3, Kind: domain.TreeUnmake, Dir: dir, Branch: "side", Made: made.Made, NewBranch: true})
+	if got := take(t, g); got.Err != "" {
+		t.Fatalf("got %+v", got)
+	}
+	if _, err := os.Stat(made.Made); err == nil {
+		t.Error("the worktree is still there")
+	}
+	if branches := run(t, dir, "branch", "--list", "side"); branches != "" {
+		t.Errorf("its branch is still there: %q", branches)
+	}
+}
+
+// A commit that moves a repository inside to another commit changed it, and the reviewer is
+// told so, though git is kept from looking into such repositories.
+func TestAReviewerIsToldOfARepositoryInsideThatACommitMoved(t *testing.T) {
+	t.Parallel()
+	dir, _ := project(t)
+	at := run(t, dir, "rev-parse", "HEAD")
+	// An empty folder is a repository inside that is not checked out, which git add leaves be.
+	if err := os.Mkdir(filepath.Join(dir, "lib"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run(t, dir, "update-index", "--add", "--cacheinfo", "160000,"+at+",lib")
+	base := commit(t, dir, "a library")
+	write(t, dir, "api/export.go", "package api // csv\n")
+	run(t, dir, "add", "api")
+	run(t, dir, "update-index", "--cacheinfo", "160000,"+base+",lib")
+	commit(t, dir, "the work")
+	for name, sandbox := range map[string]bool{"outside": false, "for a sandbox": true} {
+		g := NewGit(t.TempDir(), plainly)
+		g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir, Since: base, Sandbox: sandbox})
+		if got := take(t, g); got.Err != "" || !slices.Equal(got.Changed, []string{"api/export.go", "lib"}) {
+			t.Errorf("%s: got %+v", name, got)
+		}
+		g.Close()
+	}
+}
+
+// The reviewer of a task in a sandbox that stays for the next round gets that round's
+// checkout in the folder that it is in, as its sandbox reaches no other. The folder itself
+// stays, and floe runs no git in what the reviewer left there.
+func TestACheckoutForASandboxIsMadeAnewWhereItIs(t *testing.T) {
+	t.Parallel()
+	dir, base := project(t)
+	write(t, dir, "out.txt", "bug\n")
+	first := commit(t, dir, "the work")
+	g := NewGit(t.TempDir(), plainly)
+	defer g.Close()
+	g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir, Since: base, Sandbox: true})
+	scratch := take(t, g).Scratch
+	before, err := os.Stat(scratch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What the reviewer left: a file of its own, and a repository in place of the checkout's.
+	write(t, scratch, "notes.txt", "mine\n")
+	if err := os.Remove(filepath.Join(scratch, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	run(t, scratch, "init", "-q")
+	run(t, scratch, "config", "core.hooksPath", hooked(t))
+	write(t, dir, "out.txt", "good\n")
+	second := commit(t, dir, "the fix")
+
+	g.Start(domain.TreeRequest{ID: 8, Kind: domain.TreeScratch, Dir: dir, Since: base, Sandbox: true, Into: scratch})
+	got := take(t, g)
+	if got.Err != "" || got.Scratch != scratch || got.Head != second || got.Head == first {
+		t.Fatalf("got %+v", got)
+	}
+	after, err := os.Stat(scratch)
+	if err != nil || !os.SameFile(before, after) {
+		t.Errorf("the folder is another than before: %v", err)
+	}
+	if text, _ := os.ReadFile(filepath.Join(scratch, "out.txt")); string(text) != "good\n" {
+		t.Errorf("it has %q", text)
+	}
+	if left := entries(t, scratch); slices.Contains(left, "notes.txt") || slices.Contains(left, "1") {
+		t.Errorf("it has what the reviewer left, or a hook of its repository ran: %q", left)
+	}
+	if common := run(t, scratch, "rev-parse", "--path-format=absolute", "--git-common-dir"); common != filepath.Join(dir, ".git") {
+		t.Errorf("it is a checkout of %s", common)
+	}
+	// Only a checkout that floe made for a sandbox, in this run, is made anew.
+	other := t.TempDir()
+	write(t, other, "keep.txt", "mine\n")
+	g.Start(domain.TreeRequest{ID: 9, Kind: domain.TreeScratch, Dir: dir, Since: base, Sandbox: true, Into: other})
+	if got := take(t, g); got.Err == "" || got.Scratch != "" {
+		t.Errorf("into a folder that is not floe's: %+v", got)
+	}
+	if _, err := os.Stat(filepath.Join(other, "keep.txt")); err != nil {
+		t.Errorf("what was in that folder is gone: %v", err)
+	}
+}
+
+// Checkouts are named by their real path, also when floe's folder for them is reached by a
+// link and is not there yet: a sandbox goes by the real one, and a check is run in it only
+// in a folder that is named as its project is.
+func TestCheckoutsAreNamedWithoutLinks(t *testing.T) {
+	t.Parallel()
+	dir, base := project(t)
+	real, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(real, "link")
+	if err := os.Symlink(filepath.Join(real, "state"), link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(real, "state"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	g := NewGit(filepath.Join(link, "floe", "reviews"), plainly)
+	defer g.Close()
+	g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir, Since: base})
+	got := take(t, g)
+	if got.Err != "" || !strings.HasPrefix(got.Scratch, filepath.Join(real, "state", "floe", "reviews")+string(filepath.Separator)) {
+		t.Errorf("got %+v", got)
 	}
 }

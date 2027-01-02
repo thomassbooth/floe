@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 func (c *testClient) past() *domain.AgentPast {
@@ -30,7 +31,7 @@ func spans(a domain.PastAgent) string {
 		if s.State == domain.AgentNone {
 			word = "gone"
 		}
-		out = append(out, strings.TrimSpace(word+" "+s.Message))
+		out = append(out, strings.TrimSpace(word+" "+s.Message.ForUser()))
 	}
 	return strings.Join(out, ", ")
 }
@@ -104,7 +105,7 @@ func TestThePastIsBounded(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	p := newPastService(func() time.Time { return now })
 	list := func(message string) []domain.WindowInfo {
-		return []domain.WindowInfo{{Pane: 1, Agent: domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: message}}}
+		return []domain.WindowInfo{{Pane: 1, Agent: domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: heard.Outside(message)}}}
 	}
 	for i := range 3 * maxSpans {
 		now = now.Add(time.Second)

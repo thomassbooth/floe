@@ -4,9 +4,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
-var red = CheckFailure{How: "with exit code 1", Output: "FAIL: TestCSV"}
+var red = CheckFailure{How: "with exit code 1", Output: heard.Outside("FAIL: TestCSV")}
 
 // check returns the one check that is to run.
 func (js *jobsAt) check() Check {
@@ -28,7 +30,7 @@ func (js *jobsAt) checked(failure CheckFailure) {
 // says has the agent in pane say that its task is done, whatever its check will say.
 func (js *jobsAt) says(pane PaneID, report string) Task {
 	js.t.Helper()
-	t, err := js.Finish(pane, "", TaskDone, report, js.tick())
+	t, err := js.Finish(pane, "", TaskDone, heard.Outside(report), js.tick())
 	if err != nil {
 		js.t.Fatal(err)
 	}
@@ -57,7 +59,7 @@ func checking(t *testing.T, retry Retry) (*jobsAt, Task) {
 
 func TestATaskIsDoneOnceItsCheckPasses(t *testing.T) {
 	js, api := checking(t, Retry{})
-	if api.State != TaskChecking || api.Report != "GET /export" {
+	if api.State != TaskChecking || api.Report.ForUser() != "GET /export" {
 		t.Fatalf("got %+v", api)
 	}
 	if c := js.check(); c.Command != "go test" || c.Dir != "/src" || c.Job != api.Job {
@@ -69,7 +71,7 @@ func TestATaskIsDoneOnceItsCheckPasses(t *testing.T) {
 		t.Errorf("while it runs: %+v", js.List())
 	}
 	js.checked(CheckFailure{})
-	if got := js.named("api"); got.State != TaskDone || got.Report != "GET /export" {
+	if got := js.named("api"); got.State != TaskDone || got.Report.ForUser() != "GET /export" {
 		t.Errorf("got %+v", got)
 	}
 	js.next(button.Agent.Pane, "button")
@@ -80,7 +82,7 @@ func TestATaskGoesOnAsOftenAsItsRetryAllows(t *testing.T) {
 	for left := 2; left > 0; left-- {
 		js.checked(red)
 		got := js.named("api")
-		if got.State != TaskWorking || !got.Untold || got.TriesLeft() != left || got.Report != "" {
+		if got.State != TaskWorking || !got.Untold || got.TriesLeft() != left || got.Report.ForUser() != "" {
 			t.Fatalf("with %d left: %+v", left, got)
 		}
 		says := js.Setback(got)
@@ -101,7 +103,7 @@ func TestATaskGoesOnAsOftenAsItsRetryAllows(t *testing.T) {
 	}
 	js.checked(red)
 	got := js.named("api")
-	if got.State != TaskStopped || got.Report != "it was tried 3 times, and the last time its check failed, with exit code 1" {
+	if got.State != TaskStopped || got.Report.ForUser() != "it was tried 3 times, and the last time its check failed, with exit code 1" {
 		t.Fatalf("got %+v", got)
 	}
 	if told := js.Tidings(js.News(lead.Pane), nil, nil, time.Time{}); !strings.Contains(told, "stopped, and may not be done: it was tried 3 times") || !strings.Contains(told, "> FAIL: TestCSV") {
@@ -144,7 +146,7 @@ func TestACheckOutlivesItsAgentsWindow(t *testing.T) {
 	js, api := checking(t, Retry{})
 	js.Closed(api.Agent.Pane, js.tick())
 	js.checked(red)
-	if got := js.named("api"); got.State != TaskStopped || !strings.Contains(got.Report, "the window of its agent is closed") {
+	if got := js.named("api"); got.State != TaskStopped || !strings.Contains(got.Report.ForUser(), "the window of its agent is closed") {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -298,7 +300,7 @@ func TestAnUntoldFailureShowsWhyATaskStopped(t *testing.T) {
 	js, api := checking(t, Retry{})
 	js.checked(red)
 	js.Stop(api.ID, "its agent exited", js.tick())
-	if got := js.named("api"); got.Report != "its agent exited. Before that, its check failed, with exit code 1" {
+	if got := js.named("api"); got.Report.ForUser() != "its agent exited. Before that, its check failed, with exit code 1" {
 		t.Errorf("got %q", got.Report)
 	}
 }

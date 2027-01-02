@@ -3,6 +3,9 @@
 Notes for coding agents working on floe, a terminal multiplexer with
 free-floating windows. Read [README.md](README.md) for what it does and
 [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is laid out.
+`ARCHITECTURE.md` is long: read "The two processes", "The layers" and "Where new
+things go", then only the sections on what you change. Find those by their
+headings (`grep -n '^## ' ARCHITECTURE.md`), not by reading it through.
 
 ## Commands
 
@@ -28,24 +31,27 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
 | Path | What |
 |---|---|
 | `cmd/floe` | Composition root: `floe` runs the client, `floe server` the server |
-| `internal/domain` | Sessions, their pages and windows, layout rules, and the commands and events. Imports only `observed`, for what hooks observed |
+| `internal/domain` | Sessions, their pages and windows, layout rules, and the commands and events. Imports only `observed`, for what hooks observed, and `heard` |
 | `internal/agent` | Floe's own model of agents: executions, turns, requests and the rules for them. Imports nothing and names no harness. `internal/service` turns it into the domain's `Agent`, which is what shows |
 | `internal/observed` | The words for what is observed of an agent: whose it is and what it says happened. All that the hooks, the wire and the domain know of floe's model of agents. Imports only `agent` |
 | `internal/lifecycle` | Turns what is observed of agents, late, repeated or missing, into the events of `agent`. Names no harness either: one that works in a way of its own is a new entry in `shapes` in its tests, not a special case. `service` keeps one and shows what comes of it |
+| `internal/heard` | The type of what an agent says, such as a report, a message or the name of its window, with the sandbox that it may come from. Nothing gets at it but by a few functions that say to whom it goes. Imports nothing |
 | `internal/harness` | The coding agents floe knows by name, which key the tables of what it can do with each |
 | `internal/service` | One actor goroutine that owns all state, plus the ports it needs |
 | `internal/agentscreen` | Per kind of agent, from text alone: which one a program is, what its screen and title say it is doing, the dialog it shows, which tool call that is about and the keys that answer it. Pure: it gets rows, titles and arguments, and knows no PTY |
 | `internal/adapter/ui` | Bubble Tea client: windows, status bar, overlays |
 | `internal/adapter/cli` | Floe's commands for scripts and agents: their flags, waiting, output and exit codes |
-| `internal/adapter/remote` | Bridges the `ui.Backend` port and the service over a Unix socket |
+| `internal/adapter/remote` | Bridges the `ui.Backend` port and the service over a Unix socket. Also serves the gate of each window, by `internal/gate` and never gob, and is the client of one for floe's commands inside a sandbox |
 | `internal/adapter/machines` | The other machines the user saved, the connections to them, made again when lost, those that could be added, and what it takes to have floe there |
 | `internal/adapter/jobfile` | Reads the YAML file that describes a job, as `docs/jobs.md` says, into a `domain.JobSpec`, and says the line of each mistake. The only package that knows YAML |
-| `internal/adapter/check` | Runs the shell commands that tasks and jobs have to pass, without a terminal, and ends them with what they started, except what has detached itself as a daemon does. Keeps what each printed in a file of its own. Knows nothing of jobs |
+| `internal/adapter/sandbox` | Starts programs in sandboxes of fsb: finds it, asks it which project a folder is, builds its command line, also the one that runs a check inside, and knows the runs that are up and the one gate of each. Says, by what fsb reports, whether a folder is the root of a project and a repository of its own, which is all that floe's git for a sandbox goes by. Also the lines of `~/.fsb/options` that let a hand-started fsb reach floe. fsb knows nothing of floe, and only this package knows fsb's options |
+| `internal/adapter/check` | Runs the shell commands that tasks and jobs have to pass, or the command it is given for one in a sandbox, without a terminal, and ends them with what they started, except what has detached itself as a daemon does. Keeps what each printed in a file of its own. Knows nothing of jobs |
 | `internal/adapter/handover` | Has a newer floe take the place of the running server in the same process: the file with all that it passes on, the question whether the new one can read it, and the exec with the files that stay open. What an older release wrote has to stay readable |
 | `internal/adapter/release` | Floe's own releases: which is later, and the binary of one for a platform, downloaded and checked. Knows nothing of ssh |
 | `internal/adapter/*` | The rest are adapters to the OS: PTYs and the watcher of what runs in them, files, settings, the socket, opening links, ssh to another machine, the hooks and extensions that agents report by and floe's skill, git worktrees, what changed in them and the checkouts of floe's own that reviewers work in, recording profiles |
 | `internal/protocol` | Messages between client and server, gob encoded |
 | `internal/observe` | The JSON by which any agent's hook or plugin tells floe what happened, as `docs/observe.md` describes it |
+| `internal/gate` | The requests that a program in a sandbox can make of the server and the replies, as lines of JSON with strict limits, as `docs/gate.md` describes them. Whoever writes them is not trusted: it never panics or takes much memory, and refuses all that it does not know. Imports nothing |
 | `internal/stage` | The steps from output to screen that `floe profile` times |
 | `internal/input`, `script`, `theme`, `queue` | Pure helpers: keys, the words of floe's commands for scripts, the keys of `floe send-keys` and window targets, colors, a queue |
 | `internal/process`, `atomicfile` | What several adapters need of the system: which processes run and when they end, safe file writes |
@@ -74,6 +80,10 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
   a program, a client or the disk goes through a queue to a goroutine of its
   own, or one stuck program freezes every window.
   `TestAWindowThatStopsReadingDoesNotFreezeTheOthers` checks this.
+- **What an agent says is `heard.Heard`.** It may come from a sandbox, and no agent outside may
+  be typed or told it. Mark it where it comes in, with the pane's `source`, and let it out by the function that
+  names who gets it: `Within` or `Or` for an agent, `ForUser` only for the user. fmt takes one without an error, and
+  then prints no word of it.
 - **Ports, not implementations.** The service talks to the outside through
   interfaces in `internal/service/ports.go`, and the UI through
   `ui.Backend`. Keep new OS or process concerns behind a port.
@@ -105,6 +115,10 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
   That binary has the tag `hastyretry`, by which floe waits a sixtieth of the time
   before it tries a task again, and `slowmotion`, by which windows glide ten times
   as long.
+- The test of hooks that git's config names needs a git of 2.54 or later: the one on the `PATH`, or else the one that
+  `FLOE_TEST_GIT` names. Without either it is skipped, and says so.
+- Tests that start a sandbox need an `fsb` that is built, named by `FLOE_TEST_FSB`, and are skipped without it.
+  They never use the one on the `PATH`, which is the user's own: `launchBoxed` in `e2e/sandboxwindow_test.go`.
 - Start each end-to-end test with `t.Parallel()`, or the suite takes minutes
   longer. Leave it out only of one that measures a delay or watches an
   animation: Go runs those by themselves, before the rest, and `make check`

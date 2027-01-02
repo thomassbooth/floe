@@ -1,7 +1,9 @@
 package service
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,8 +48,8 @@ func TestAForegroundRunShowsTheAgentsSubagents(t *testing.T) {
 
 	got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Subagents) == 2 })
 	if got.State != domain.AgentWorking ||
-		got.Subagents[0].ID != "a1" || got.Subagents[0].Kind != "Explore" || got.Subagents[0].Description != "List text files" ||
-		got.Subagents[1].ID != "a2" || got.Subagents[1].Description != "Read the notes" {
+		got.Subagents[0].ID != "a1" || got.Subagents[0].Kind != "Explore" || got.Subagents[0].Description.ForUser() != "List text files" ||
+		got.Subagents[1].ID != "a2" || got.Subagents[1].Description.ForUser() != "Read the notes" {
 		t.Fatalf("agent = %+v", got)
 	}
 
@@ -166,13 +168,13 @@ func TestABlockedSubagentBlocksItsWindow(t *testing.T) {
 		t.Fatalf("asked to notify %d times", n)
 	}
 	a := evs[len(evs)-1].(domain.AgentNeedsYou).Agent.Agent
-	if a.Message != "Allow rm -rf build?" || a.Subagents[0].Message != "Allow rm -rf build?" || a.Subagents[0].State != domain.AgentBlocked {
+	if a.Message.ForUser() != "Allow rm -rf build?" || a.Subagents[0].Message.ForUser() != "Allow rm -rf build?" || a.Subagents[0].State != domain.AgentBlocked {
 		t.Fatalf("agent = %+v", a)
 	}
 
 	// Answered, it works on, and so does the window.
 	x.says(observed.Settled{})
-	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State != domain.AgentBlocked }); a.State != domain.AgentWorking || a.Message != "" {
+	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State != domain.AgentBlocked }); a.State != domain.AgentWorking || a.Message.ForUser() != "" {
 		t.Fatalf("agent = %+v", a)
 	}
 }
@@ -245,12 +247,14 @@ func TestAFailedTurnShowsUntilTheNext(t *testing.T) {
 	viewer := twoWindows(h) // window 2 focused, so pane 1 is unwatched
 	a := h.agentIn(1, "c1")
 	a.says(observed.PromptTaken{}, overloaded)
-	if got := agentOf(t, viewer, 1, hasFailed); got.Message != "API overloaded" || !got.Unseen {
+	if got := agentOf(t, viewer, 1, hasFailed); got.Message.ForUser() != "API overloaded" || !got.Unseen {
 		t.Fatalf("shown %+v", got)
 	}
 	viewer.eventsUntil(needsYou(1, domain.AgentIdle))
 	a.says(observed.PromptTaken{})
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking && !a.Failed && a.Message == "" })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool {
+		return a.State == domain.AgentWorking && !a.Failed && a.Message.ForUser() == ""
+	})
 
 	a.says(overloaded)
 	agentOf(t, viewer, 1, hasFailed)
@@ -294,14 +298,14 @@ func TestAFailedAgentsSubagentsComeFirst(t *testing.T) {
 	}
 	bg.says(observed.Asked{Kind: agent.Permission, Text: "Allow rm?"})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool {
-		return a.State == domain.AgentBlocked && !a.Failed && a.Message == "Allow rm?"
+		return a.State == domain.AgentBlocked && !a.Failed && a.Message.ForUser() == "Allow rm?"
 	})
 	bg.says(observed.NobodyWaits{}, observed.Ended{Reason: agent.Finished})
 	if got := viewer.stateAfter(h, 1, "a moment"); got != domain.AgentWorking {
 		t.Fatalf("its subagent's end may yet wake it, but it is %v", got)
 	}
 	h.clock.advance(wakeGrace)
-	if got := agentOf(t, viewer, 1, hasFailed); got.Message != "API overloaded" || !got.Unseen {
+	if got := agentOf(t, viewer, 1, hasFailed); got.Message.ForUser() != "API overloaded" || !got.Unseen {
 		t.Fatalf("shown %+v", got)
 	}
 }
@@ -315,7 +319,7 @@ func TestASubagentsFailureIsItsOwn(t *testing.T) {
 	kid := a.starts("k", "worker", "", true)
 	kid.says(overloaded, observed.Ended{Reason: agent.Finished})
 	got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return len(a.Subagents) == 1 && a.Subagents[0].Finished() })
-	if task := got.Subagents[0]; !task.Failed || task.Message != "API overloaded" || got.State != domain.AgentWorking {
+	if task := got.Subagents[0]; !task.Failed || task.Message.ForUser() != "API overloaded" || got.State != domain.AgentWorking {
 		t.Fatalf("shown %+v", got)
 	}
 	a.says(observed.TurnEnded{How: agent.Completed})
@@ -337,7 +341,7 @@ func TestASubagentsOwnSubagentShowsAndBlocksTheWindow(t *testing.T) {
 
 	evs := viewer.eventsUntil(needsYou(1, domain.AgentBlocked))
 	a := evs[len(evs)-1].(domain.AgentNeedsYou).Agent.Agent
-	if got := subagentStates(a.Subagents); a.Message != "Allow make?" || !slices.Equal(got, []string{"x:working", "y:blocked"}) || a.Subagents[1].Description != "Map it" {
+	if got := subagentStates(a.Subagents); a.Message.ForUser() != "Allow make?" || !slices.Equal(got, []string{"x:working", "y:blocked"}) || a.Subagents[1].Description.ForUser() != "Map it" {
 		t.Fatalf("agent = %+v", a)
 	}
 	x.says(observed.Ended{Reason: agent.Stopped})
@@ -372,5 +376,30 @@ func TestAgentsLongGoneAreForgottenWhateverIsHeard(t *testing.T) {
 	l.take(observed.Observation{Who: observed.Origin{Harness: "aider", Window: "2"}, At: clock.Now(), What: observed.Began{}})
 	if n := len(l.life.Agents()); n != 1 {
 		t.Errorf("%d agents are kept, want the one that runs", n)
+	}
+}
+
+// A sandbox can say nonsense through its gate without end, which is not to fill the disk.
+func TestTheLogGetsAFewLinesAMinuteAboutOneWindow(t *testing.T) {
+	t.Parallel()
+	clock := &clock{now: time.Unix(1_000_000, 0)}
+	l := newLifeService(nil, clock.Now)
+	var lines []string
+	l.logf = func(format string, args ...any) { lines = append(lines, fmt.Sprintf(format, args...)) }
+	nonsense := func(window string) {
+		l.take(observed.Observation{Who: observed.Origin{Harness: "claude", Window: window}, At: clock.Now(), What: observed.TurnEnded{}})
+	}
+	for range 1000 {
+		nonsense("1")
+	}
+	nonsense("2")
+	if len(lines) != maxLogged+1 || !strings.HasPrefix(lines[maxLogged], "agent in pane 2: ") {
+		t.Fatalf("the log got %d lines: %q", len(lines), lines)
+	}
+	lines = nil
+	clock.advance(sweepEvery)
+	nonsense("1")
+	if len(lines) != 2 || lines[0] != fmt.Sprintf("agent in pane 1: left out %d more lines like these", 1000-maxLogged) {
+		t.Errorf("a minute later the log got %q", lines)
 	}
 }

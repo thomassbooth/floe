@@ -889,3 +889,56 @@ func TestLinesNoLongerKeptAreNotFetchedOneByOne(t *testing.T) {
 		}
 	}
 }
+
+// lateListener accepts what it is given, whatever deadline it has, as a real one does if it
+// was about to accept when that was set.
+type lateListener struct {
+	net.Listener
+	came     chan any
+	deadline chan time.Time
+}
+
+func (l *lateListener) Accept() (net.Conn, error) {
+	switch v := (<-l.came).(type) {
+	case net.Conn:
+		return v, nil
+	case error:
+		return nil, v
+	}
+	return nil, net.ErrClosed
+}
+
+func (l *lateListener) Close() error { return nil }
+
+func (l *lateListener) SetDeadline(t time.Time) error { l.deadline <- t; return nil }
+
+func TestHoldingLastsUntilNothingMoreIsAccepted(t *testing.T) {
+	t.Parallel()
+	s := NewServer(nil, nil, nil, "build-1", "v1", "")
+	l := &lateListener{came: make(chan any), deadline: make(chan time.Time, 4)}
+	ended := make(chan error, 1)
+	go func() { ended <- s.Serve(t.Context(), l) }()
+	for range 2 { // as it can be held again
+		until(t, func() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.listener != nil })
+		held := make(chan func(), 1)
+		go func() { held <- s.holdAccepting() }()
+		next(t, l.deadline)
+		here, there := net.Pipe()
+		here.Close()
+		l.came <- there // which it was about to accept
+		select {
+		case <-held:
+			t.Fatal("it holds while a connection can still be accepted")
+		case <-time.After(50 * time.Millisecond):
+		}
+		l.came <- os.ErrDeadlineExceeded
+		next(t, held)()
+		next(t, l.deadline)
+	}
+	// One that has ended accepts nothing either.
+	l.came <- net.ErrClosed
+	next(t, ended)
+	held := make(chan func(), 1)
+	go func() { held <- s.holdAccepting() }()
+	next(t, held)()
+}

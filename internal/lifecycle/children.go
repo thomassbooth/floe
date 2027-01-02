@@ -7,6 +7,14 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 )
 
+// team has the live children in the process that an agent runs in.
+func (c *correlator) team(id agent.ID) []*run {
+	if r := c.runs[id]; r != nil && r.isChild() {
+		id = r.child.lead
+	}
+	return c.teams[id]
+}
+
 // under reports whether r is a child of top, or of one that is.
 func (c *correlator) under(r *run, top agent.ID) bool {
 	for r != nil && r.isChild() {
@@ -123,7 +131,7 @@ func (s *step) startedBy(lead, named *run, o observed.Observation) (*run, observ
 	case named != nil:
 		from = []*run{named}
 	case o.Who.Parent != "":
-		if !o.At.After(s.whose.lost[childKey{lead: lead.id.Agent, child: o.Who.Parent}]) {
+		if !o.At.After(s.whose.lostAt(childKey{lead: lead.id.Agent, child: o.Who.Parent})) {
 			return nil, observed.Details{}, ErrLate
 		}
 		return lead, observed.Details{Kind: as.Kind}, nil
@@ -236,8 +244,10 @@ func (s *step) pack(r *run) packed {
 	a, _ := s.agents.Agent(r.id.Agent)
 	p := packed{run: r, was: a.Execution, turns: *s.turns[r.id.Agent], announced: s.announced[r.id.Agent]}
 	p.turns.tools, p.turns.asks = slices.Clone(p.turns.tools), slices.Clone(p.turns.asks)
-	for _, id := range s.running(func(k *run) bool { return k.isChild() && k.inside.Execution == r.id }) {
-		p.inner = append(p.inner, s.pack(s.whose.runs[id]))
+	for _, k := range s.whose.team(r.id.Agent) {
+		if k.inside.Execution == r.id {
+			p.inner = append(p.inner, s.pack(k))
+		}
 	}
 	return p
 }
@@ -298,7 +308,7 @@ func (s *step) endWaited(parent *run, how agent.TurnState) (ended bool, err erro
 	if how == agent.EndUnknown {
 		why = agent.ExitUnknown
 	}
-	for _, id := range s.running(func(k *run) bool { return k.isChild() && k.inside == agent.Place{Execution: parent.id} }) {
+	for _, id := range idsOf(s.whose.team(parent.id.Agent), func(k *run) bool { return k.inside == agent.Place{Execution: parent.id} }) {
 		if s.details[id].Background || s.turns[id].lively.After(s.at) {
 			continue
 		}
@@ -346,8 +356,7 @@ func (s *step) endBelow(gone childKey, why agent.ExitReason, spare []string) err
 // it runs as long as they do.
 func (s *step) holds(child *run, some []string) bool {
 	return slices.Contains(some, child.child.child) ||
-		slices.ContainsFunc(s.running(func(k *run) bool { return k.isChild() && k.inside.Execution == child.id }),
-			func(id agent.ID) bool { return s.holds(s.whose.runs[id], some) })
+		slices.ContainsFunc(s.whose.team(child.id.Agent), func(k *run) bool { return k.inside.Execution == child.id && s.holds(k, some) })
 }
 
 func (s *step) childrenLeft(parent *run, o observed.Observation, what observed.ChildrenLeft) error {
@@ -372,7 +381,7 @@ func (s *step) described(parent *run, what observed.ChildDescribed) error {
 	said.drop(what.Call)
 	r := s.whose.runs[s.whose.children[key]]
 	if r == nil {
-		if _, lost := s.whose.lost[key]; !lost {
+		if s.whose.lostAt(key).IsZero() {
 			said.add(announcement{Details: what.Details, child: what.Child})
 		}
 		return nil

@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 func propAgent(r *rand.Rand) domain.Agent {
@@ -21,14 +22,14 @@ func propAgent(r *rand.Rand) domain.Agent {
 		Since:  sidebarNow.Add(-time.Duration(r.IntN(3000)) * time.Minute),
 	}
 	if a.State == domain.AgentIdle && r.IntN(3) == 0 {
-		a.Failed, a.Message = true, propName(r, 30)
+		a.Failed, a.Message = true, heard.Outside(propName(r, 30))
 	}
 	if a.State == domain.AgentBlocked {
-		a.Message = propName(r, 30)
+		a.Message = heard.Outside(propName(r, 30))
 	}
 	for range max(r.IntN(9)-3, 0) {
 		a.Subagents = append(a.Subagents, domain.Subagent{
-			Description: propName(r, 30), Since: a.Since,
+			Description: heard.Outside(propName(r, 30)), Since: a.Since,
 			State:  []domain.AgentState{domain.AgentIdle, domain.AgentWorking, domain.AgentBlocked}[r.IntN(3)],
 			Failed: r.IntN(5) == 0,
 		})
@@ -53,13 +54,13 @@ func propSidebar(t *testing.T, r *rand.Rand) (c *client, agents []domain.WindowI
 			// Each begins with a mark of its own, which no cut takes away.
 			info := domain.WindowInfo{
 				Session: domain.SessionID(session), SessionName: name, Window: domain.WindowID(w + 1), Pane: domain.PaneID(id),
-				Label: fmt.Sprintf("%c%c%s", 'A'+id/10, '0'+id%10, propText(r, 25)), Agent: propAgent(r),
+				Label: heard.Outside(fmt.Sprintf("%c%c%s", 'A'+id/10, '0'+id%10, propText(r, 25))), Agent: propAgent(r),
 			}
 			agents = append(agents, info)
 			if session == 1 {
 				s.Name = name
 				s.Windows = append(s.Windows, domain.WindowView{
-					ID: info.Window, Pane: info.Pane, Name: info.Label, Title: "claude", Agent: info.Agent,
+					ID: info.Window, Pane: info.Pane, Name: info.Label.ForUser(), Title: "claude", Agent: info.Agent,
 					Focused: w == 0, Minimized: w > 0 && r.IntN(3) == 0, Frame: testWindow, Content: testWindow.Inset(1),
 				})
 			}
@@ -95,7 +96,7 @@ func TestPropertyTheSidebarAccountsForEveryAgent(t *testing.T) {
 		}
 		shown, asking, others := 0, 0, 0
 		for _, a := range agents {
-			mark := a.Label[:2]
+			mark := a.Label.ForUser()[:2]
 			y := slices.IndexFunc(text, func(l string) bool { return strings.Contains(l, " "+mark) })
 			if y < 0 {
 				// A row that is left can go to another, if that of its session's name does

@@ -54,7 +54,7 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 		if !ok {
 			continue
 		}
-		drawGrid(canvas, w.Content, grid, uvLinks(grid.Links, m.machine), m.dim && !w.Focused)
+		drawGrid(canvas, w.Content, grid, m.outerLinks(w, grid.Links), m.dim && !w.Focused)
 		m.drawSelection(canvas, w, grid)
 		m.drawScrollMarker(canvas, w)
 		if w.Focused {
@@ -179,7 +179,7 @@ func (m Model) drawFrame(scr uv.Screen, w domain.WindowView) {
 		m.drawWaiting(scr, w)
 	case w.Agent.Failed:
 		note := lipgloss.NewStyle().Foreground(m.theme.Error)
-		m.drawOnBottom(scr, w, note.Render(ansi.Truncate(" "+cmp.Or(w.Agent.Message, "failed")+" ", m.bottomRoom(w), "… ")))
+		m.drawOnBottom(scr, w, note.Render(ansi.Truncate(" "+cmp.Or(w.Agent.Message.ForUser(), "failed")+" ", m.bottomRoom(w), "… ")))
 	}
 	if title := m.windowTitle(w, titleRoom(w)); title != "" {
 		write(f.X+titleInset, title)
@@ -233,7 +233,7 @@ const (
 	minPinnedName = 8
 )
 
-// windowTitle is the number to find it by in the bar, what wants someone, the name
+// windowTitle is the mark of its sandbox, the number to find it by in the bar, what wants someone, the name
 // and then, quieter, the program or the kind of agent and whether it is pinned. The
 // kind goes first when there is too little room, then that, then the name. The
 // number is never cut off, as it would be that of another window.
@@ -256,7 +256,13 @@ func (m Model) windowTitle(w domain.WindowView, room int) string {
 	if lipgloss.Width(number) > room {
 		return ""
 	}
-	title := style.Render(" ") + numbered.Render(number)
+	title := style.Render(" ")
+	// Before the number, which no name or title of the window reaches.
+	if look, _, ok := sandboxLook(w.Sandbox, m.theme); ok && room >= lipgloss.Width(number)+2 {
+		title += lipgloss.NewStyle().Foreground(look.color).Bold(look.bold).Render(look.marker) + style.Render(" ")
+		room -= 2
+	}
+	title += numbered.Render(number)
 	room -= lipgloss.Width(number)
 	if look, ok := titleMarker(w.Agent, m.theme); ok && look.marker != workingMarker && room > lipgloss.Width(look.marker) {
 		title += style.Render(" ") + lipgloss.NewStyle().Foreground(look.color).Bold(look.bold).Render(look.marker)

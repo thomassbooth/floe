@@ -8,8 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/thomassbooth/floe/internal/atomicfile"
 )
 
 // Claude Code and Codex keep their hooks in the same shape: an object "hooks"
@@ -206,12 +204,12 @@ func asItWas(root *node, before []byte) []byte {
 }
 
 // Uninstall removes floe's hooks from an agent's settings file.
-func Uninstall(path string) (Change, error) { return takeOutOf(path, removeHooks) }
+func Uninstall(home Home, path string) (Change, error) { return takeOutOf(home, path, removeHooks) }
 
 // takeOutOf edits a file with a function that takes floe's hooks out of it, and
 // that is given the file from before they were put in, or nil if not known.
-func takeOutOf(path string, remove func(data, before []byte) ([]byte, int, error)) (Change, error) {
-	return edit(path, func(data []byte) ([]byte, int, error) { return remove(data, beforeFloe(path)) })
+func takeOutOf(home Home, path string, remove func(data, before []byte) ([]byte, int, error)) (Change, error) {
+	return edit(home, path, func(data []byte) ([]byte, int, error) { return remove(data, beforeFloe(home, path)) })
 }
 
 const (
@@ -223,8 +221,12 @@ const (
 
 // beforeFloe returns a file as it was before floe's hooks were put in it, or nil
 // if there is no such backup.
-func beforeFloe(path string) []byte {
-	data, err := os.ReadFile(behindLink(path) + firstBackup)
+func beforeFloe(home Home, path string) []byte {
+	real, err := home.real(path)
+	if err != nil {
+		return nil
+	}
+	data, err := home.read(real + firstBackup)
 	if err != nil || hasOurs(data) {
 		return nil
 	}
@@ -240,8 +242,8 @@ func behindLink(path string) string {
 	return path
 }
 
-func readStatus(path string, status func([]byte) (Status, error)) (Status, error) {
-	data, err := os.ReadFile(path)
+func readStatus(home Home, path string, status func([]byte) (Status, error)) (Status, error) {
+	data, err := home.read(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Status{}, err
 	}
@@ -254,11 +256,14 @@ func readStatus(path string, status func([]byte) (Status, error)) (Status, error
 
 // edit backs up and replaces the file atomically, so the agent never reads
 // half of one. A symlinked settings file (dotfiles) stays a link.
-func edit(path string, change func([]byte) ([]byte, int, error)) (Change, error) {
+func edit(home Home, path string, change func([]byte) ([]byte, int, error)) (Change, error) {
 	res := Change{Path: path}
-	path = behindLink(path)
+	path, err := home.real(path)
+	if err != nil {
+		return res, err
+	}
 	perm := os.FileMode(0o644)
-	data, err := os.ReadFile(path)
+	data, err := home.read(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 	case err != nil:
@@ -278,14 +283,14 @@ func edit(path string, change func([]byte) ([]byte, int, error)) (Change, error)
 	}
 	if len(data) > 0 {
 		res.Backup = path + firstBackup
-		if hasOurs(data) && beforeFloe(path) != nil {
+		if hasOurs(data) && beforeFloe(home, path) != nil {
 			res.Backup = path + laterBackup
 		}
-		if err := atomicfile.Write(res.Backup, data, perm); err != nil {
+		if err := home.write(res.Backup, data, perm); err != nil {
 			return res, err
 		}
 	}
-	if err := atomicfile.Write(path, out, perm); err != nil {
+	if err := home.write(path, out, perm); err != nil {
 		return res, err
 	}
 	res.Changed = true

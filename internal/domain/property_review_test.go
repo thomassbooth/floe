@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // reviewSpec has one task with a check, a reviewer, limits and 2 retries.
@@ -33,10 +35,10 @@ func playReview(t *testing.T, steps []jobStep) string {
 				js.Begin(was.ID, js.tick())
 			}
 			if s.N%6 == 0 {
-				js.Finish(was.Agent.Pane, "api", TaskStuck, "no", js.tick())
+				js.Finish(was.Agent.Pane, "api", TaskStuck, heard.Outside("no"), js.tick())
 			} else if was.State != TaskChecking && was.State != TaskReviewing {
 				commit += s.N % 3 / 2
-				js.Finish(was.Agent.Pane, "api", TaskDone, "yes", js.tick())
+				js.Finish(was.Agent.Pane, "api", TaskDone, heard.Outside("yes"), js.tick())
 			}
 		case "git":
 			r := js.ToScope()
@@ -86,7 +88,7 @@ func playReview(t *testing.T, steps []jobStep) string {
 				js.ReviewerKept(was.ID, js.tick())
 			} else {
 				panes++
-				js.ReviewerOpened(was.ID, Party{Pane: panes, Name: "api review"}, js.tick())
+				js.ReviewerOpened(was.ID, Party{Pane: panes, Name: heard.Outside("api review")}, js.tick())
 			}
 		case "verdict":
 			v := Verdict{Pass: s.N%4 == 0, Problem: "p", Command: "c", Paths: []string{[]string{"api", "e2e/a"}[s.N%3/2]}}

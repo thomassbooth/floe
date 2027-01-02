@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // taskDay is the mockups' day: csv export has given three tasks, one of them to
@@ -19,7 +20,7 @@ func taskDay(t *testing.T, w, h int) (*client, []domain.Task) {
 	agent := func(session int, name string, window int, label string, state domain.AgentState, d time.Duration) domain.WindowInfo {
 		w := agentIn(domain.SessionID(session), name, domain.WindowID(window), domain.PaneID(session*10+window),
 			ago(domain.Agent{Kind: "claude", State: state}, d))
-		w.Label = label
+		w.Label = heard.Outside(label)
 		return w
 	}
 	list := []domain.WindowInfo{
@@ -32,10 +33,10 @@ func taskDay(t *testing.T, w, h int) (*client, []domain.Task) {
 	for _, i := range []int{1, 2, 4} {
 		list[i].Leader = list[0].Pane
 	}
-	list[0].Agent.Subagents = []domain.Subagent{{ID: "a", Description: "read old exports", State: domain.AgentWorking}}
+	list[0].Agent.Subagents = []domain.Subagent{{ID: "a", Description: heard.Outside("read old exports"), State: domain.AgentWorking}}
 	list[2].Agent.Subagents = []domain.Subagent{
-		{ID: "b", Description: "find the toolbar", State: domain.AgentWorking},
-		{ID: "c", Description: "find the icons", State: domain.AgentWorking},
+		{ID: "b", Description: heard.Outside("find the toolbar"), State: domain.AgentWorking},
+		{ID: "c", Description: heard.Outside("find the icons"), State: domain.AgentWorking},
 	}
 	c := sidebarlessClient(t, w, h)
 	c.m.sessions = domain.SessionsChanged{Current: 1, Sessions: []domain.SessionInfo{{ID: 1, Name: "shop"}, {ID: 2, Name: "review"}}}
@@ -44,7 +45,7 @@ func taskDay(t *testing.T, w, h int) (*client, []domain.Task) {
 	s.Windows = nil
 	for i, w := range list[:4] {
 		v := first
-		v.ID, v.Pane, v.Name, v.Agent, v.Focused = w.Window, w.Pane, w.Label, w.Agent, i == 0
+		v.ID, v.Pane, v.Name, v.Agent, v.Focused = w.Window, w.Pane, w.Label.ForUser(), w.Agent, i == 0
 		s.Windows = append(s.Windows, v)
 	}
 	c.show(s)
@@ -55,7 +56,7 @@ func taskDay(t *testing.T, w, h int) (*client, []domain.Task) {
 	}
 	at := func(d time.Duration) time.Time { return sidebarNow.Add(-d) }
 	tasks := []domain.Task{
-		{ID: 1, Name: "api", Prompt: "Add the export endpoint.", Agent: party(1), State: domain.TaskDone, Given: at(25 * time.Minute), Begun: at(21 * time.Minute), Since: at(time.Minute), Report: "GET /export streams CSV.", Heard: true},
+		{ID: 1, Name: "api", Prompt: "Add the export endpoint.", Agent: party(1), State: domain.TaskDone, Given: at(25 * time.Minute), Begun: at(21 * time.Minute), Since: at(time.Minute), Report: heard.Outside("GET /export streams CSV."), Heard: true},
 		{ID: 2, Name: "button", Prompt: "Add the export button.", Agent: party(2), After: []domain.TaskID{1}, State: domain.TaskWorking, Given: at(25 * time.Minute), Begun: at(time.Minute), Since: at(time.Minute)},
 		{ID: 3, Name: "review", Prompt: "Review both.", Agent: party(4), After: []domain.TaskID{2}, State: domain.TaskWaiting, Given: at(25 * time.Minute), Since: at(25 * time.Minute)},
 	}
@@ -66,7 +67,7 @@ func taskDay(t *testing.T, w, h int) (*client, []domain.Task) {
 // tasks has the server tell of a job of csv export's with these tasks.
 func (c *client) tasks(tasks []domain.Task) {
 	c.t.Helper()
-	c.event(domain.JobsChanged{Jobs: []domain.Job{{ID: 1, Leader: domain.Party{Pane: 11, Name: "csv export", Session: "shop", Window: 1}, Tasks: tasks}}})
+	c.event(domain.JobsChanged{Jobs: []domain.Job{{ID: 1, Leader: domain.Party{Pane: 11, Name: heard.Outside("csv export"), Session: "shop", Window: 1}, Tasks: tasks}}})
 }
 
 func (c *client) event(ev domain.Event) {
@@ -99,7 +100,7 @@ func TestTheSidebarPutsHelpersUnderWhoGaveThemTasks(t *testing.T) {
 		"  • fix login               8m",
 	)
 
-	tasks[1].State, tasks[1].Report, tasks[1].Since = domain.TaskStuck, "Which toolbar?", sidebarNow.Add(-4*time.Minute)
+	tasks[1].State, tasks[1].Report, tasks[1].Since = domain.TaskStuck, heard.Outside("Which toolbar?"), sidebarNow.Add(-4*time.Minute)
 	c.tasks(tasks)
 	if y := c.lineWith("button "); !strings.Contains(y, "├ ! button                4m") {
 		t.Errorf("a stuck helper shows as %q", y)
@@ -127,7 +128,7 @@ func TestTheSidebarPutsHelpersUnderWhoGaveThemTasks(t *testing.T) {
 		"  • fix login               8m",
 	)
 	tasks[2].Agent.Pane = 0
-	list := slices.DeleteFunc(slices.Clone(c.m.agents), func(w domain.WindowInfo) bool { return w.Label == "reviewer" })
+	list := slices.DeleteFunc(slices.Clone(c.m.agents), func(w domain.WindowInfo) bool { return w.Label.ForUser() == "reviewer" })
 	c.tasks(tasks)
 	c.event(domain.AgentsChanged{Agents: list})
 	if y := c.lineWith("web "); !strings.Contains(y, "└ • web") {
@@ -141,7 +142,7 @@ func TestATreeGoesOnceItsLeadIsGoneAndItsTasksStopped(t *testing.T) {
 	for i := range tasks {
 		tasks[i].State, tasks[i].Heard = domain.TaskStopped, false
 	}
-	c.event(domain.JobsChanged{Jobs: []domain.Job{{ID: 1, Leader: domain.Party{Name: "old lead"}, Tasks: tasks}}})
+	c.event(domain.JobsChanged{Jobs: []domain.Job{{ID: 1, Leader: domain.Party{Name: heard.Outside("old lead")}, Tasks: tasks}}})
 	text := strings.Join(c.sidebarText(), "\n")
 	if strings.Contains(text, "old lead") || !strings.Contains(text, "server") {
 		t.Fatalf("only the agents should be left:\n%s", text)
@@ -152,7 +153,7 @@ func TestADoneTaskWithoutAWindowHasNoRow(t *testing.T) {
 	t.Parallel()
 	c, tasks := taskDay(t, 160, 40)
 	closeReviewer := func() {
-		c.event(domain.AgentsChanged{Agents: slices.DeleteFunc(slices.Clone(c.m.agents), func(w domain.WindowInfo) bool { return w.Label == "reviewer" })})
+		c.event(domain.AgentsChanged{Agents: slices.DeleteFunc(slices.Clone(c.m.agents), func(w domain.WindowInfo) bool { return w.Label.ForUser() == "reviewer" })})
 	}
 	closeReviewer()
 	// One that is not done keeps its row, whatever became of its window.
@@ -301,7 +302,7 @@ func TestAClickOnAHelperGoesToItsSession(t *testing.T) {
 func TestATreeKeepsTheNameOfALeadThatIsGone(t *testing.T) {
 	t.Parallel()
 	c, tasks := taskDay(t, 160, 30)
-	c.event(domain.JobsChanged{Jobs: []domain.Job{{ID: 1, Leader: domain.Party{Name: "old lead"}, Tasks: tasks}}})
+	c.event(domain.JobsChanged{Jobs: []domain.Job{{ID: 1, Leader: domain.Party{Name: heard.Outside("old lead")}, Tasks: tasks}}})
 	text := strings.Join(c.sidebarText(), "\n")
 	if !strings.Contains(text, "    old lead               1/3\n  ├ ✓ api") {
 		t.Fatalf("the tasks should stay under who gave them:\n%s", text)
@@ -326,7 +327,7 @@ func TestTheJobsTab(t *testing.T) {
 	t.Parallel()
 	for _, size := range [][2]int{{160, 40}, {120, 24}, {80, 24}, {50, 14}, {30, 8}, {12, 4}, {8, 1}} {
 		c, tasks := taskDay(t, size[0], size[1])
-		tasks[1].State, tasks[1].Report, tasks[1].Since = domain.TaskStuck, "Which toolbar does the button go in?", sidebarNow.Add(-4*time.Minute)
+		tasks[1].State, tasks[1].Report, tasks[1].Since = domain.TaskStuck, heard.Outside("Which toolbar does the button go in?"), sidebarNow.Add(-4*time.Minute)
 		c.tasks(tasks)
 		c.prefix('w')
 		c.key(tea.Key{Code: tea.KeyTab})
@@ -408,8 +409,8 @@ func TestATasksQuestionIsAnsweredFromTheJobsTab(t *testing.T) {
 	now := sidebarNow
 	c.m.now = func() time.Time { return now }
 	list := slices.Clone(c.m.agents)
-	list[2].Agent = domain.Agent{Kind: "claude", State: domain.AgentBlocked, Since: now.Add(-15 * time.Minute), Message: "Run npm install?",
-		Question: &domain.Question{ID: "q1", Kind: domain.QuestionPermission, Items: []domain.QuestionItem{{Text: "npm install", Options: []domain.QuestionOption{{Label: "Yes"}, {Label: "No"}}}}}}
+	list[2].Agent = domain.Agent{Kind: "claude", State: domain.AgentBlocked, Since: now.Add(-15 * time.Minute), Message: heard.Outside("Run npm install?"),
+		Question: heard.Outside(&domain.Question{ID: "q1", Kind: domain.QuestionPermission, Items: []domain.QuestionItem{{Text: "npm install", Options: []domain.QuestionOption{{Label: "Yes"}, {Label: "No"}}}}})}
 	c.event(domain.AgentsChanged{Agents: list})
 	c.change(func(s *domain.Snapshot) { s.Windows[2].Agent = list[2].Agent })
 	if y := c.lineWith("├ ? button "); !strings.Contains(y, "15m") {
@@ -466,7 +467,7 @@ func TestAJobWithANameAndAGoal(t *testing.T) {
 	t.Parallel()
 	c, tasks := taskDay(t, 160, 40)
 	sidebar := strings.Join(c.sidebarText(), "\n")
-	job := domain.Job{ID: 1, Name: "csv-export", Goal: "People can download any report", Leader: domain.Party{Pane: 11, Name: "csv export", Session: "shop", Window: 1}, Tasks: tasks,
+	job := domain.Job{ID: 1, Name: "csv-export", Goal: "People can download any report", Leader: domain.Party{Pane: 11, Name: heard.Outside("csv export"), Session: "shop", Window: 1}, Tasks: tasks,
 		Begun: sidebarNow.Add(-3 * time.Hour), Planned: 2, Crew: []domain.Party{tasks[0].Agent, tasks[1].Agent}}
 	// One it led before is over, and one is still without tasks.
 	over := domain.Job{ID: 2, Leader: job.Leader, Tasks: []domain.Task{{ID: 9, Name: "old", State: domain.TaskDone, Agent: tasks[0].Agent}}}
@@ -492,7 +493,7 @@ func TestALeaderOfSeveralOpenJobsHasTheTasksOfAll(t *testing.T) {
 	t.Parallel()
 	c, tasks := taskDay(t, 160, 40)
 	sidebar := strings.Join(c.sidebarText(), "\n")
-	leader := domain.Party{Pane: 11, Name: "csv export", Session: "shop", Window: 1}
+	leader := domain.Party{Pane: 11, Name: heard.Outside("csv export"), Session: "shop", Window: 1}
 	c.event(domain.JobsChanged{Jobs: []domain.Job{
 		{ID: 1, Name: "csv-export", Goal: "x", Leader: leader, Tasks: tasks[:2]},
 		{ID: 2, Leader: leader, Tasks: tasks[2:]},
@@ -540,7 +541,7 @@ func TestTheJobsTabSaysHowTheCheckOfAJobFailed(t *testing.T) {
 	if text := c.text(); !strings.Contains(text, "checking") || strings.Contains(c.bar(), "failed") {
 		t.Errorf("while it runs:\n%s", text)
 	}
-	job.Criteria = checked(domain.CheckFailed, domain.CheckFailure{How: "with exit code 2", Output: "FAIL\tTestCSV"})
+	job.Criteria = checked(domain.CheckFailed, domain.CheckFailure{How: "with exit code 2", Output: heard.Outside("FAIL\tTestCSV")})
 	c.event(domain.JobsChanged{Jobs: []domain.Job{job}})
 	text := c.text()
 	for _, want := range []string{"check failed", "The check of export failed, with exit code 2: make test", "FAIL    TestCSV"} {
@@ -552,7 +553,7 @@ func TestTheJobsTabSaysHowTheCheckOfAJobFailed(t *testing.T) {
 		t.Errorf("the bar: %q", bar)
 	}
 	// With a leader it is not for the user.
-	job.Leader = domain.Party{Pane: 11, Name: "csv export", Session: "shop", Window: 1}
+	job.Leader = domain.Party{Pane: 11, Name: heard.Outside("csv export"), Session: "shop", Window: 1}
 	c.event(domain.JobsChanged{Jobs: []domain.Job{job}})
 	if bar := c.bar(); strings.Contains(bar, "check failed") {
 		t.Errorf("the bar: %q", bar)
@@ -563,7 +564,7 @@ func TestTheJobsTabSaysWhenATaskIsTriedAgain(t *testing.T) {
 	t.Parallel()
 	c, tasks := taskDay(t, 160, 40)
 	before := c.sidebarText()
-	tasks[1].RetryAt, tasks[1].TurnFailure = sidebarNow.Add(150*time.Second), "overloaded"
+	tasks[1].RetryAt, tasks[1].TurnFailure = sidebarNow.Add(150*time.Second), heard.Outside("overloaded")
 	c.tasks(tasks)
 	if after := c.sidebarText(); !slices.Equal(before, after) {
 		t.Errorf("the sidebar shows\n%s", strings.Join(after, "\n"))
@@ -584,8 +585,8 @@ func TestTheJobsTabSaysThatAJobIsPausedAndWhy(t *testing.T) {
 	t.Parallel()
 	c, tasks := taskDay(t, 160, 40)
 	before := c.sidebarText()
-	tasks[1].RetryAt, tasks[1].TurnFailure = sidebarNow.Add(150*time.Second), "overloaded"
-	job := domain.Job{ID: 1, Name: "export", Leader: domain.Party{Pane: 11, Name: "csv export", Session: "shop", Window: 1},
+	tasks[1].RetryAt, tasks[1].TurnFailure = sidebarNow.Add(150*time.Second), heard.Outside("overloaded")
+	job := domain.Job{ID: 1, Name: "export", Leader: domain.Party{Pane: 11, Name: heard.Outside("csv export"), Session: "shop", Window: 1},
 		State: domain.JobPaused, Why: "paused by its leader", Since: sidebarNow, Tasks: tasks}
 	c.event(domain.JobsChanged{Jobs: []domain.Job{job}})
 	if after := c.sidebarText(); !slices.Equal(before, after) {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/adapter/store"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // State is what a server passes on. The numbers are of its open files, which stay open.
@@ -28,7 +29,16 @@ type State struct {
 	Lock, StateLock, Listener int
 	// SessionsRefused and JobsRefused are why their files must not be saved over, or empty.
 	SessionsRefused, JobsRefused string
+	// Gates are never in with the listener, as what comes from them is not trusted.
+	Gates []Gate
 	domain.Handover
+}
+
+// Gate is the socket for programs in the sandbox of a pane.
+type Gate struct {
+	Pane     domain.PaneID
+	Path     string
+	Listener int
 }
 
 // The format is kept apart from the types of the domain, which can then change freely.
@@ -49,16 +59,46 @@ type (
 		Panes                        []paneData
 		Work                         workData
 		Agents                       domain.HeldAgents
+		// Since version 2.
+		Gates    []gateData
+		Confined []confinedData
+	}
+	gateData struct {
+		Pane     int
+		Path     string
+		Listener int
+	}
+	confinedData struct {
+		Pane              int
+		Born, Spoke, Been bool
+		By, Group         int
+		// Since version 3.
+		Run string
+		// Gate is the pane whose gate the run has, if that is not Group. A file from
+		// before a sandbox could have several runs lacks it.
+		Gate int
 	}
 	// workData is what of the jobs is not in their file.
 	workData struct {
 		Handed            map[int]int
 		LastTask, LastJob int
 		Restored          time.Time
-		Envs              map[int][]string
-		Tasks             map[int]taskData
+		// Sandboxed are the names of jobs that were ever in a sandbox, which a file from
+		// before there were such jobs lacks.
+		Sandboxed []string
+		Envs      map[int][]string
+		Tasks     map[int]taskData
 		// Recovering and LeaderCut have the jobs of which that is so.
 		Recovering, LeaderCut []int
+		// Left has the jobs of which the window of the leader or of one of the crew has closed
+		// that was in a sandbox.
+		Left map[int]leftData
+	}
+	// leftData has the sandboxes that the closed windows of agents were in, or 0.
+	leftData struct {
+		Leader int
+		// Crew is in the order of the job's.
+		Crew []int
 	}
 	taskData struct {
 		Recovery                    int
@@ -66,6 +106,10 @@ type (
 		AgentStarted, RetryAt       time.Time
 		FailedTurns                 int
 		TurnFailure                 string
+		// TurnFailureFrom is the sandbox that says so, or 0.
+		TurnFailureFrom int
+		// AgentLeft is as in leftData.
+		AgentLeft int
 	}
 	// windowData says which pane is in a window, which the file of the sessions does not.
 	windowData struct {
@@ -87,6 +131,9 @@ func (s State) Files() []int {
 	}
 	for _, p := range s.Panes {
 		files = append(files, p.Terminal)
+	}
+	for _, g := range s.Gates {
+		files = append(files, g.Listener)
 	}
 	return files
 }
@@ -154,6 +201,12 @@ func encode(s State) ([]byte, error) {
 	for _, p := range s.Panes {
 		d.Panes = append(d.Panes, paneData{ID: int(p.ID), State: p.State, Terminal: p.Terminal})
 	}
+	for _, g := range s.Gates {
+		d.Gates = append(d.Gates, gateData{Pane: int(g.Pane), Path: g.Path, Listener: g.Listener})
+	}
+	for _, c := range s.Confined {
+		d.Confined = append(d.Confined, confinedData{Pane: int(c.Pane), Born: c.Born, Spoke: c.Spoke, Been: c.Been, By: int(c.By), Group: int(c.Group), Run: c.Run, Gate: int(c.Gate)})
+	}
 	out := bytes.NewBuffer([]byte{version})
 	err = gob.NewEncoder(out).Encode(d)
 	return out.Bytes(), err
@@ -163,7 +216,7 @@ func decode(raw []byte) (State, error) {
 	if len(raw) == 0 {
 		return State{}, errors.New("it is empty")
 	}
-	if raw[0] != version {
+	if raw[0] == 0 || raw[0] > version {
 		return State{}, fmt.Errorf("unknown version %d", raw[0])
 	}
 	var d stateData
@@ -198,13 +251,19 @@ func decode(raw []byte) (State, error) {
 	for _, p := range d.Panes {
 		s.Panes = append(s.Panes, domain.HeldPane{ID: domain.PaneID(p.ID), State: p.State, Terminal: p.Terminal})
 	}
+	for _, g := range d.Gates {
+		s.Gates = append(s.Gates, Gate{Pane: domain.PaneID(g.Pane), Path: g.Path, Listener: g.Listener})
+	}
+	for _, c := range d.Confined {
+		s.Confined = append(s.Confined, domain.HeldConfined{Pane: domain.PaneID(c.Pane), Born: c.Born, Spoke: c.Spoke, Been: c.Been || c.Spoke, By: domain.PaneID(c.By), Group: domain.PaneID(c.Group), Run: c.Run, Gate: domain.PaneID(c.Gate)})
+	}
 	return s, nil
 }
 
 func toWorkData(h domain.HeldJobs) workData {
 	d := workData{
-		Handed: make(map[int]int), LastTask: int(h.LastTask), LastJob: int(h.LastJob), Restored: h.Restored,
-		Envs: make(map[int][]string), Tasks: make(map[int]taskData),
+		Handed: make(map[int]int), LastTask: int(h.LastTask), LastJob: int(h.LastJob), Restored: h.Restored, Sandboxed: h.Sandboxed,
+		Envs: make(map[int][]string), Tasks: make(map[int]taskData), Left: make(map[int]leftData),
 	}
 	for pane, task := range h.Handed {
 		d.Handed[int(pane)] = int(task)
@@ -219,10 +278,19 @@ func toWorkData(h domain.HeldJobs) workData {
 		if j.LeaderCut {
 			d.LeaderCut = append(d.LeaderCut, int(j.ID))
 		}
+		left := leftData{Leader: int(j.Leader.Left)}
+		for _, p := range j.Crew {
+			left.Crew = append(left.Crew, int(p.Left))
+		}
+		if left.Leader != 0 || slices.ContainsFunc(left.Crew, func(in int) bool { return in != 0 }) {
+			d.Left[int(j.ID)] = left
+		}
 		for _, t := range j.Tasks {
+			why, from := t.TurnFailure.ForFile()
 			d.Tasks[int(t.ID)] = taskData{
 				Recovery: int(t.Recovery), AgentSeen: t.AgentSeen, Reminded: t.Reminded, Untold: t.Untold,
-				AgentStarted: t.AgentStarted, RetryAt: t.RetryAt, FailedTurns: t.FailedTurns, TurnFailure: t.TurnFailure,
+				AgentStarted: t.AgentStarted, RetryAt: t.RetryAt, FailedTurns: t.FailedTurns, TurnFailure: why, TurnFailureFrom: int(from),
+				AgentLeft: int(t.Agent.Left),
 			}
 		}
 	}
@@ -232,6 +300,7 @@ func toWorkData(h domain.HeldJobs) workData {
 // addTo adds to jobs from their file what that does not have.
 func (d workData) addTo(h *domain.HeldJobs) {
 	h.LastTask, h.LastJob, h.Restored = domain.TaskID(d.LastTask), domain.JobID(d.LastJob), d.Restored
+	h.Sandboxed = d.Sandboxed
 	h.Handed, h.Envs = make(map[domain.PaneID]domain.TaskID), make(map[domain.JobID][]string)
 	for pane, task := range d.Handed {
 		h.Handed[domain.PaneID(pane)] = domain.TaskID(task)
@@ -242,12 +311,18 @@ func (d workData) addTo(h *domain.HeldJobs) {
 	for i := range h.Jobs {
 		j := &h.Jobs[i]
 		j.Recovering, j.LeaderCut = slices.Contains(d.Recovering, int(j.ID)), slices.Contains(d.LeaderCut, int(j.ID))
+		left := d.Left[int(j.ID)]
+		j.Leader.Left = heard.Sandbox(left.Leader)
+		for k := range min(len(j.Crew), len(left.Crew)) {
+			j.Crew[k].Left = heard.Sandbox(left.Crew[k])
+		}
 		for k := range j.Tasks {
 			t := &j.Tasks[k]
 			of := d.Tasks[int(t.ID)]
 			t.Recovery, t.AgentSeen, t.AgentStarted = domain.Recovery(of.Recovery), of.AgentSeen, of.AgentStarted
 			t.Reminded, t.Untold, t.RetryAt = of.Reminded, of.Untold, of.RetryAt
-			t.FailedTurns, t.TurnFailure = of.FailedTurns, of.TurnFailure
+			t.FailedTurns, t.TurnFailure = of.FailedTurns, heard.From(heard.Sandbox(of.TurnFailureFrom), of.TurnFailure)
+			t.Agent.Left = heard.Sandbox(of.AgentLeft)
 		}
 	}
 }

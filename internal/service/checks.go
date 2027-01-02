@@ -2,6 +2,7 @@ package service
 
 import (
 	"cmp"
+	"errors"
 	"maps"
 	"slices"
 
@@ -27,13 +28,66 @@ type checkService struct {
 	// it is only ever kept here and passed on to the server that takes the place of this
 	// one, in a file without a name. It is never saved, sent or logged.
 	envs map[domain.JobID][]string
+	// sandbox says how to start a check in a sandbox, which takes a while to ask: later has
+	// the answer taken on the actor, and asking are the checks that wait for it. A check
+	// that is to be in a sandbox is never handed to the runner as a plain shell command.
+	sandbox Sandbox
+	later   func(func())
+	asking  map[domain.CheckID]bool
 }
 
 func newCheckService(runner CheckRunner, most int) *checkService {
 	return &checkService{
 		runner: runner, max: cmp.Or(most, defaultMaxChecks), running: make(map[domain.CheckID]string), stopped: make(map[domain.CheckID]bool),
-		envs: make(map[domain.JobID][]string),
+		envs: make(map[domain.JobID][]string), asking: make(map[domain.CheckID]bool),
+		later: func(do func()) { do() },
 	}
+}
+
+var (
+	errCheckNoSandbox = errors.New("this floe has no way to start a sandbox")
+	errCheckNoFolder  = errors.New("floe does not know which folder it is for")
+)
+
+// start has a check run. One that is to be in a sandbox runs with the server's own
+// environment, of which a sandbox passes on next to nothing: that of whoever applied the
+// job can hold secrets.
+func (s *checkService) start(c domain.Check) {
+	c.Args, c.Refused = nil, ""
+	if !c.Sandbox {
+		s.runner.Start(c, s.envs[c.Job])
+		return
+	}
+	switch {
+	case s.sandbox == nil:
+		c.Refused = errCheckNoSandbox.Error()
+	case c.Dir == "":
+		c.Refused = errCheckNoFolder.Error()
+	}
+	if c.Refused != "" {
+		s.runner.Start(c, nil)
+		return
+	}
+	s.asking[c.ID] = true
+	go func() {
+		args, start, err := s.sandbox.Check(c.Command, c.Dir)
+		s.later(func() {
+			// Nobody may want it any more, and then the runner never hears of it.
+			if !s.asking[c.ID] {
+				return
+			}
+			delete(s.asking, c.ID)
+			switch {
+			case err != nil:
+				c.Refused = err.Error()
+			case len(args) == 0:
+				c.Refused = "floe found no way to run it in a sandbox"
+			default:
+				c.Args, c.Dir = args, start
+			}
+			s.runner.Start(c, nil)
+		})
+	}()
 }
 
 func (s *checkService) applied(job domain.JobID, env []string) { s.envs[job] = env }
@@ -75,6 +129,11 @@ func (s *checkService) keepTo(want []domain.Check, there func(domain.JobID) bool
 		if _, ok := wanted[id]; ok {
 			continue
 		}
+		if s.asking[id] {
+			delete(s.asking, id)
+			delete(s.running, id)
+			continue
+		}
 		if !s.stopped[id] {
 			s.stopped[id] = true
 			s.runner.Stop(id)
@@ -84,7 +143,7 @@ func (s *checkService) keepTo(want []domain.Check, there func(domain.JobID) bool
 	for _, id := range s.waiting() {
 		if c := wanted[id]; len(s.running) < s.max && !ending[c.Dir] {
 			s.running[id] = c.Dir
-			s.runner.Start(c, s.envs[c.Job])
+			s.start(c)
 		}
 	}
 	return !slices.Equal(waited, s.waiting())
@@ -124,4 +183,5 @@ func (s *checkService) interrupt() {
 	s.runner.Interrupt()
 	clear(s.running)
 	clear(s.stopped)
+	clear(s.asking)
 }

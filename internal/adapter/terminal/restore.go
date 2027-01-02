@@ -35,7 +35,9 @@ func restorePane(state []byte, notify func(kind domain.NoticeKind, text string),
 	for _, c := range []savedCursor{s.Main.Cursor, s.Main.Saved, s.Full.Cursor, s.Full.Saved} {
 		size = domain.Size{W: max(size.W, c.X+1), H: max(size.H, c.Y+1)}
 	}
-	p = newPane(size, s.Name, s.StartDir, domain.Program{Args: s.Args}, notify, retitled)
+	p = newPane(size, s.Name, s.StartDir, domain.Program{Args: s.Args, Sandbox: s.Boxed}, notify, retitled)
+	p.inner, p.root = s.Inner, s.Root
+	p.waiting.Store(s.Waiting)
 	r := &restorer{pane: p, savedPane: s}
 	r.screens()
 	r.rest()

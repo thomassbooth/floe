@@ -14,7 +14,7 @@ func (l *Lifecycle) Agent(id agent.ID) (agent.Agent, bool) { return l.agents.Age
 // AllIn returns the live agents in a window, whoever runs them, in the order
 // they came.
 func (l *Lifecycle) AllIn(window string) []agent.ID {
-	return l.running(func(r *run) bool { return r.window == window })
+	return idsOf(l.whose.windows[window], func(*run) bool { return true })
 }
 
 // Conversation is the harness's ID for the one an agent is in, or "".
@@ -99,7 +99,7 @@ func (l *Lifecycle) Origin(id agent.ID) observed.Origin {
 	}
 	return observed.Origin{
 		Process: r.seat.process, Shared: r.seat.conversation != "", Conversation: cmp.Or(r.seat.conversation, r.conversation),
-		Window: r.window, Harness: r.harness,
+		Window: r.window, Harness: r.harness, Sandbox: r.sandbox,
 	}
 }
 

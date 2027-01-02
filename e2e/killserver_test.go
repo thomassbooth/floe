@@ -7,9 +7,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 
-	"github.com/thomassbooth/floe/internal/drive"
+	"github.com/thomassbooth/floe/internal/process"
 )
 
 // A server that takes a hangup for "read your settings again", as nginx does, or that was
@@ -36,7 +35,9 @@ func TestKillServerEndsProgramsThatIgnoreAHangup(t *testing.T) {
 			})
 			t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
 			tm.killServer()
-			if !drive.WaitEnded(pid, time.Second) {
+			// The system can take a while to clear away one that has ended, which answers a
+			// signal until then. By the time the command returns it may not run any more.
+			if _, runs := process.Of(pid); runs {
 				t.Error("it still runs after floe kill-server")
 			}
 		})

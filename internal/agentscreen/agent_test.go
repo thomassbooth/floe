@@ -112,6 +112,7 @@ func TestAgentKindFromTheProcess(t *testing.T) {
 		{"sudo", Program{Exe: "/usr/bin/sudo", Args: []string{"sudo", "claude"}}, "claude"},
 		{"sudo as someone", Program{Exe: "/usr/bin/sudo", Args: []string{"sudo", "-E", "-u", "bob", "PATH=/x", "claude", "--resume"}}, "claude"},
 		{"several in a row", Program{Args: []string{"sudo", "env", "A=b", "npx", "@anthropic-ai/claude-code"}}, "claude"},
+		{"fsb", Program{Exe: "/Users/me/.cargo/bin/fsb", Args: []string{"fsb", "claude"}}, "claude"},
 		{"a python module", Program{Args: []string{"python3", "-m", "aider"}}, "aider"},
 		{"claude's package on its own", Program{Exe: "/usr/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe", Args: []string{"claude"}}, "claude"},
 		{"amp in a thread", Program{Args: []string{"amp", "threads", "continue"}}, "amp"},
@@ -132,6 +133,10 @@ func TestAgentKindFromTheProcess(t *testing.T) {
 		{"code for node", Program{Args: []string{"node", "-e", "pi"}}, ""},
 		{"a user that sudo runs as", Program{Args: []string{"sudo", "-u", "claude", "ls"}}, ""},
 		{"a file that sudo edits", Program{Args: []string{"sudo", "-e", "claude"}}, ""},
+		{"fsb's own shell", Program{Exe: "/usr/local/bin/fsb", Args: []string{"fsb", "--clone"}}, ""},
+		{"a variable that fsb passes in", Program{Args: []string{"fsb", "--env", "claude", "ls"}}, ""},
+		{"a sandbox that fsb joins", Program{Args: []string{"fsb", "--join", "claude", "ls"}}, ""},
+		{"what fsb would allow", Program{Args: []string{"fsb", "--dry-run", "claude"}}, ""},
 		{"npm doing something else", Program{Args: []string{"npm install claude", "", ""}}, ""},
 
 		{"one the user ruled out", Program{Exe: "/usr/bin/droid", Args: []string{"droid"}}, ""},

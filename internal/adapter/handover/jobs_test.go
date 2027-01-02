@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // notPassedOn are the fields of a job and its tasks that the next server does without.
@@ -30,8 +31,12 @@ func fill(v reflect.Value, pane domain.PaneID) {
 			v.Set(reflect.ValueOf(time.Unix(1000, 0).UTC()))
 			return
 		}
+		if v.Type() == reflect.TypeFor[heard.Text]() {
+			v.Set(reflect.ValueOf(heard.From(7, "x")))
+			return
+		}
 		if v.Type() == reflect.TypeFor[domain.Party]() {
-			v.Set(reflect.ValueOf(domain.Party{Pane: pane, Name: "x", Session: "x", Window: 1}))
+			v.Set(reflect.ValueOf(domain.Party{Pane: pane, Name: heard.From(7, "x"), Session: "x", Window: 1, Left: 7}))
 			return
 		}
 		for i := range v.NumField() {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 const (
@@ -50,7 +51,7 @@ type answerService struct {
 	// unread has the last key typed into each pane that asked something then.
 	unread map[domain.PaneID]unreadKey
 	// answered is told of each answer that an agent gave and that the asking agent took.
-	answered func(c domain.AnswerAgent, q *domain.Question)
+	answered func(c domain.AnswerAgent, q heard.Heard[*domain.Question])
 }
 
 // unreadKey is a key that the agent may have yet to read. One that hangs reads all
@@ -102,7 +103,8 @@ func (s *answerService) start(c domain.AnswerAgent, reply func(domain.Result)) {
 		return
 	}
 	w, _ := sess.WindowForPane(c.Pane)
-	q := w.Agent.Question
+	// What is picked goes back to the very agent that asks.
+	q, _ := w.Agent.Question.Within(s.agents.source(c.Pane))
 	if q == nil || q.ID != c.Question {
 		fail(domain.ErrQuestionGone)
 		return
@@ -119,7 +121,7 @@ func (s *answerService) start(c domain.AnswerAgent, reply func(domain.Result)) {
 		taken := reply
 		reply = func(r domain.Result) {
 			if r.Err == nil {
-				s.answered(c, q)
+				s.answered(c, w.Agent.Question)
 			}
 			taken(r)
 		}

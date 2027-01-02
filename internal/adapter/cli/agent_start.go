@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"time"
@@ -13,6 +15,9 @@ import (
 )
 
 const defaultReadyTimeout = time.Minute
+
+// plantTimeout is longer than the server gives git to make a worktree.
+const plantTimeout = 90 * time.Second
 
 func (a *App) startAgent(args []string) error {
 	flags := newFlags("agent start")
@@ -25,6 +30,7 @@ func (a *App) startAgent(args []string) error {
 	helper := flags.Bool("helper", false, "it works for the agent in this window, and starts minimized")
 	noFocus := flags.Bool("no-focus", false, "leave focus where it is")
 	timeout := flags.Duration("timeout", defaultReadyTimeout, "how long to wait for the agent to be ready for the prompt")
+	sandbox := a.sandboxFlags(flags)
 	// The command starts at the first argument that is not a flag, so
 	// its own flags are left to it.
 	command, err := parseFlags(flags, args)
@@ -33,6 +39,10 @@ func (a *App) startAgent(args []string) error {
 	}
 	if len(command) == 0 {
 		return usageErr(errors.New("agent start: name the COMMAND to run, such as: floe agent start -- claude"))
+	}
+	choice, err := sandbox()
+	if err != nil {
+		return err
 	}
 	if *wait && *prompt == "" {
 		return usageErr(errors.New("agent start: --wait waits for the agent to finish with --prompt, so it needs one"))
@@ -64,35 +74,62 @@ func (a *App) startAgent(args []string) error {
 		return usageErr(errors.New("agent start: --helper is for an agent to start one that works for it, and this is no floe window"))
 	}
 	trees := worktrees{git: a.opts.Worktrees, from: where}
+	// planted is the worktree that the server made, for a window in a sandbox.
+	var planted *domain.Planted
+	from := where
 	if *branch != "" {
-		tree, err := trees.git.Ensure(where, *branch)
-		if err != nil {
-			return fmt.Errorf("agent start: %w", err)
+		// Inside a sandbox this git is the sandbox's own. Outside, the server says first
+		// whether the window will be in one, and then it makes the worktree itself.
+		if _, inside := conn.client.(GateServer); !inside {
+			r := requestWithin(conn.client, domain.PlantTree{Dir: where, Branch: *branch, Sandbox: choice, Agent: true}, plantTimeout)
+			if r.Err != nil || r.Tree == nil {
+				return fmt.Errorf("agent start: %w", cmp.Or(r.Err, errors.New("the floe server did not say whether the window is to be in a sandbox")))
+			}
+			if choice = domain.SandboxOff; r.Tree.Boxed {
+				choice, planted = domain.SandboxOn, r.Tree
+			}
 		}
-		if tree.Created {
-			trees.made = append(trees.made, madeTree{*branch, tree})
+		if planted != nil {
+			where = planted.Path
+		} else {
+			tree, err := trees.git.Ensure(where, *branch)
+			if err != nil {
+				return fmt.Errorf("agent start: %w", err)
+			}
+			if tree.Created {
+				trees.made = append(trees.made, madeTree{*branch, tree})
+			}
+			where = tree.Path
 		}
-		where = tree.Path
 		if *name == "" {
 			*name = *branch
+		}
+	}
+	made := domain.MadeTree{Branch: *branch, NewBranch: planted != nil && planted.NewBranch, Path: where}
+	tell := func() {
+		trees.tell()
+		if planted != nil && planted.Created {
+			fmt.Fprintln(os.Stderr, madeText(made))
 		}
 	}
 
 	if !*helper {
 		by = 0
 	}
-	create := domain.CreateWindow{Dir: where, Program: program, Name: *name, Background: *noFocus, Minimized: *helper, Leader: by}
+	create := domain.CreateWindow{Dir: where, Program: program, Name: *name, Background: *noFocus, Minimized: *helper, Leader: by, Sandbox: choice, Agent: true}
 	r := conn.onSession(*session, create)
 	if r.Err != nil {
 		// Without an answer the agent may be at work there.
-		if jobs, lost := conn.jobs(); lost == nil {
-			trees.undo(jobs)
-		} else {
-			trees.tell()
+		if jobs, lost := conn.jobs(); lost != nil {
+			tell()
+		} else if trees.undo(jobs); planted != nil && planted.Created && !slices.ContainsFunc(tasksOf(jobs), func(o jobTask) bool { return o.Dir == made.Path }) {
+			if gone := requestWithin(conn.client, domain.PlantTree{Dir: from, Branch: *branch, Sandbox: choice, Agent: true, Unmake: true, Made: made.Path, NewBranch: made.NewBranch}, plantTimeout); gone.Err != nil {
+				fmt.Fprintf(os.Stderr, "floe: the worktree made for branch %s in %s is still there: %v\n", *branch, made.Path, gone.Err)
+			}
 		}
 		return r.Err
 	}
-	trees.tell()
+	tell()
 	if len(r.Windows) != 1 {
 		return errors.New("the floe server did not say which window it opened")
 	}
@@ -102,6 +139,11 @@ func (a *App) startAgent(args []string) error {
 		return nil
 	}
 
+	windows, _, err := conn.windows()
+	if err != nil {
+		return err
+	}
+	conn.guard = a.forAgentOutside(conn, windows, startedByAgent)
 	err = conn.follow(win, func(s sighting) (bool, error) {
 		win.Agent = s.agent
 		if s.gone {

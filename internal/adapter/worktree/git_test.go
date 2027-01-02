@@ -119,7 +119,7 @@ func TestChangesAreAllThatDiffersFromACommit(t *testing.T) {
 		t.Errorf("a commit that is not there: %v", err)
 	}
 	// Without one it would say what differs from the commit that is checked out.
-	g := NewGit("")
+	g := NewGit("", plainly)
 	defer g.Close()
 	g.Start(domain.TreeRequest{ID: 1, Kind: domain.TreeChanges, Dir: dir})
 	if got := take(t, g); got.Err == "" {
@@ -510,7 +510,7 @@ func take(t *testing.T, g *Git) domain.TreeResult {
 func TestGitAnswersRequestsWithoutHoldingAnyoneUp(t *testing.T) {
 	t.Parallel()
 	dir, base := project(t)
-	g := NewGit("")
+	g := NewGit("", plainly)
 	defer g.Close()
 	g.Start(domain.TreeRequest{ID: 1, Kind: domain.TreeHead, Dir: dir})
 	if got := take(t, g); got.ID != 1 || got.Head != base || got.Err != "" || len(got.Paths) != 0 || got.Branch != "refs/heads/main" {
@@ -752,7 +752,7 @@ func TestGitSaysWhatDiffersFromTheCommitThatTheWorkBeganFromToo(t *testing.T) {
 	dir, first := project(t)
 	write(t, dir, "api/handler.go", "package api\n")
 	commit(t, dir, "the task before")
-	g := NewGit("")
+	g := NewGit("", plainly)
 	defer g.Close()
 	g.Start(domain.TreeRequest{ID: 1, Kind: domain.TreeHead, Dir: dir})
 	began := take(t, g).Head
@@ -780,7 +780,7 @@ func TestGitSaysWhatDiffersFromCommitsThatMayBeMergedIn(t *testing.T) {
 	run(t, dir, "checkout", "-q", "main")
 	run(t, dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "merge", "-q", "--no-ff", "-m", "merge", "csv-api")
 	write(t, dir, "web/button.js", "button\n")
-	g := NewGit("")
+	g := NewGit("", plainly)
 	defer g.Close()
 	gone := "0000000000000000000000000000000000000000"
 	ask := func(id domain.CheckID) domain.TreeResult {
@@ -830,7 +830,7 @@ func TestWhatGitMergesOfTwoCommitsByItselfIsAsMerged(t *testing.T) {
 	run(t, dir, append(merge, "csv-api")...)
 	run(t, dir, append(merge, "csv-db")...)
 	write(t, dir, "web/button.js", "button\n")
-	g := NewGit("")
+	g := NewGit("", plainly)
 	defer g.Close()
 	ask := func(id domain.CheckID) []domain.TreeMerged {
 		t.Helper()

@@ -58,6 +58,8 @@ type sighting struct {
 	dir      string
 	path     string
 	atPrompt bool
+	// guest is set if the agent runs in a sandbox that was started by hand in the pane.
+	guest bool
 	// conversation is the one the agent's window shows, if it says.
 	conversation string
 	process      observed.Process
@@ -74,6 +76,9 @@ type proc struct {
 // paneLook is what the watcher remembers of a pane between looks, so it
 // asks the system and rereads the screen only when something changed.
 type paneLook struct {
+	// wrapped says whether the process wrappedFor runs in a sandbox that was started by hand.
+	wrapped    bool
+	wrappedFor int
 	// wake has the watcher look again.
 	wake func()
 	// named is what the kinds in procs were worked out with.
@@ -104,9 +109,17 @@ type paneLook struct {
 	// headDir is the dir head (the git HEAD file) was found for.
 	headDir string
 	head    string
+	// held is the HEAD file for a pane in a sandbox, asked for heldDir at heldAt, and
+	// holding gets the answer.
+	held    string
+	holding chan heldFor
+	heldDir string
+	heldAt  time.Time
 	// shown and sent are the title and sighting last told.
 	shown string
 	sent  sighting
+	// left is as in PaneNotice, for the title of the last look, and toldLeft for shown.
+	left, toldLeft bool
 	// unsent is set until whoever adopted a pane has been told what is in it, be that
 	// nothing: they go by what they were told by others. adopted is when it was first looked at.
 	unsent  bool
@@ -180,10 +193,6 @@ func (w *watcher) refresh() {
 			clear(l.procs)
 		}
 		title, s, ok := l.tryLook(p)
-		if l.shown != title {
-			l.shown = title
-			notices = append(notices, domain.PaneNotice{Pane: id, Kind: domain.NoticeTitle, Text: title})
-		}
 		if ok && l.tells(s) {
 			l.sent, l.unsent = s, false
 			notices = append(notices, domain.PaneNotice{
@@ -196,11 +205,17 @@ func (w *watcher) refresh() {
 				Dir:      s.dir,
 				Path:     s.path,
 				AtPrompt: s.atPrompt,
+				Guest:    s.guest,
 				Dialog:   s.dialog,
 
 				Conversation: s.conversation,
 				Process:      s.process,
 			})
+		}
+		// After who is there, as it is theirs.
+		if l.shown != title || l.toldLeft != l.left {
+			l.shown, l.toldLeft = title, l.left
+			notices = append(notices, domain.PaneNotice{Pane: id, Kind: domain.NoticeTitle, Text: title, Left: l.left})
 		}
 	}
 	for id := range w.looks {
@@ -233,8 +248,8 @@ func (l *paneLook) tryLook(p *pane) (title string, s sighting, ok bool) {
 // nothing to report, as before the process has started.
 func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	now := p.snapshot()
-	osc, own := now.oscTitle, now.pid
-	title = p.name
+	osc, own := now.oscTitle, now.own
+	title, l.left = p.name, false
 	if osc != "" {
 		title = osc
 	}
@@ -243,6 +258,7 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 	}
 
 	pgid, fgKnown := foreground(now.pty)
+	l.left = osc != "" && now.titledBy != pgid
 	looked := make(map[int]proc, 2)
 	var kind string
 	agent := 0
@@ -250,9 +266,9 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 		fg, _ := l.program(pgid, looked)
 		switch {
 		case fg.kind != "":
-			title = fg.kind
+			title, l.left = fg.kind, false
 		case fg.name != "":
-			title = fg.name
+			title, l.left = fg.name, false
 		}
 		kind, agent = fg.kind, pgid
 		if shell, ok := processName(own); ok && kind == "" && fg.name == shell {
@@ -285,7 +301,7 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 		p.works(0)
 		return title, sighting{}, true
 	}
-	title = kind
+	title, l.left = kind, false
 	agentTitle := ""
 	if now.titledBy == agent {
 		agentTitle = osc
@@ -310,6 +326,10 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 			s.state = domain.AgentWorking
 		}
 	}
+	if agent != l.wrappedFor {
+		l.wrappedFor, l.wrapped = agent, p.wrapped(agent, now.pid)
+	}
+	s.guest = l.wrapped
 	s.branch, s.dir = l.place(p, now, agent)
 	if filepath.IsAbs(l.dir) {
 		s.path = l.dir
@@ -346,17 +366,69 @@ func (l *paneLook) place(p *pane, seen paneSnapshot, pid int) (branch, dir strin
 	// Until it is found, the agent was most likely started in the shell's
 	// directory.
 	l.dir = cmp.Or(p.agentSays(), l.procDir, seen.oscDir, seen.startDir)
+	if seen.boxed || l.wrapped {
+		// What is in a sandbox can write a .git that leads to any repository of the
+		// user's, so the branch is that of the repository held for the folder or none.
+		if head := l.heldHead(p, now); head != "" {
+			if branch, ok := branchIn(head, true); ok {
+				return branch, ""
+			}
+		}
+		return "", dirName(l.dir)
+	}
 	if l.dir != l.headDir || l.head == "" {
 		l.head, _ = headFile(l.dir)
 		l.headDir = l.dir
 	}
 	if l.head != "" {
-		if branch, ok := branchIn(l.head); ok {
+		if branch, ok := branchIn(l.head, false); ok {
 			return branch, ""
 		}
 	}
 	return "", dirName(l.dir)
 }
+
+// heldHead is the HEAD file of the repository that is held for where an agent in a sandbox
+// works, or "" while that is not known or there is none. Asking takes programs to run, so
+// it never holds up the watcher, and is asked again only for another folder or after
+// heldInterval.
+func (l *paneLook) heldHead(p *pane, now time.Time) string {
+	select {
+	case found := <-l.holding:
+		l.holding = nil
+		if found.dir == l.heldDir {
+			l.held = found.head
+		}
+	default:
+	}
+	if l.dir != l.heldDir {
+		l.held = ""
+	}
+	if p.held == nil || l.dir == "" || l.holding != nil || l.dir == l.heldDir && (l.held != "" || now.Sub(l.heldAt) < heldInterval) {
+		return l.held
+	}
+	found, dir, held, wake := make(chan heldFor, 1), l.dir, p.held, l.wake
+	l.holding, l.heldDir, l.heldAt = found, dir, now
+	go func() {
+		head := ""
+		defer func() {
+			if v := recover(); v != nil {
+				logPanic("asking which repository is held for a sandbox", v)
+			}
+			found <- heldFor{dir: dir, head: head}
+			wake()
+		}()
+		head, _ = held(dir)
+	}()
+	return l.held
+}
+
+// heldFor is the answer to which HEAD file is held for a folder.
+type heldFor struct{ dir, head string }
+
+// heldInterval is how long the watcher leaves it at the answer that no repository is held
+// for a folder.
+const heldInterval = 30 * time.Second
 
 // lookUpDir keeps the last answer if there is no new one, and never has two
 // lookups run at once.

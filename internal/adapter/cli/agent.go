@@ -17,7 +17,7 @@ what they are doing, start them, prompt them and wait for them, from a
 script or from another agent.
 
 Commands:
-  list [--all] [--json]
+  list [--all] [--json] [--sandbox-text]
         list the agents: their window, its name, the kind of agent, its
         status, for how long, and what a blocked one is asking or why a
         failed one failed. One that rests while floe checks its task is
@@ -29,7 +29,12 @@ Commands:
         last turn failed has the status failed until its next turn, and in
         --json the state idle, as it can take a prompt, with failed true.
         One is quiet when its screen has stopped changing and floe cannot
-        tell from it whether it is done or waiting for an answer
+        tell from it whether it is done or waiting for an answer.
+        With any window in a sandbox, or that should be, SANDBOX says which:
+        sandboxed by floe, guest for a sandbox started by hand, or bare. An
+        agent outside is not told what those in a sandbox say, such as
+        their names, messages and directories, as hostile code can have
+        written it. --sandbox-text shows that too
   start [--session S] [--dir D] [--name N] [--worktree BRANCH]
         [--no-focus] [--helper] [--prompt TEXT [--wait]] [--timeout D]
         [--] COMMAND [ARGS...]
@@ -77,17 +82,19 @@ Commands:
         says which agents can be answered, and what is left to the window.
         Permission is for the user to give: from an agent's window this
         and send-keys are refused, with 1
-  wait TARGET [--until STATE] [--timeout D]
+  wait TARGET [--until STATE] [--timeout D] [--sandbox-text]
         wait until the agent is idle, working, blocked or quiet; done,
         which is not working (the default); or exit, which is its window
         closed or the agent gone. A wait for done exits with 4 if the
         agent is blocked, and 6 if it is quiet, so may not be done. If it exits first, a wait for anything else
         exits with 3. A wait for idle or done exits with 5 if the
-        agent's last turn failed
+        agent's last turn failed. What a blocked agent in a sandbox asks is
+        left out for an agent outside, unless with --sandbox-text
   read [TARGET] [--lines N] [--scrollback]
         print the text on the window's screen, with its history too with
-        --scrollback; --lines prints only the last N lines
-  events [--steps] [--json]
+        --scrollback; --lines prints only the last N lines. For a window
+        of a sandbox it warns an agent outside of it on stderr
+  events [--steps] [--json] [--sandbox-text]
         print every agent's status, then each change to it, until
         interrupted. --json prints a JSON object per line, as list does,
         and also when an agent's directory, branch, description or
@@ -104,7 +111,9 @@ Commands:
         Any of these in brackets can be unknown, and a turn_ended can
         come again to say how. In --json the word is the "event", which
         the other lines do not have. Only hooks and "observe" tell of all
-        this: a screen shows little more than turns
+        this: a screen shows little more than turns. An agent outside of a
+        sandbox is not told the steps of those in one, and of the rest what
+        list leaves out, unless with --sandbox-text
   describe TEXT
         say in a sentence what the agent in this window is doing. It
         shows in the list of agents, zoomed out and in list --json, where
@@ -156,13 +165,18 @@ Commands:
         ` + wrapped(harnessNames()) + `.
         What each of them tells, and which version it takes, is in
         https://github.com/thomassbooth/floe/blob/main/docs/agents.md
-  uninstall NAME [--settings PATH]
+  install NAME --sandbox
+        the same for agents that run in the sandbox fsb: in ~/.fsb/setup,
+        which fsb copies to the home of each project before a run. No link
+        in there is followed out of it
+  uninstall NAME [--settings PATH | --sandbox]
         take what floe installed for one of these agents out again, and
         floe's skill unless another of them uses it, leaving all else alone
   status [--settings FILE]
         say whether this runs inside floe, whether the server is up, and
         for which agents floe's hooks, plugins and skill are installed and
-        up to date, those for Claude Code in FILE
+        up to date, those for Claude Code in FILE, and the same for
+        sandboxes
   help  show this help
 
 ` + script.TargetHelp + `
@@ -214,8 +228,8 @@ func (a *App) runAgent(args []string) error {
 		"describe":  a.describeAgent,
 		"report":    a.reportAgent,
 		"observe":   a.observeAgent,
-		"install":   installAgent,
-		"uninstall": uninstallAgent,
+		"install":   a.installAgent,
+		"uninstall": a.uninstallAgent,
 		"status":    a.agentStatus,
 	}
 	run, ok := agentCommands[args[0]]

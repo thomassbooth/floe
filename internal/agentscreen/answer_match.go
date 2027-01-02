@@ -59,13 +59,17 @@ func matches(c domain.ToolCall, d domain.Dialog) bool {
 // distinct reports whether the screen can tell the questions apart, even
 // with the start of one scrolled off.
 func distinct(items []domain.QuestionItem) bool {
+	texts := make([]string, len(items))
 	for i, it := range items {
-		text := squash(it.Text)
+		texts[i] = squash(it.Text)
+	}
+	for i, it := range items {
+		text := texts[i]
 		if text == "" || len(it.Options) == 0 || len(it.Options) > 8 {
 			return false
 		}
-		for j, other := range items {
-			if i != j && strings.HasSuffix(squash(other.Text), text) {
+		for j, other := range texts {
+			if i != j && strings.HasSuffix(other, text) {
 				return false
 			}
 		}

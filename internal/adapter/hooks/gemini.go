@@ -16,17 +16,17 @@ var gemini = Harness{
 	Name: harness.Gemini,
 	SettingsPath: func(getenv func(string) string) (string, error) {
 		// It names the directory that has .gemini, not that itself.
-		return homePath(getenv("GEMINI_CLI_HOME"), "", ".gemini", "settings.json")
+		return homePath(getenv, getenv("GEMINI_CLI_HOME"), "", ".gemini", "settings.json")
 	},
-	Install:   geminiHooks.install,
-	Uninstall: geminiHooks.uninstall,
-	Status:    geminiHooks.status,
+	install:   geminiHooks.install,
+	uninstall: geminiHooks.uninstall,
+	status:    geminiHooks.status,
 	Installed: `Gemini CLI in a floe window now tells floe what it does, from its next start and
 in folders that you trust. Outside floe the hooks do nothing.
 `,
 	Read: readGemini,
 	skillDir: func(_ string, getenv func(string) string) (string, error) {
-		return homePath(getenv("GEMINI_CLI_HOME"), "", ".agents", "skills")
+		return homePath(getenv, getenv("GEMINI_CLI_HOME"), "", ".agents", "skills")
 	},
 }
 

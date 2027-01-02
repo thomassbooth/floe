@@ -4,7 +4,6 @@ import (
 	"bytes"
 	_ "embed"
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/thomassbooth/floe/internal/harness"
@@ -30,9 +29,9 @@ var makiHarness = Harness{
 	What:         "plugin",
 	Name:         harness.Maki,
 	SettingsPath: MakiPackagesPath,
-	Install:      makiPackage.install,
-	Uninstall:    makiPackage.uninstall,
-	Status:       makiPackage.status,
+	install:      makiPackage.install,
+	uninstall:    makiPackage.uninstall,
+	status:       makiPackage.status,
 	Installed: `Maki in a floe window now tells floe what it does: its turns, tool calls,
 subagents, and what it asks you. A Maki that already runs does so after /reload.
 It takes Maki 0.8.2 or later, and outside floe the plugin does nothing.
@@ -45,7 +44,7 @@ It takes Maki 0.8.2 or later, and outside floe the plugin does nothing.
 func MakiPackagesPath(getenv func(string) string) (string, error) {
 	data := getenv("XDG_DATA_HOME")
 	if data == "" {
-		home, err := os.UserHomeDir()
+		home, err := userHome(getenv)
 		if err != nil {
 			return "", fmt.Errorf("find Maki's packages: %w", err)
 		}

@@ -3,7 +3,6 @@ package hooks
 import (
 	_ "embed"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -33,13 +32,13 @@ func extensionHarness(name, file string, text []byte, dir func(func(string) stri
 	files := ownFiles{{name: file, text: slices.Concat(mark, extensionLink, text)}}
 	return Harness{
 		Name: name, SettingsPath: dir, Installed: installed, What: "extension",
-		Install: files.install, Uninstall: files.uninstall, Status: files.status,
+		install: files.install, uninstall: files.uninstall, status: files.status,
 	}
 }
 
 // PiExtensionsPath is where Pi looks for the user's extensions.
 func PiExtensionsPath(getenv func(string) string) (string, error) {
-	home, err := os.UserHomeDir()
+	home, err := userHome(getenv)
 	dir := getenv("PI_CODING_AGENT_DIR")
 	switch below, inHome := strings.CutPrefix(dir, "~"); {
 	case inHome && (below == "" || below[0] == '/'), dir == "":

@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 func (js *jobsAt) paused() {
@@ -53,7 +55,7 @@ func TestAPausedJobDecidesNothing(t *testing.T) {
 		"with a task at work": func(t *testing.T) *jobsAt { js, _ := working(t, Retry{}); return js },
 		"with a task that is retrying": func(t *testing.T) *jobsAt {
 			js, _ := working(t, Retry{Set: true, Times: 5})
-			js.fails(TurnFailure{Why: "overloaded", Kind: FailurePassing}, 0)
+			js.fails(TurnFailure{Why: heard.Outside("overloaded"), Kind: FailurePassing}, 0)
 			return js
 		},
 		"with a stuck task": func(t *testing.T) *jobsAt {
@@ -105,7 +107,7 @@ func TestWhatIsSaidWhileAJobIsPausedIsKept(t *testing.T) {
 	js, api := working(t, Retry{})
 	button := js.named("button").Agent.Pane
 	js.paused()
-	if got := js.says(api.Agent.Pane, "GET /export"); got.State != TaskChecking || got.Report != "GET /export" {
+	if got := js.says(api.Agent.Pane, "GET /export"); got.State != TaskChecking || got.Report.ForUser() != "GET /export" {
 		t.Fatalf("got %+v", got)
 	}
 	js.idle()
@@ -173,7 +175,7 @@ func TestAPauseTakesNoneOfTheTimeOfAnAgent(t *testing.T) {
 func TestATaskIsTriedAgainOnlyOnceItsJobGoesOn(t *testing.T) {
 	t.Parallel()
 	js, api := working(t, Retry{Set: true, Times: 5})
-	js.fails(TurnFailure{Why: "overloaded", Kind: FailurePassing}, 0)
+	js.fails(TurnFailure{Why: heard.Outside("overloaded"), Kind: FailurePassing}, 0)
 	due := js.named("api").RetryAt
 	resting := AgentView{State: AgentIdle, Since: js.now, Open: true}
 	js.paused()

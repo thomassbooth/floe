@@ -390,6 +390,8 @@ const maxRecent = 256
 type recent struct {
 	ended map[string]time.Time
 	order []string
+	// endless is set if all are remembered.
+	endless bool
 }
 
 // until returns when something with an ID last ended, or zero.
@@ -401,6 +403,20 @@ func (r *recent) covers(id string, began time.Time) bool {
 	return ok && !began.After(ended)
 }
 
+func newRecent() *recent { return &recent{ended: make(map[string]time.Time)} }
+
+// forgetBefore drops what ended before t, and reports whether that leaves nothing.
+func (r *recent) forgetBefore(t time.Time) bool {
+	r.order = slices.DeleteFunc(r.order, func(id string) bool {
+		old := r.ended[id].Before(t)
+		if old {
+			delete(r.ended, id)
+		}
+		return old
+	})
+	return len(r.order) == 0
+}
+
 func (r *recent) add(id string, at time.Time) {
 	last, ok := r.ended[id]
 	if !ok || at.After(last) {
@@ -410,7 +426,7 @@ func (r *recent) add(id string, at time.Time) {
 		return
 	}
 	r.order = append(r.order, id)
-	if len(r.order) > maxRecent {
+	for !r.endless && len(r.order) > maxRecent {
 		delete(r.ended, r.order[0])
 		r.order = r.order[1:]
 	}

@@ -11,12 +11,12 @@ test of one process reaches it.
 | `Spawn`, `HearReady` | `cmd/floe/start.go:73` | starting the process, then the end of the pipe |
 | `Acquire` | `internal/adapter/socket/socket.go:99` | one flock call; writing the PID after it is left out |
 | `AcquireState`, `Yield`, `Write` | `internal/adapter/socket/place.go:179`, `:198`, `:237` | one flock call, closing the other lock, one write |
-| `Listen` | `cmd/floe/server.go:213`, `:174` | nobody is told before the server listens |
-| `Greet` | `internal/adapter/remote/client.go:119`, `server.go:330` | merges the greeting and the first request |
-| `Ask` | `internal/adapter/remote/client.go:212`, `server.go:105`, `cmd/floe/replace.go:32` | the server hands over for one request at a time, and accepts nobody from then on. Until that begins it serves as ever, as if not yet asked |
-| `TakenOver` | `cmd/floe/handover.go:97`, `:129` | one exec, before which the signal to end is no longer caught |
-| `NotTakenOver`, `EndedAtOnce` | `cmd/floe/handover.go:91` | one look whether the signal has come. From there on it ends the process |
-| `End` | `cmd/floe/server.go:182` | from here on the socket takes no one |
+| `Listen` | `cmd/floe/server.go:235`, `:196` | nobody is told before the server listens |
+| `Greet` | `internal/adapter/remote/client.go:119`, `server.go:355` | merges the greeting and the first request |
+| `Ask` | `internal/adapter/remote/client.go:212`, `server.go:113`, `cmd/floe/replace.go:32` | the server hands over for one request at a time, and accepts nobody from then on. Until that begins it serves as ever, as if not yet asked |
+| `TakenOver` | `cmd/floe/handover.go:104`, `:136` | one exec, before which the signal to end is no longer caught |
+| `NotTakenOver`, `EndedAtOnce` | `cmd/floe/handover.go:98` | one look whether the signal has come. From there on it ends the process |
+| `End` | `cmd/floe/server.go:204` | from here on the socket takes no one |
 | `ReleaseState`, `Release` | `internal/adapter/socket/socket.go:174` | closing two lock files, the last of what `serve` defers |
 | `Kill` | `cmd/floe/killserver.go:14-23` | merges reading the PID and the signal |
 | `Look`, `LetGo` | `internal/adapter/socket/place.go:163`, `:276` | taking the lock shared, then closing the file. The lock in the state directory is only looked at, as `tryLock` tries again |

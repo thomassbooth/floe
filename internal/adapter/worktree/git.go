@@ -21,6 +21,7 @@ const (
 type Git struct {
 	ended     *queue.Unbounded[domain.TreeResult]
 	scratches scratches
+	ask       Ask
 
 	mu      sync.Mutex
 	stops   map[domain.CheckID]context.CancelFunc
@@ -30,9 +31,11 @@ type Git struct {
 
 // NewGit returns what asks git about checkouts; Close ends what it runs. Its own
 // checkouts go below scratch, which is all floe's: what an earlier run left there is
-// removed. Without that folder it makes none.
-func NewGit(scratch string) *Git {
-	g := &Git{ended: queue.New[domain.TreeResult](), stops: make(map[domain.CheckID]context.CancelFunc), scratches: newScratches(scratch)}
+// removed. Without that folder it makes none. ask is how it gets to a repository for a
+// sandbox, and without it there is no git for one.
+func NewGit(scratch string, ask Ask) *Git {
+	g := &Git{ended: queue.New[domain.TreeResult](), stops: make(map[domain.CheckID]context.CancelFunc), scratches: newScratches(scratch), ask: ask}
+	g.scratches.ask = ask
 	g.running.Go(g.scratches.sweep)
 	return g
 }
@@ -89,7 +92,7 @@ func (g *Git) Interrupt() {
 	g.running.Wait()
 	for _, r := range g.ended.Drain() {
 		if r.Scratch != "" {
-			_ = removeAll(r.Scratch)
+			g.scratches.remove(r.Scratch)
 		}
 	}
 	select {
@@ -115,11 +118,26 @@ func (g *Git) Close() {
 
 func (g *Git) answer(ctx context.Context, r domain.TreeRequest) domain.TreeResult {
 	out := domain.TreeResult{ID: r.ID}
+	if r.Sandbox {
+		ctx = forSandbox(ctx, g.ask)
+	}
 	switch r.Kind {
 	case domain.TreeScratch:
 		return g.scratches.scratch(ctx, r)
 	case domain.TreeDiscard:
 		return g.scratches.discard(r)
+	case domain.TreeMake:
+		made, err := EnsureGuarded(g.ask, r.Dir, r.Branch)
+		out.Made, out.Created, out.NewBranch = made.Path, made.Created, made.NewBranch
+		if err != nil {
+			out.Err = err.Error()
+		}
+		return out
+	case domain.TreeUnmake:
+		if err := UndoGuarded(g.ask, r.Dir, r.Branch, Result{Path: r.Made, Created: true, NewBranch: r.NewBranch}); err != nil {
+			out.Err = err.Error()
+		}
+		return out
 	}
 	if r.Kind != domain.TreeHead && (r.Kind != domain.TreeChanges || r.Commit == "") {
 		out.Err = "floe does not know what to ask git"

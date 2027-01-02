@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 func choice(id, text string, options ...string) domain.Agent {
@@ -18,8 +19,8 @@ func choice(id, text string, options ...string) domain.Agent {
 		item.Options = append(item.Options, domain.QuestionOption{Label: o})
 	}
 	return domain.Agent{
-		Kind: "claude", State: domain.AgentBlocked, Message: text,
-		Question: &domain.Question{ID: id, Kind: domain.QuestionChoice, Items: []domain.QuestionItem{item}},
+		Kind: "claude", State: domain.AgentBlocked, Message: heard.Outside(text),
+		Question: heard.Outside(&domain.Question{ID: id, Kind: domain.QuestionChoice, Items: []domain.QuestionItem{item}}),
 	}
 }
 
@@ -60,7 +61,7 @@ func (c *client) typed(s string) {
 func TestAnOptionForTheWindowAloneIsShownButNotPicked(t *testing.T) {
 	t.Parallel()
 	agent := choice("q", "Run it?", "Yes", "Yes, always", "No")
-	agent.Question.Items[0].Options[1].InWindow = true
+	agent.Question.ForUser().Items[0].Options[1].InWindow = true
 	c, now := asking(t, 120, 30, agent)
 	if text := c.text(); !strings.Contains(text, "2  Yes, always (only in its window)") || !strings.Contains(text, "3  No") {
 		t.Fatalf("the list:\n%s", text)
@@ -79,7 +80,7 @@ func TestAnOptionForTheWindowAloneIsShownButNotPicked(t *testing.T) {
 func TestACommandIsShownWithWhereItRuns(t *testing.T) {
 	t.Parallel()
 	agent := choice("q", "$ rm -rf build", "Yes", "No")
-	agent.Question.Items[0].Dir = "/srv/live"
+	agent.Question.ForUser().Items[0].Dir = "/srv/live"
 	c, _ := asking(t, 120, 30, agent)
 	if text := c.text(); !strings.Contains(text, "Runs in /srv/live") {
 		t.Fatalf("the list:\n%s", text)
@@ -167,9 +168,9 @@ func TestALongQuestionHasToBeReadToItsEnd(t *testing.T) {
 func TestOnlyWhatTheListShowsInFullIsAnsweredThere(t *testing.T) {
 	t.Parallel()
 	several := choice("q", "First?", "Yes")
-	several.Question.Items = append(several.Question.Items, domain.QuestionItem{Text: "Second?", Options: []domain.QuestionOption{{Label: "Yes"}}})
+	several.Question.ForUser().Items = append(several.Question.ForUser().Items, domain.QuestionItem{Text: "Second?", Options: []domain.QuestionOption{{Label: "Yes"}}})
 	multi := choice("q", "Which?", "One", "Two")
-	multi.Question.Items[0].Multi = true
+	multi.Question.ForUser().Items[0].Multi = true
 	for name, tc := range map[string]struct {
 		w, h  int
 		agent domain.Agent
@@ -237,8 +238,8 @@ func TestAPreviewHidesNothingThatIsThere(t *testing.T) {
 func TestAPermissionShowsWhatItIsFor(t *testing.T) {
 	t.Parallel()
 	a := choice("q", "rm -rf build\nRemove the build\nDo you want to proceed?", "Yes", "No")
-	a.Message = "Claude needs your permission to use Bash"
-	a.Question.Kind, a.Question.Items[0].Header = domain.QuestionPermission, "Bash command"
+	a.Message = heard.Outside("Claude needs your permission to use Bash")
+	a.Question.ForUser().Kind, a.Question.ForUser().Items[0].Header = domain.QuestionPermission, "Bash command"
 	c, now := asking(t, 120, 30, a)
 	text := c.text()
 	for _, want := range []string{"Bash command", "rm -rf build", "Do you want to proceed?", "2  No"} {
@@ -256,7 +257,7 @@ func TestAPermissionShowsWhatItIsFor(t *testing.T) {
 func TestTheListSaysWhatAnAgentThatAsksNothingIsDoing(t *testing.T) {
 	t.Parallel()
 	const about = "Moving the parser to its own package"
-	busy := domain.Agent{Kind: "claude", State: domain.AgentWorking, About: about, Subagents: []domain.Subagent{{Description: "find the callers", State: domain.AgentWorking}}}
+	busy := domain.Agent{Kind: "claude", State: domain.AgentWorking, About: heard.Outside(about), Subagents: []domain.Subagent{{Description: heard.Outside("find the callers"), State: domain.AgentWorking}}}
 	for _, w := range []int{120, 70} { // with room for a preview, and without
 		c, _ := asking(t, w, 30, busy)
 		if text := c.text(); !strings.Contains(text, about) {
@@ -268,14 +269,14 @@ func TestTheListSaysWhatAnAgentThatAsksNothingIsDoing(t *testing.T) {
 		t.Errorf("without its subagent:\n%s", text)
 	}
 	// What it was asked stands in for a sentence of its own.
-	busy.Prompt = "tidy up the parser"
+	busy.Prompt = heard.Outside("tidy up the parser")
 	c, _ = asking(t, 120, 30, busy)
-	if text := c.text(); !strings.Contains(text, about) || strings.Contains(text, busy.Prompt) {
+	if text := c.text(); !strings.Contains(text, about) || strings.Contains(text, busy.Prompt.ForUser()) {
 		t.Errorf("with both:\n%s", text)
 	}
-	busy.About = ""
+	busy.About = heard.Outside("")
 	c, _ = asking(t, 120, 30, busy)
-	if text := c.text(); !strings.Contains(text, "› "+busy.Prompt) {
+	if text := c.text(); !strings.Contains(text, "› "+busy.Prompt.ForUser()) {
 		t.Errorf("with only a prompt:\n%s", text)
 	}
 	c, _ = asking(t, 120, 30, domain.Agent{Kind: "claude"})
@@ -283,7 +284,7 @@ func TestTheListSaysWhatAnAgentThatAsksNothingIsDoing(t *testing.T) {
 		t.Errorf("one that said nothing:\n%s", text)
 	}
 	asks := choice("q", "Which first?", "The test")
-	asks.About = about
+	asks.About = heard.Outside(about)
 	c, _ = asking(t, 120, 30, asks)
 	if text := c.text(); strings.Contains(text, about) {
 		t.Errorf("it hides what it asks:\n%s", text)

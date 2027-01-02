@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // randomValue fills whatever it is given by reflection, so that a field added later is
@@ -26,6 +27,11 @@ func (g randomValue) fill(v reflect.Value) {
 		if g.r.IntN(3) > 0 {
 			v.Set(reflect.ValueOf(time.Unix(g.r.Int64N(4e9), g.r.Int64N(1e9)).UTC()))
 		}
+		return
+	case reflect.TypeFor[heard.Text]():
+		var text string
+		g.fill(reflect.ValueOf(&text).Elem())
+		v.Set(reflect.ValueOf(heard.From([]heard.Sandbox{heard.Nowhere, heard.Unknown, 7}[g.r.IntN(3)], text)))
 		return
 	case reflect.TypeFor[time.Duration]():
 		// A run is saved to the millisecond.
@@ -135,7 +141,7 @@ func asSaved(j domain.Job) domain.Job {
 			// Its window has closed, and its number may be another's by now.
 			return domain.Party{Name: p.Name}
 		}
-		p.Pane = 0
+		p.Pane, p.Left = 0, 0 // no sandbox outlives a restart
 		return p
 	}
 	reviews := func(r domain.Reviews) domain.Reviews {
@@ -177,7 +183,7 @@ func asSaved(j domain.Job) domain.Job {
 		t.Finder, t.FinderDir, t.FinderLast, t.FinderRead = windowAsSaved(t.Finder), "", "", ""
 		t.CheckID, t.Scoping, t.Checked, t.Failing, t.Pending = 0, false, false, false, domain.CheckFailure{}
 		// A task that waited to be tried again carries on without the wait.
-		t.FailedTurns, t.TurnFailure, t.RetryAt = 0, "", time.Time{}
+		t.FailedTurns, t.TurnFailure, t.RetryAt = 0, heard.Outside(""), time.Time{}
 		// Its agent is told anew how things are.
 		t.Untold, t.Reminded, t.Recovery, t.AgentSeen, t.AgentStarted = false, false, 0, false, time.Time{}
 		t.NeedsYou, t.Queued, t.Quiet, t.AsksLeader = false, false, false, false // worked out for whoever lists tasks
@@ -203,7 +209,7 @@ func windowAsSaved(p domain.Party) domain.Party {
 	if p.Pane == 0 {
 		return domain.Party{}
 	}
-	p.Pane = 0
+	p.Pane, p.Left = 0, 0
 	return p
 }
 

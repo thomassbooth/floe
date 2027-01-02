@@ -32,6 +32,34 @@ type Server interface {
 	Close()
 }
 
+// SandboxProject is what the program for sandboxes says of the project of a folder: the
+// folder that it works at, whether that is a checkout of a repository of its own, and
+// whether anything has run in a sandbox there.
+type SandboxProject struct {
+	Root            string
+	Repository, Ran bool
+}
+
+// GateServer is a Server as it can be reached from inside a sandbox.
+type GateServer interface {
+	Server
+	// Own returns the window that this runs in.
+	Own() (domain.PaneID, error)
+	// Unread says why Grid last had nothing of a window, or nil if that has closed.
+	Unread(pane domain.PaneID) error
+	// Said returns what floe prints of "jobs" or "tasks", of the "job" or "task" called
+	// name, or as the "proof" of that job, with or without --json. Inside a sandbox the
+	// server says that, and no more of jobs and tasks.
+	Said(what, name string, asJSON bool) (string, error)
+	// Output returns which run of a check of a job is meant and how it went, and what it
+	// printed.
+	Output(job, criterion, task string, before bool, finding int) (what, text string, err error)
+	// Apply applies a job whose agents, checks and worktrees the server sees to itself, and
+	// returns what floe job apply prints of it. programs finds those that the plan names.
+	// dir is the folder of a job that there is already, or "".
+	Apply(spec domain.JobSpec, dir string, lead bool, programs func(dir string, leader bool, agents, reviewers []string) (domain.ApplyJob, error)) (string, error)
+}
+
 // Keybinds are the key bindings in effect and the file that sets them.
 type Keybinds struct {
 	Path     string
@@ -41,6 +69,9 @@ type Keybinds struct {
 
 // Options connect the commands to the rest of floe.
 type Options struct {
+	// Gate is set inside a sandbox, where a window's gate is all there is of floe. It knows
+	// which window that is, and nothing else here does. Dial returns a GateServer then.
+	Gate bool
 	// Dial never starts a server. Without one it fails with NotRunning.
 	Dial       func() (Server, error)
 	NotRunning error
@@ -70,6 +101,15 @@ type Options struct {
 	Checks    func() Checks
 	JobFiles  JobFiles
 	Worktrees Worktrees
+	// SandboxHome returns where the sandbox keeps its files for the project of a folder, if
+	// anything has run in a sandbox there. Without it nothing is said of that.
+	SandboxHome func(dir string) (string, bool)
+	// SandboxProject returns what the sandbox says of the project of a folder, if it says
+	// anything. Without it floe goes by git alone for where a project begins.
+	SandboxProject func(dir string) (SandboxProject, bool)
+	// Guests returns what of fsb's own options lets a sandbox that the user starts by hand
+	// in a window reach floe. Without it nothing is said or changed of them.
+	Guests func() (GuestOptions, error)
 }
 
 // JobFiles reads the files that describe jobs.
@@ -98,6 +138,14 @@ type Worktrees interface {
 type Worktree struct {
 	Path               string
 	Created, NewBranch bool
+}
+
+// GuestOptions are the lines in the options file of fsb that allow floe's gates. Missing
+// returns those that are not there, Allow adds and returns them, and Forget takes them out.
+type GuestOptions interface {
+	Missing() ([]string, error)
+	Allow() ([]string, error)
+	Forget() error
 }
 
 // Checks runs checks, as service.CheckRunner does. Close ends those that still run.

@@ -93,6 +93,7 @@ func (s *step) goOn(a observed.Standing) error {
 	}
 	t := newTurnTracker()
 	s.turns[a.Agent], s.announced[a.Agent] = t, &announcements{}
+	r.came = s.agents.Came(r.id.Agent)
 	s.whose.started(r)
 	if !r.isChild() {
 		s.whose.learn(r, a.Who)

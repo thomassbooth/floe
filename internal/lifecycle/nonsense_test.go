@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/thomassbooth/floe/internal/observed"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -102,6 +103,9 @@ func bearNonsense(seed uint64, steps int) (rested int, wrong string) {
 		if id := loops(l); id != "" {
 			return fail("%s is its own ancestor", id)
 		}
+		if wrong := mislaid(l); wrong != "" {
+			return fail("%s", wrong)
+		}
 		if rng.IntN(40) == 0 {
 			l.RetireBefore(at(float64(i - 20)))
 		}
@@ -131,6 +135,33 @@ func bearNonsense(seed uint64, steps int) (rested int, wrong string) {
 		}
 	}
 	return rested, ""
+}
+
+// mislaid compares what is found by window and by team with what going through all agents finds.
+func mislaid(l *Lifecycle) string {
+	all := func(which func(*run) bool) (out []agent.ID) {
+		for _, id := range l.agents.Live() {
+			if which(l.whose.runs[id]) {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	for _, w := range []string{"w1", "w2", ""} {
+		if got, want := l.AllIn(w), all(func(r *run) bool { return r.window == w }); !slices.Equal(got, want) {
+			return fmt.Sprintf("in window %q are %q, want %q", w, got, want)
+		}
+	}
+	for _, a := range l.Agents() {
+		below := all(func(r *run) bool { return l.whose.under(r, a.ID) })
+		if got := l.Children(a.ID); !slices.Equal(got, below) {
+			return fmt.Sprintf("the children of %s are %q, want %q", a.ID, got, below)
+		}
+		if got := all(func(r *run) bool { return l.IsChild(r.id.Agent, a.ID) }); !slices.Equal(got, below) {
+			return fmt.Sprintf("%q say that they are children of %s, want %q", got, a.ID, below)
+		}
+	}
+	return ""
 }
 
 // waitedFor reports whether nothing between a child and its lead is in the background.

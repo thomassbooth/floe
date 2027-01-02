@@ -26,6 +26,8 @@ type JobSpec struct {
 	// Tasks are in the order they were written. There are none if the leader
 	// is to plan them.
 	Tasks []TaskSpec
+	// Sandbox asks for the job to be in a sandbox: its agents, its checks and its reviewers.
+	Sandbox bool
 }
 
 // JobFile is where a job of that name is written down, from the root of its project.

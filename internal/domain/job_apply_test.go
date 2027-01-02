@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 func export() JobSpec {
@@ -33,7 +35,7 @@ func (js *jobsAt) apply(spec JobSpec, from Party, lead bool) (Job, error) {
 	}
 	seat := func(name string) Seat {
 		pane++
-		return Seat{Agent: Party{Pane: pane - 1, Name: name, Session: "work", Window: WindowID(pane - 1)}, Dir: "/src"}
+		return Seat{Agent: Party{Pane: pane - 1, Name: heard.Outside(name), Session: "work", Window: WindowID(pane - 1)}, Dir: "/src"}
 	}
 	seats := Seats{Dir: "/src", Tasks: map[string]Seat{}, Reviewers: map[string][]string{}}
 	for _, ts := range spec.Tasks {
@@ -103,7 +105,7 @@ func TestWhoLeadsAJobFromASpec(t *testing.T) {
 		"the one in the file for another": {named, lead, false, "csv-export"},
 		"whoever says so before the file": {named, lead, true, "export"},
 	} {
-		if j := newJobsAt(t).applies(tc.spec, tc.from, tc.lead); j.Leader.Name != tc.want {
+		if j := newJobsAt(t).applies(tc.spec, tc.from, tc.lead); j.Leader.Name.ForUser() != tc.want {
 			t.Errorf("%s: %+v leads", name, j.Leader)
 		}
 	}
@@ -405,7 +407,7 @@ func TestATaskThatNeverBeganCanChange(t *testing.T) {
 	changed := export()
 	changed.Tasks[0].Prompt = "add it on top"
 	button := js.applies(changed, lead, false).Tasks[0]
-	if button.State != TaskWaiting || button.Agent.Pane == 0 || button.Report != "" {
+	if button.State != TaskWaiting || button.Agent.Pane == 0 || button.Report.ForUser() != "" {
 		t.Errorf("got %+v", button)
 	}
 }

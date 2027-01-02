@@ -6,6 +6,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
@@ -18,7 +19,7 @@ var hadBefore = domain.Conversation{Kind: "claude", ID: "c1"}
 func restarted(t *testing.T, conversation domain.Conversation, change func(*domain.Job)) (*harness, *testClient) {
 	t.Helper()
 	party := func(name string, w domain.WindowID) domain.Party {
-		return domain.Party{Name: name, Session: "work", Window: w}
+		return domain.Party{Name: heard.Outside(name), Session: "work", Window: w}
 	}
 	began := time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)
 	job := domain.Job{ID: 1, Name: "csv-export", Goal: "x", Leader: party("lead", 1), Tasks: []domain.Task{

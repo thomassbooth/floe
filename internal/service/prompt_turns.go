@@ -1,11 +1,13 @@
 package service
 
 import (
+	"maps"
 	"slices"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
@@ -24,6 +26,7 @@ type promptTurnService struct {
 	prompts []*followedPrompt
 	timer   <-chan time.Time
 	timerAt time.Time
+	source  func(domain.PaneID) heard.Sandbox
 }
 
 type followedPrompt struct {
@@ -31,12 +34,15 @@ type followedPrompt struct {
 	client domain.ClientID
 	pane   domain.PaneID
 	agent  agent.ID
+	// from is the sandbox that the agent was last known in, which is forgotten of its window
+	// once it has exited.
+	from heard.Sandbox
 	// told is what the client was last told.
 	told domain.PromptFollowed
 }
 
 func newPromptTurnService(server *domain.Server, clients *clientService, life *lifecycle.Lifecycle, now func() time.Time, after func(time.Duration) <-chan time.Time) *promptTurnService {
-	return &promptTurnService{server: server, clients: clients, life: life, now: now, after: after, logs: make(map[agent.ID]*promptLog)}
+	return &promptTurnService{source: func(domain.PaneID) heard.Sandbox { return heard.Nowhere }, server: server, clients: clients, life: life, now: now, after: after, logs: make(map[agent.ID]*promptLog)}
 }
 
 // typed notes what was typed into an agent, by whomever.
@@ -59,7 +65,7 @@ func (s *promptTurnService) log(lead agent.ID) *promptLog {
 }
 
 func (s *promptTurnService) follow(client domain.ClientID, pane domain.PaneID, lead agent.ID, p *typedPrompt) {
-	s.prompts = append(s.prompts, &followedPrompt{typedPrompt: p, client: client, pane: pane, agent: lead, told: domain.PromptFollowed{Pane: pane}})
+	s.prompts = append(s.prompts, &followedPrompt{typedPrompt: p, client: client, pane: pane, agent: lead, from: s.source(pane), told: domain.PromptFollowed{Pane: pane}})
 }
 
 func (s *promptTurnService) take(happened []lifecycle.Happening) {
@@ -77,7 +83,7 @@ func (s *promptTurnService) take(happened []lifecycle.Happening) {
 
 // below reports whether a subagent of parent is one of lead's, at any depth.
 func (s *promptTurnService) below(parent, lead agent.ID, l *promptLog) bool {
-	return parent == lead || l.children[parent] != nil || slices.Contains(s.life.Children(lead), parent)
+	return parent == lead || l.children[parent] != nil || s.life.IsChild(parent, lead)
 }
 
 // refresh tells clients what became of their prompts, by what the windows show
@@ -101,7 +107,10 @@ func (s *promptTurnService) refresh() {
 		if !out.at.IsZero() {
 			s.wake(out.at)
 		}
-		next := out.told(p.pane, w.Agent)
+		if from := s.source(p.pane); from != heard.Nowhere {
+			p.from = from
+		}
+		next := out.told(p.pane, p.from, w.Agent)
 		if next.Started != p.told.Started || next.Over {
 			p.told = next
 			s.clients.send(p.client, next)
@@ -117,14 +126,19 @@ func (s *promptTurnService) refresh() {
 			return slices.ContainsFunc(s.prompts, func(p *followedPrompt) bool { return p.typedPrompt == t })
 		}
 		l.tidy(followed, now)
+		maps.DeleteFunc(l.children, func(id agent.ID, _ *promptChild) bool {
+			_, known := s.life.Agent(id)
+			return !known
+		})
 		if _, known := s.life.Agent(lead); !known && !slices.ContainsFunc(l.typed, followed) {
 			delete(s.logs, lead)
 		}
 	}
 }
 
-// told puts it as the client hears it, with what the window shows of the agent.
-func (o promptOutcome) told(pane domain.PaneID, shown domain.Agent) domain.PromptFollowed {
+// told puts it as the client hears it, with what the window shows of the agent. from is the
+// sandbox that its words may come from.
+func (o promptOutcome) told(pane domain.PaneID, from heard.Sandbox, shown domain.Agent) domain.PromptFollowed {
 	out := domain.PromptFollowed{Pane: pane, Started: o.started, Agent: shown}
 	stopped := !shown.Active() || shown.State == domain.AgentBlocked || shown.State == domain.AgentQuiet
 	switch {
@@ -137,14 +151,14 @@ func (o promptOutcome) told(pane domain.PaneID, shown domain.Agent) domain.Promp
 	}
 	// While only others' work goes on it waits for that too, unless the agent turns to it.
 	out.Over = stopped || o.later && !o.unsure || shown.State == domain.AgentIdle
-	out.Said = o.said
+	out.Said = heard.From(from, o.said)
 	// Without a word of its answer, the screen may show another's.
 	out.Unsure = o.unsure || o.later && o.said == ""
 	if o.later || stopped && (o.last.completed || o.last.failed) {
 		// What the agent does now is no part of this.
-		out.Agent.State, out.Agent.Question = domain.AgentIdle, nil
+		out.Agent.State, out.Agent.Question = domain.AgentIdle, heard.Heard[*domain.Question]{}
 		out.Agent.Failed, out.Agent.Failure = o.last.failed, failureKinds[o.last.failure.Kind]
-		out.Agent.Message, out.Agent.Resets = o.last.failure.Why, o.last.failure.Resets
+		out.Agent.Message, out.Agent.Resets = heard.From(from, o.last.failure.Why), o.last.failure.Resets
 	}
 	return out
 }

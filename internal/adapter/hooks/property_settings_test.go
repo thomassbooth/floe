@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -25,7 +26,7 @@ type settingsKind struct {
 	status func(data []byte) (Status, error)
 }
 
-func settingsKinds() []settingsKind {
+func settingsKinds(home Home) []settingsKind {
 	version := release(9, 0, 0)
 	var claude []string
 	for _, e := range claudeEvents {
@@ -34,13 +35,22 @@ func settingsKinds() []settingsKind {
 	kinds := []settingsKind{
 		{
 			name: "claude", events: claude, remove: removeHooks,
-			add:    func(data []byte) ([]byte, error) { return AddClaude(data, version) },
-			status: func(data []byte) (Status, error) { return ClaudeStatus(data, version) },
+			add:    func(data []byte) ([]byte, error) { return AddClaude(home, data, version) },
+			status: func(data []byte) (Status, error) { return ClaudeStatus(home, data, version) },
 		},
-		{name: "codex", events: codexEvents, add: AddCodex, remove: removeHooks, status: CodexStatus},
-		{name: "antigravity", events: claude, add: addAntigravity, remove: removeAntigravity, status: antigravityStatus},
+		{
+			name: "codex", events: codexEvents, remove: removeHooks,
+			add:    func(data []byte) ([]byte, error) { return AddCodex(home, data) },
+			status: func(data []byte) (Status, error) { return CodexStatus(home, data) },
+		},
+		{
+			name: "antigravity", events: claude, remove: removeAntigravity,
+			add:    func(data []byte) ([]byte, error) { return addAntigravity(home, data) },
+			status: func(data []byte) (Status, error) { return antigravityStatus(home, data) },
+		},
 	}
 	for name, f := range map[string]hookFile{"cursor": cursorHooks, "droid": droidHooks, "gemini": geminiHooks, "qoder": qoderHooks, "qwen": qwenHooks} {
+		f = f.in(home)
 		kinds = append(kinds, settingsKind{
 			name: name, comments: true, events: f.events, flat: f.flat, remove: f.restore, status: f.statusOf,
 			add: func(data []byte) ([]byte, error) { return f.add(data, data) },
@@ -182,7 +192,7 @@ func readLoosely(t *testing.T, text string) any {
 // as it was byte for byte", as docs/agents.md says.
 func TestUninstallingTakesOutOnlyWhatFloeAddedToAnySettings(t *testing.T) {
 	t.Parallel()
-	for _, k := range settingsKinds() {
+	for _, k := range slices.Concat(settingsKinds(Home{}), settingsKinds(Home{floe: testFloe})) {
 		t.Run(k.name, func(t *testing.T) {
 			t.Parallel()
 			for seed := range uint64(60) {

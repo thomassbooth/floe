@@ -33,8 +33,15 @@ type persistenceService struct {
 	now   func() time.Time
 	// conversation is agentService's.
 	conversation func(domain.PaneID) (c domain.Conversation, spoken bool)
+	// sandboxed says that the agent in a pane may be in a sandbox that floe did not start.
+	// Its conversation is not brought back, as that would be outside.
+	sandboxed func(domain.PaneID) bool
 	// jobs is jobService's.
 	jobs func() []domain.Job
+	// boxed returns the names of the jobs that were ever in a sandbox, and wroteBoxed is
+	// what was last saved of them.
+	boxed      func() []string
+	wroteBoxed []string
 	// wrote are the jobs as last saved. Only whoever writes touches it.
 	wrote []domain.Job
 	// dirs are the last directories known of the windows last saved, as a shell that has
@@ -64,6 +71,8 @@ type persistenceService struct {
 type snapshot struct {
 	sessions []domain.SavedSession
 	jobs     []domain.Job
+	// boxed are the names of the jobs that were ever in a sandbox.
+	boxed []string
 }
 
 // resumeGrace is how long an agent that is brought back has to say so, before
@@ -169,7 +178,8 @@ func (p *persistenceService) restore() {
 		}
 		for _, w := range sess.Snapshot().Windows {
 			p.dirs[w.Pane] = were[w.ID].Dir
-			p.host.Spawn(w.Pane, w.Content.Size(), were[w.ID].Dir, 0, domain.Program{})
+			// One that was in a sandbox starts in one again, or not at all.
+			p.host.Spawn(w.Pane, w.Content.Size(), were[w.ID].Dir, 0, domain.Program{Sandbox: were[w.ID].Sandboxed})
 			p.layout.track(w.Pane, w.Content.Size())
 			if c := were[w.ID].Conversation; !taken[c] {
 				taken[c] = true
@@ -197,16 +207,18 @@ func (p *persistenceService) failRestore(err error) {
 	p.fail(err)
 }
 
-// loadJobs comes after restore, which it leaves the first problem to.
-func (p *persistenceService) loadJobs() []domain.Job {
+// loadJobs comes after restore, which it leaves the first problem to. It returns the names
+// of the jobs that were ever in a sandbox as well.
+func (p *persistenceService) loadJobs() (jobs []domain.Job, boxed []string) {
 	if p.store == nil || p.jobStore == nil {
-		return nil
+		return nil, nil
 	}
 	jobs, err := p.jobStore.Load()
 	if err != nil {
 		p.failRestore(err)
 	}
-	return jobs
+	p.wroteBoxed = p.jobStore.Sandboxed()
+	return jobs, p.wroteBoxed
 }
 
 func (p *persistenceService) changed() {
@@ -245,12 +257,19 @@ func (p *persistenceService) snapshot() snapshot {
 			w.Conversation = p.resumable(w.Pane)
 		}
 	}
-	return snapshot{sessions: sessions, jobs: p.jobs()}
+	now := snapshot{sessions: sessions, jobs: p.jobs()}
+	if p.boxed != nil {
+		now.boxed = p.boxed()
+	}
+	return now
 }
 
 // resumable is the conversation to bring back in a pane after a restart. One
 // that was brought back before need not have had a turn since.
 func (p *persistenceService) resumable(pane domain.PaneID) domain.Conversation {
+	if p.sandboxed != nil && p.sandboxed(pane) {
+		return domain.Conversation{}
+	}
 	c, spoken := p.conversation(pane)
 	before, was := p.resumed[pane]
 	switch {
@@ -318,7 +337,7 @@ func (p *persistenceService) write(now snapshot) {
 		}
 	}
 	p.dirs = dirs
-	err := errors.Join(p.store.Save(now.sessions), p.writeJobs(now.jobs))
+	err := errors.Join(p.store.Save(now.sessions), p.writeJobs(now.jobs, now.boxed))
 	p.mu.Lock()
 	begun := err != nil && p.unsaved == nil
 	p.unsaved = err
@@ -333,13 +352,14 @@ func (p *persistenceService) write(now snapshot) {
 	}
 }
 
-func (p *persistenceService) writeJobs(jobs []domain.Job) error {
-	if p.jobStore == nil || slices.EqualFunc(jobs, p.wrote, domain.Job.Equal) {
+func (p *persistenceService) writeJobs(jobs []domain.Job, boxed []string) error {
+	if p.jobStore == nil || slices.EqualFunc(jobs, p.wrote, domain.Job.Equal) && slices.Equal(boxed, p.wroteBoxed) {
 		return nil
 	}
+	p.jobStore.KeepSandboxed(boxed)
 	if err := p.jobStore.Save(jobs); err != nil {
 		return err
 	}
-	p.wrote = jobs
+	p.wrote, p.wroteBoxed = jobs, boxed
 	return nil
 }

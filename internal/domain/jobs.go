@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // Jobs are the jobs that agents work on. It finds the one that something is about and
@@ -24,6 +26,32 @@ type Jobs struct {
 	handed map[PaneID]TaskID
 	// restored is when the jobs were taken over from an earlier run, or zero.
 	restored time.Time
+	// SandboxOf returns the sandbox in which floe started the program of a pane, or 0.
+	SandboxOf func(PaneID) heard.Sandbox
+	// sandboxed are the names of jobs that were in a sandbox and are gone, oldest first.
+	sandboxed []string
+}
+
+// withheld is what floe says of a text that an agent may not have.
+const withheld = "(This is from inside a sandbox, so floe does not type it here.)"
+
+// place is the sandbox that the agent in a pane is in. Nothing from another is typed there.
+func (js *Jobs) place(pane PaneID) heard.Sandbox {
+	if js.SandboxOf == nil {
+		return heard.Nowhere
+	}
+	return js.SandboxOf(pane)
+}
+
+// NameHeard notes that what the window with a pane was last called may come from a sandbox.
+func (js *Jobs) NameHeard(pane PaneID, from heard.Sandbox) {
+	for _, j := range js.jobs {
+		j.parties(func(p *Party) {
+			if p.Pane == pane {
+				p.Name = p.Name.AlsoFrom(from)
+			}
+		})
+	}
 }
 
 // List returns all jobs, oldest first.
@@ -126,10 +154,12 @@ func (js *Jobs) Restore(saved []Job, now time.Time) []Party {
 			js.handed[pane], begun[pane] = t.ID, t.Begun
 		}
 		t.restore(js, now)
+		t.Report, t.Failure.Output, t.TurnFailure = t.Report.AfterRestart(), t.Failure.Output.AfterRestart(), t.TurnFailure.AfterRestart()
 		// The user is told of nothing, so what ended before is settled.
 		t.Heard = t.Heard || o.job.Leader.IsUser()
 	}
 	for _, j := range js.jobs {
+		j.parties(func(p *Party) { p.Name = p.Name.AfterRestart() })
 		j.Recovering, j.LeaderCut = true, j.Leader.Pane != 0 && j.active()
 	}
 	return reviewers
@@ -147,7 +177,7 @@ func (js *Jobs) takeUp(saved []Job) (reviewers []Party) {
 			}
 		}
 	}
-	*js = Jobs{handed: make(map[PaneID]TaskID)}
+	*js = Jobs{handed: make(map[PaneID]TaskID), SandboxOf: js.SandboxOf, sandboxed: js.sandboxed}
 	for _, j := range saved {
 		js.lastJob = max(js.lastJob, j.ID)
 		js.jobs = append(js.jobs, restored(j))
@@ -196,6 +226,7 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 	}
 	job := js.home(giver, old)
 	t.Job = job.ID
+	t.Sandbox = t.Sandbox || t.Inside || job.Sandbox
 	if replaces && job.Name != "" {
 		stays := t.Agent.Pane == old.Agent.Pane
 		if !stays && old.Reviews.Unanswered() {
@@ -252,7 +283,7 @@ func heldElsewhere(t, old Task) error {
 		where = fmt.Sprintf("its worktree %s, in %s", old.Worktree, old.Dir)
 	}
 	return fmt.Errorf("a finding counted against the task %q, and no reviewer has passed it since, so no agent can have it done outside %s, and floe does not know that the agent in %s works there: give it to an agent there, such as its own. Or ask the user to give it, in a window without an agent, which makes it a task of their own and leaves this one as it is",
-		old.Name, where, t.Agent.Name)
+		old.Name, where, t.Agent.known())
 }
 
 // hold has a task that is given by hand be held to what limits the worktree that its
@@ -276,7 +307,7 @@ func (js *Jobs) hold(t *Task, giver Party) error {
 		why = "it may change only what its touches name"
 	}
 	return fmt.Errorf("the task %q cannot go to the agent in %s: %s, and floe can tell what a task changed only in a git worktree of its own, and knows of none that this agent works in. Add the task to the job's file with worktree: BRANCH and apply that, or give it to an agent whose task has a worktree",
-		t.Name, t.Agent.Name, why)
+		t.Name, t.Agent.known(), why)
 }
 
 // settle puts a task that is given by hand in the worktree which its agent works in, if
@@ -385,7 +416,7 @@ func leadsAlready(j *Job) error {
 		which, add = fmt.Sprintf("the job that its task %q is part of", j.Tasks[len(j.Tasks)-1].Name), "to it with floe task give"
 	}
 	return fmt.Errorf("an agent leads one job at a time, and the one in %s still leads %s: add what serves the same goal %s. For another goal have floe open a new leader, with leader: COMMAND in the job file and without --lead, or wait until this job is done",
-		j.Leader.Name, which, add)
+		j.Leader.known(), which, add)
 }
 
 // open finds a giver's task of that name that is not done.
@@ -489,8 +520,12 @@ func (js *Jobs) find(id TaskID) (*Job, *Task) {
 
 // Find returns the newest task of that name, first of those that the agent in
 // pane from gave, then of those that came from whoever gave it its own. Two
-// agents may each have given one a name such as "tests".
+// agents may each have given one a name such as "tests". Its number, as in "#3", always
+// means that one.
 func (js *Jobs) Find(name string, from PaneID) (Task, error) {
+	if t, ok := js.first(func(t Task) bool { return t.number() == name }); ok {
+		return t, nil
+	}
 	near := func(j *Job) int {
 		switch {
 		case from == 0:
@@ -559,7 +594,7 @@ func (js *Jobs) Resume(id TaskID, now time.Time) bool {
 	if t == nil || t.State != TaskStuck || js.handed[t.Agent.Pane] != id {
 		return false
 	}
-	t.to(TaskWorking, "", now)
+	t.to(TaskWorking, heard.Text{}, now)
 	return true
 }
 
@@ -580,14 +615,14 @@ func (js *Jobs) Stop(id TaskID, why string, now time.Time) {
 // Finish takes the word of the agent in pane that its task is done or stuck. One that
 // stopped, or was stuck, can still be done. Without a name it is the task that the agent
 // was last handed, unless it is at work on another as well.
-func (js *Jobs) Finish(pane PaneID, name string, state TaskState, report string, now time.Time) (Task, error) {
-	report = CleanAnswer(report)
+func (js *Jobs) Finish(pane PaneID, name string, state TaskState, report heard.Text, now time.Time) (Task, error) {
+	report = report.Trimmed(CleanAnswer)
 	switch {
 	case state != TaskDone && state != TaskStuck:
 		return Task{}, fmt.Errorf("an agent cannot say that its task is %s", state)
-	case report == "" && state == TaskDone:
+	case !report.Any() && state == TaskDone:
 		return Task{}, errors.New("the report is empty: say what you did, and what whoever goes on needs to know")
-	case report == "":
+	case !report.Any():
 		return Task{}, errors.New("say why you are stuck")
 	}
 	own, err := js.meant(pane, name)
@@ -711,6 +746,9 @@ func (js *Jobs) tidy(j *Job) {
 }
 
 func (js *Jobs) removeJob(id JobID) {
+	if j := js.job(id); j != nil && j.Sandbox {
+		js.noteSandboxed(j.Name)
+	}
 	js.jobs = slices.DeleteFunc(js.jobs, func(j *Job) bool { return j.ID == id })
 }
 
@@ -718,6 +756,11 @@ func (js *Jobs) removeJob(id JobID) {
 // name, then of those that the agent in pane from leads, then of those that it has a
 // task in.
 func (js *Jobs) FindJob(name string, from PaneID) (Job, error) {
+	for _, j := range js.jobs {
+		if j.Number() == name {
+			return j.copy(), nil
+		}
+	}
 	near := func(j *Job) int {
 		switch {
 		case j.Name != "":
@@ -860,20 +903,33 @@ func (js *Jobs) Rename(call func(PaneID) (Party, bool)) {
 // can be done all the same.
 func (js *Jobs) Closed(pane PaneID, now time.Time) {
 	delete(js.handed, pane)
+	in := js.place(pane)
 	for _, j := range js.jobs {
+		j.parties(func(p *Party) {
+			if p.Pane == pane {
+				p.Left = in
+			}
+		})
 		j.closed(pane, js, now)
 	}
 }
 
 // prune forgets the oldest tasks that are over and that nothing waits for, and any
 // job whose last task that was.
+// What was given from inside a sandbox has a limit of its own, so that no sandbox pushes
+// the user's tasks out by giving and ending many.
 func (js *Jobs) prune() {
-	if js.count() <= maxTasks {
+	js.pruneOf(false, maxTasks)
+	js.pruneOf(true, maxInsideTasks)
+}
+
+func (js *Jobs) pruneOf(inside bool, most int) {
+	if js.inside(inside) <= most {
 		return
 	}
 	for _, t := range js.Tasks() {
 		j := js.job(t.Job)
-		if j == nil || !j.expendable(t, js.needed) {
+		if t.Inside != inside || j == nil || !j.expendable(t, js.needed) {
 			continue
 		}
 		if j.Name != "" {
@@ -882,7 +938,7 @@ func (js *Jobs) prune() {
 			j.forget(t.ID)
 			js.tidy(j)
 		}
-		if js.count() <= maxTasks {
+		if js.inside(inside) <= most {
 			return
 		}
 	}
@@ -924,9 +980,13 @@ func (js *Jobs) newCheck() CheckID {
 	return js.lastCheck
 }
 
+// NewRun returns the number for a run of a check, or a request to git, that is for no
+// task or job yet: what a job takes before it begins.
+func (js *Jobs) NewRun() CheckID { return js.newCheck() }
+
 // BaseRequest asks for the commit that a task is about to begin from.
 func (js *Jobs) BaseRequest(t Task) TreeRequest {
-	return TreeRequest{ID: js.newCheck(), Kind: TreeHead, Dir: t.Dir, Repo: js.repo(t)}
+	return TreeRequest{ID: js.newCheck(), Kind: TreeHead, Dir: t.Dir, Repo: js.repo(t), Sandbox: t.Sandbox}
 }
 
 // Ground takes what git says of the worktree of a task that is about to be handed to its
@@ -1146,7 +1206,9 @@ func (js *Jobs) Review(pane PaneID, v Verdict, now time.Time) (Task, error) {
 }
 
 // Brief is what floe types into an agent to hand it a task.
-func (js *Jobs) Brief(t Task) string { return js.jobOf(t).brief(t, js) }
+func (js *Jobs) Brief(t Task) string {
+	return js.jobOf(t).brief(t, js)
+}
 
 // Reminder is what floe types into an agent that rests with its task open.
 func (js *Jobs) Reminder(t Task) string { return t.reminder() }
@@ -1169,11 +1231,15 @@ func (js *Jobs) ReviewReminder(t Task) string { return t.reviewReminder(js.Scope
 
 // Answered notes that the agent by answered what the agent of a task asked, and reports
 // whether the task is still part of a job, which then keeps that.
-func (js *Jobs) Answered(task TaskID, by Party, q *Question, answers []Answer, now time.Time) bool {
+func (js *Jobs) Answered(task TaskID, by Party, asked heard.Heard[*Question], answers []Answer, now time.Time) bool {
 	j, t := js.find(task)
-	if t == nil || q == nil {
+	if t == nil || !asked.Any() {
 		return false
 	}
-	j.answered(Answered{At: now, Task: t.Name, Asker: t.Agent.Name, By: by.Name, Items: answered(q, answers)})
+	items := []AnsweredItem{{Text: unnamed}}
+	if q, ok := asked.Within(heard.Nowhere); ok {
+		items = answered(q, answers)
+	}
+	j.answered(Answered{At: now, Task: t.Name, Asker: t.Agent.known(), By: by.known(), Items: items})
 	return true
 }

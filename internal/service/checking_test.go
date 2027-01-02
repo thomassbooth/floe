@@ -27,7 +27,7 @@ func TestAnAgentIsAtWorkWhileItsTaskIsChecked(t *testing.T) {
 			calls := h.callsFor(api)
 			checking := func(want bool) {
 				t.Helper()
-				if a := c.agentIn(api); a.State != domain.AgentWorking || a.Checked != want || a.Attention() || (a.Message == "checking") != want {
+				if a := c.agentIn(api); a.State != domain.AgentWorking || a.Checked != want || a.Attention() || (a.Message.ForUser() == "checking") != want {
 					t.Errorf("it shows as %+v", a)
 				}
 			}
@@ -53,7 +53,7 @@ func TestAnAgentIsAtWorkWhileItsTaskIsChecked(t *testing.T) {
 
 			checks.end(check.ID, domain.CheckFailure{})
 			eventually(t, func() bool { return c.task("api").State == domain.TaskDone })
-			if a := c.agentIn(api); !a.Done() || a.Checked || a.Message != "" || a.Hushed != led {
+			if a := c.agentIn(api); !a.Done() || a.Checked || a.Message.ForUser() != "" || a.Hushed != led {
 				t.Errorf("once it is done it shows as %+v", a)
 			}
 			want := 1
@@ -73,13 +73,13 @@ func TestAnAgentWhoseTurnFailedIsAtWorkWhileItsTaskIsChecked(t *testing.T) {
 	c.done(api, "GET /x")
 	h.fails(api, overloads)
 	check, _ := checks.nth(t, 1)
-	if a := c.agentIn(api); a.State != domain.AgentWorking || a.Failed || a.Message != "checking" {
+	if a := c.agentIn(api); a.State != domain.AgentWorking || a.Failed || a.Message.ForUser() != "checking" {
 		t.Errorf("it shows as %+v", a)
 	}
 	// Its task is done all the same, and then the failure is its own.
 	checks.end(check.ID, domain.CheckFailure{})
 	eventually(t, func() bool { return c.task("api").State == domain.TaskDone })
-	if a := c.agentIn(api); !a.Failed || a.Message != "overloaded" {
+	if a := c.agentIn(api); !a.Failed || a.Message.ForUser() != "overloaded" {
 		t.Errorf("once it is done it shows as %+v", a)
 	}
 }
@@ -89,11 +89,11 @@ func TestAnAgentThatAsksWhileItsTaskIsCheckedShowsThat(t *testing.T) {
 	h, c, _, api := checkedJob(t, func(a *domain.ApplyJob) { a.Lead = false })
 	c.done(api, "GET /x")
 	h.rests(api)
-	if a := c.agentIn(api); a.Message != "checking" {
+	if a := c.agentIn(api); a.Message.ForUser() != "checking" {
 		t.Fatalf("it shows as %+v", a)
 	}
 	h.agentIs(api, domain.AgentBlocked, "Allow it?")
-	if a := c.agentIn(api); a.State != domain.AgentBlocked || a.Checked || a.Message != "Allow it?" {
+	if a := c.agentIn(api); a.State != domain.AgentBlocked || a.Checked || a.Message.ForUser() != "Allow it?" {
 		t.Errorf("it shows as %+v", a)
 	}
 }

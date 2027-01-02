@@ -13,6 +13,7 @@ import (
 func (a *App) proveJob(args []string) error {
 	flags := newFlags("job proof")
 	markdown := flags.Bool("markdown", false, "print it as a Markdown block of code")
+	sandboxText := flags.Bool(sandboxTextFlag, false, sandboxTextHelp)
 	rest, err := parseArgs(flags, args)
 	if err != nil {
 		return err
@@ -21,11 +22,26 @@ func (a *App) proveJob(args []string) error {
 		return err
 	}
 	return a.withServer(func(conn *serverConn) error {
+		if g, ok := conn.client.(GateServer); ok {
+			text, err := g.Said("proof", rest[0], false)
+			if err != nil {
+				return err
+			}
+			if *markdown {
+				text = fenced(text)
+			}
+			_, err = io.WriteString(os.Stdout, text)
+			return err
+		}
 		from, err := conn.own()
 		if err != nil {
 			return err
 		}
-		return printProof(os.Stdout, Request(conn.client, domain.ShowJob{Name: rest[0], From: from}), *markdown)
+		r, _, err := a.told(conn, *sandboxText, Request(conn.client, domain.ShowJob{Name: rest[0], From: from}), nil)
+		if err != nil {
+			return err
+		}
+		return printProof(os.Stdout, r, *markdown)
 	})
 }
 

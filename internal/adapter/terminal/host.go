@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 
 	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
@@ -31,7 +32,48 @@ type Options struct {
 	Env []string
 	// PaneEnv, when set, names a variable set to each pane's ID.
 	PaneEnv string
+	// PaneOpens, when set, returns what else to put in the environment of a pane's
+	// program, which is about to start. PaneOver is told once that is over, also if it
+	// never ran.
+	PaneOpens func(domain.PaneID) []string
+	PaneOver  func(domain.PaneID)
+	// Sandbox, when set, returns how to start a pane's program in a sandbox, with the pane's
+	// terminal handed on to the program, given the folder and the environment that it would
+	// have had outside. Without it, or if it fails, a program that is to be in a sandbox
+	// does not start. PaneOpens is not asked about such a pane, and PaneOver is told of it
+	// all the same.
+	Sandbox func(id domain.PaneID, dir string, prog domain.Program, env []string) (Sandboxed, error)
+	// MakesSandbox, when set, says whether a command line is that of a program that makes a
+	// sandbox. What runs beside one that the user typed in a pane sets the clipboard only if
+	// AllowClipboard said so.
+	MakesSandbox func(args []string) bool
+	// HeldHead, when set, returns the HEAD file of the repository that is held for a folder
+	// that a sandbox works in: the one that whoever makes sandboxes vouches for. Without
+	// it a window in a sandbox shows no branch.
+	HeldHead func(dir string) (string, bool)
+	// Unboxed, when set, returns the command line of a program that says why a pane is in
+	// no sandbox, and becomes the user's shell only once the user asks it to. A pane that
+	// was to start in a sandbox and can get none runs it in place of its program, unless
+	// it was opened from inside a sandbox. Without it such a pane does not start.
+	Unboxed func(why string) []string
 }
+
+// Sandboxed is the command that starts a program in a sandbox: its absolute path and its
+// arguments, its environment and the folder to start it in. Root is the folder of the project
+// that the sandbox is for, which nothing inside can change.
+type Sandboxed struct {
+	Args, Env []string
+	Dir       string
+	Root      string
+}
+
+// ErrNoSandbox is why a program that is to be in a sandbox does not start on a host that
+// has no way to make one.
+var ErrNoSandbox = errors.New("this floe has no way to start a sandbox")
+
+// ErrNoFolder is why a program that is to be in a sandbox does not start without a folder
+// that is there.
+var ErrNoFolder = errors.New("floe knows no folder for this window that is there")
 
 // Host keeps the running panes and passes on what happens in them. Its lock
 // and a pane's are never held together.
@@ -43,8 +85,10 @@ type Host struct {
 	// other lock.
 	using sync.RWMutex
 	// held are the panes that HandOver let go of.
-	held    []heldPane
-	reaper  *reaper
+	held   []heldPane
+	reaper *reaper
+	// copies is set if programs in a sandbox may set the clipboard.
+	copies  atomic.Bool
 	mu      sync.Mutex // guards panes and dirty
 	panes   map[domain.PaneID]*pane
 	dirty   map[domain.PaneID]struct{}
@@ -100,6 +144,7 @@ func (h *Host) Close() {
 // reported on Exited.
 func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID, prog domain.Program) {
 	p := newPane(clampSize(size), prog.Title(h.shellName), dir, prog, h.notifier(id), h.watcher.wake)
+	p.copies, p.makesSandbox, p.held = &h.copies, h.opts.MakesSandbox, h.opts.HeldHead
 	h.add(id, p)
 	go h.run(id, p, dir, like, prog)
 }
@@ -118,11 +163,18 @@ func (h *Host) add(id domain.PaneID, p *pane) {
 }
 
 func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID, prog domain.Program) {
-	ours, err := p.run(func() *exec.Cmd {
+	ours, err := p.run(func() (*exec.Cmd, error) {
 		if dir == "" && like != 0 {
-			dir, _ = h.WorkingDir(like)
+			dir, _ = h.dirNow(like)
 		}
-		return h.command(id, p.token, dir, prog)
+		cmd, err := h.command(id, p, dir, prog)
+		if err == nil || !prog.Sandbox || prog.Join != 0 || h.opts.Unboxed == nil {
+			return cmd, err
+		}
+		// Never the program itself, which was not to run outside of a sandbox.
+		p.unbox()
+		h.notices.Push(domain.PaneNotice{Pane: id, Kind: domain.NoticeNoSandbox, Text: err.Error()})
+		return h.command(id, p, dir, domain.Program{Args: h.opts.Unboxed(err.Error()), Env: os.Environ()})
 	}, func(pid int) {
 		h.reaper.watch(pid, p.exited)
 		h.notices.Push(domain.PaneNotice{Pane: id, Kind: domain.NoticeStarted})
@@ -133,6 +185,9 @@ func (h *Host) run(id domain.PaneID, p *pane, dir string, like domain.PaneID, pr
 }
 
 func (h *Host) over(id domain.PaneID, err error) {
+	if h.opts.PaneOver != nil {
+		h.opts.PaneOver(id)
+	}
 	h.forget(id)
 	h.exited <- domain.PaneExit{Pane: id, Err: err}
 }
@@ -143,14 +198,20 @@ func (h *Host) forget(id domain.PaneID) {
 	delete(h.panes, id)
 }
 
-func (h *Host) command(id domain.PaneID, token, dir string, prog domain.Program) *exec.Cmd {
+func (h *Host) command(id domain.PaneID, p *pane, dir string, prog domain.Program) (*exec.Cmd, error) {
+	token := p.token
 	cmd := exec.Command(h.opts.Shell)
 	cmd.Args[0] = "-" + filepath.Base(h.opts.Shell)
 	cmd.Env = os.Environ()
 	if !prog.IsShell() {
 		cmd = exec.Command(prog.Args[0], prog.Args[1:]...)
-		if len(prog.Env) > 0 {
+		switch {
+		case len(prog.Env) > 0:
 			cmd.Env = slices.Clone(prog.Env)
+		case prog.Sandbox:
+			// One that is opened from inside a sandbox comes without an environment, and
+			// fsb needs the user's own to find the project. It passes on little of it.
+			cmd.Env = os.Environ()
 		}
 	}
 	cmd.Env = append(cmd.Env, h.opts.Env...)
@@ -161,7 +222,70 @@ func (h *Host) command(id domain.PaneID, token, dir string, prog domain.Program)
 	if info, err := os.Stat(dir); dir != "" && err == nil && info.IsDir() {
 		cmd.Dir = dir
 	}
-	return cmd
+	if prog.Sandbox {
+		return h.sandboxed(id, p, cmd, prog)
+	}
+	if h.opts.PaneOpens != nil {
+		cmd.Env = append(cmd.Env, h.opts.PaneOpens(id)...)
+	}
+	return cmd, nil
+}
+
+// sandboxed is the command that starts prog in a sandbox, in place of the one that would
+// start it outside. It is the first program of the pane's terminal, and not a shell's child,
+// as that which makes the sandbox hands its terminal on only then.
+func (h *Host) sandboxed(id domain.PaneID, p *pane, plain *exec.Cmd, prog domain.Program) (*exec.Cmd, error) {
+	if h.opts.Sandbox == nil {
+		return nil, ErrNoSandbox
+	}
+	// The folder says what the sandbox lets its program write, so there is none in place of
+	// one that is not named or no longer there, such as the folder that floe runs in.
+	if plain.Dir == "" {
+		return nil, ErrNoFolder
+	}
+	start, err := h.opts.Sandbox(id, plain.Dir, prog, plain.Env)
+	if err != nil {
+		return nil, err
+	}
+	if len(start.Args) == 0 || !filepath.IsAbs(start.Args[0]) {
+		return nil, ErrNoSandbox
+	}
+	p.mu.Lock()
+	p.root = start.Root
+	p.mu.Unlock()
+	cmd := exec.Command(start.Args[0], start.Args[1:]...)
+	cmd.Env, cmd.Dir = start.Env, start.Dir
+	return cmd, nil
+}
+
+// AllowClipboard says whether programs in a sandbox may set the clipboard, which they may not
+// until it is called.
+func (h *Host) AllowClipboard(allowed bool) { h.copies.Store(allowed) }
+
+// ProcessDir returns the folder that the first process of a pane is in, as the system has
+// it. Unlike WorkingDir it does not go by what a program in the pane printed.
+func (h *Host) ProcessDir(id domain.PaneID) (string, bool) {
+	defer h.use()()
+	p, ok := h.pane(id)
+	if !ok {
+		return "", false
+	}
+	now := p.snapshot()
+	if now.pid == 0 {
+		return "", false
+	}
+	return workingDir(now.pid)
+}
+
+// PaneOf returns the pane whose first process is one of pids, or 0 if there is none.
+func (h *Host) PaneOf(pids []int) domain.PaneID {
+	defer h.use()()
+	for id, p := range h.livePanes() {
+		if now := p.snapshot(); now.pid != 0 && slices.Contains(pids, now.pid) {
+			return id
+		}
+	}
+	return 0
 }
 
 // Resize changes a pane's screen size.
@@ -178,6 +302,13 @@ func (h *Host) SendKey(id domain.PaneID, key domain.Key) {
 	if p, ok := h.pane(id); ok {
 		p.sendKey(key)
 	}
+}
+
+// StartShell implements service.PaneHost.
+func (h *Host) StartShell(id domain.PaneID) bool {
+	defer h.use()()
+	p, ok := h.pane(id)
+	return ok && p.startShell()
 }
 
 // Paste sends pasted text to a pane, bracketed if the program asked for it.
@@ -266,7 +397,8 @@ func (h *Host) AtPrompt(id domain.PaneID) (atPrompt, known bool) {
 	if !ok {
 		return false, false
 	}
-	return pgid == now.pid, true
+	// A shell in a sandbox that is not in front yet is still starting.
+	return pgid == now.own || now.own == 0, true
 }
 
 // Running names what runs in the panes, leaving out those whose shell is at its
@@ -353,8 +485,10 @@ func (h *Host) SendMouse(id domain.PaneID, ev domain.MouseEvent) {
 	}
 }
 
-// WorkingDir returns a pane's directory: the one its shell last reported,
-// or the start directory before it starts, or else the OS's answer.
+// WorkingDir returns the directory to open a pane in again: the one its shell last reported,
+// or the start directory before it starts, or else the OS's answer. For a pane in a sandbox
+// it is the root of the sandbox's project and never what a program in it says or does, as
+// the sandbox that is started there lets the program write there.
 func (h *Host) WorkingDir(id domain.PaneID) (string, bool) {
 	defer h.use()()
 	p, ok := h.pane(id)
@@ -362,13 +496,52 @@ func (h *Host) WorkingDir(id domain.PaneID) (string, bool) {
 		return "", false
 	}
 	now := p.snapshot()
+	if now.boxed {
+		return now.root, now.root != ""
+	}
+	return now.dir()
+}
+
+// dirNow is the directory that a pane's program is in, for a pane that is opened beside it.
+// That of a pane in a sandbox counts only inside its project, and is never one it printed.
+func (h *Host) dirNow(id domain.PaneID) (string, bool) {
+	p, ok := h.pane(id)
+	if !ok {
+		return "", false
+	}
+	now := p.snapshot()
+	if !now.boxed {
+		return now.dir()
+	}
+	if now.own != 0 {
+		if dir, ok := workingDir(now.own); ok && inside(now.root, dir) {
+			return dir, true
+		}
+	}
+	return now.root, now.root != ""
+}
+
+// inside reports whether dir is root or a folder in it, with links followed.
+func inside(root, dir string) bool {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil || root == "" {
+		return false
+	}
+	if to, err := filepath.EvalSymlinks(root); err == nil {
+		root = to
+	}
+	rel, err := filepath.Rel(root, real)
+	return err == nil && filepath.IsLocal(rel)
+}
+
+func (now paneSnapshot) dir() (string, bool) {
 	switch {
 	case now.oscDir != "":
 		return now.oscDir, true
-	case now.pid == 0:
+	case now.own == 0:
 		return now.startDir, now.startDir != ""
 	}
-	return workingDir(now.pid)
+	return workingDir(now.own)
 }
 
 // Notices implements service.PaneHost.

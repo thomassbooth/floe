@@ -11,15 +11,24 @@ import (
 var cursor = Harness{
 	Name: harness.Cursor,
 	// CURSOR_CONFIG_DIR moves other files of the CLI's, but not this one.
-	SettingsPath: func(func(string) string) (string, error) { return homePath("", ".cursor", "hooks.json") },
-	Install:      cursorHooks.install,
-	Uninstall:    cursorHooks.uninstall,
-	Status:       cursorHooks.status,
+	SettingsPath: func(getenv func(string) string) (string, error) { return homePath(getenv, "", ".cursor", "hooks.json") },
+	install:      cursorHooks.install,
+	uninstall:    cursorHooks.uninstall,
+	status:       cursorHooks.status,
 	Installed: `Cursor CLI in a floe window now tells floe when a turn starts, ends or fails,
 from its next start. Outside floe the hooks do nothing, and in Cursor's editor,
 which reads the same file, they say nothing.
 `,
-	Read: readCursor,
+	Read:   readCursor,
+	Inside: cursorInside,
+}
+
+// cursorInside has Cursor go without a sandbox of its own where that cannot work.
+func cursorInside(command []string) []string {
+	if !noNesting || givesOption(command[1:], "--sandbox") {
+		return command
+	}
+	return withOptions(command, "--sandbox", "disabled")
 }
 
 // The hooks for tools are left out: a subagent's have a conversation of their

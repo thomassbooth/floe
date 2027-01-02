@@ -36,7 +36,7 @@ type selecting struct {
 	clicks int
 	first  [2]domain.Point
 	// link is followed if the button is let go without selecting anything.
-	link *domain.Link
+	link *clickedLink
 }
 
 func (s selection) ordered() (start, end domain.Point) {
@@ -294,7 +294,7 @@ func (s *selecting) release(m *Model, _ tea.Mouse) tea.Cmd {
 	if s.empty() {
 		m.selection = nil
 		if s.link != nil {
-			return m.followLink(*s.link)
+			return m.clickLink(*s.link)
 		}
 		return nil
 	}

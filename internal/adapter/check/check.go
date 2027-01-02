@@ -2,6 +2,7 @@
 package check
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 	"github.com/thomassbooth/floe/internal/process"
 	"github.com/thomassbooth/floe/internal/queue"
@@ -82,7 +84,7 @@ func (r *Runner) Start(c domain.Check, env []string) {
 		began := time.Now()
 		out := keep(r.opts.Dir, began)
 		failure, ran, code := r.run(c, env, stop, out)
-		run := domain.CheckRun{Ended: time.Now(), Took: time.Since(began), Exited: ran, Code: code, How: failure.How}
+		run := domain.CheckRun{Ended: time.Now(), Took: time.Since(began), Exited: ran, Code: code, How: failure.How, Sandbox: c.Sandbox}
 		run.Output, run.Printed, run.Cut = out.close()
 		r.mu.Lock()
 		delete(r.stops, c.ID)
@@ -143,6 +145,13 @@ func (r *Runner) run(c domain.Check, env []string, stop <-chan struct{}, all io.
 	cannot := func(err error) (domain.CheckFailure, bool, int) {
 		return domain.CheckFailure{How: fmt.Sprintf("as floe could not run it: %v", err)}, false, 0
 	}
+	// One that was to be in a sandbox is never run by a shell of floe's own.
+	args := []string{"/bin/sh", "-c", c.Command}
+	if c.Sandbox {
+		if args = c.Args; len(args) == 0 {
+			return domain.CheckFailure{How: "as floe could not run it in a sandbox: " + cmp.Or(c.Refused, "nobody said how to start it there")}, false, 0
+		}
+	}
 	out, in, err := os.Pipe()
 	if err != nil {
 		return cannot(err)
@@ -150,7 +159,7 @@ func (r *Runner) run(c domain.Check, env []string, stop <-chan struct{}, all io.
 	defer out.Close()
 	// The shell takes the place of nice in the same process, so that the check never runs at
 	// normal priority, and how it ends is still told of the shell.
-	cmd := exec.Command("nice", "-n", strconv.Itoa(niceness), "/bin/sh", "-c", c.Command)
+	cmd := exec.Command("nice", append([]string{"-n", strconv.Itoa(niceness)}, args...)...)
 	cmd.Dir = c.Dir
 	cmd.Env = r.environ(env, c.Dir)
 	cmd.Stdout, cmd.Stderr = in, in
@@ -203,7 +212,7 @@ func (r *Runner) run(c domain.Check, env []string, stop <-chan struct{}, all io.
 	if how == "" {
 		return domain.CheckFailure{}, ran, code
 	}
-	return domain.CheckFailure{How: how, Output: end.String()}, ran, code
+	return domain.CheckFailure{How: how, Output: heard.Outside(end.String())}, ran, code
 }
 
 // exits reports whether a check that was ended exits in time.
