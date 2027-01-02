@@ -62,9 +62,11 @@ type savedPane struct {
 	Args   []string
 	// Boxed, Inner and Root are as in pane. They are missing from what a release without
 	// sandboxes wrote.
-	Boxed      bool
-	Inner      int
-	Root       string
+	Boxed bool
+	Inner int
+	Root  string
+	// Waiting is as in pane.
+	Waiting    bool
 	StartDir   string
 	Title      string
 	TitledBy   int

@@ -416,8 +416,10 @@ never waits) and whether a folder is of the caller's project (`Inside`), off the
   split off it starts where its program is only if that is inside the root, with links followed.
 - **A window that can get no sandbox** still opens, unless it was asked for from inside one: floe is never without
   a window. The host starts `floe unboxed` in place of the program (`terminal.Options.Unboxed`), which says why and
-  becomes the user's shell only on a line with nothing but enter, and tells the service (`NoticeNoSandbox`), which
-  marks the window `SandboxWithout`. That is saved like a sandboxed window, so a sandbox is tried again at the next
+  reads nothing, and tells the service (`NoticeNoSandbox`), which marks the window `SandboxWithout`. While the pane
+  waits, the host passes no input on to its terminal. Only enter in a `domain.SendKey`, which is a key that the user
+  pressed and never one that a command types, has the service call `PaneHost.StartShell`: the host then signals the
+  program, which throws away what the terminal still holds and becomes the user's shell. That is saved like a sandboxed window, so a sandbox is tried again at the next
   start. Other windows are refused at once while fsb is missing; a session's first is not.
 - **Who speaks at a run's gate** is one of its windows (`confinedService.speaker`): the one that the peer's process is
   found in (`terminal.Host.PaneOf`, by the processes above it, which macOS shows), else the one that it names with

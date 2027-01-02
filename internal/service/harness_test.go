@@ -34,7 +34,9 @@ type fakeHost struct {
 
 	mice      map[domain.PaneID][]domain.MouseEvent
 	spawnDirs map[domain.PaneID]string
-	programs  map[domain.PaneID]domain.Program
+	// waiting are the panes that show why they are in no sandbox.
+	waiting  map[domain.PaneID]bool
+	programs map[domain.PaneID]domain.Program
 	// slowDirs, when set, holds up WorkingDir until it is closed.
 	slowDirs chan struct{}
 	// dirless is set once the shells are gone, and nobody can say where they were.
@@ -74,6 +76,7 @@ func newFakeHost() *fakeHost {
 		resumed:   map[domain.PaneID]domain.Conversation{},
 		mice:      map[domain.PaneID][]domain.MouseEvent{},
 		spawnDirs: map[domain.PaneID]string{},
+		waiting:   map[domain.PaneID]bool{},
 		programs:  map[domain.PaneID]domain.Program{},
 		busy:      map[domain.PaneID]bool{},
 		unknown:   map[domain.PaneID]bool{},
@@ -219,6 +222,15 @@ func (h *fakeHost) AtPrompt(id domain.PaneID) (bool, bool) {
 		return false, false
 	}
 	return h.programs[id].IsShell() && !h.busy[id], true
+}
+
+// StartShell reports whether the pane was marked as one that waits without a sandbox.
+func (h *fakeHost) StartShell(id domain.PaneID) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	waited := h.waiting[id]
+	delete(h.waiting, id)
+	return waited
 }
 
 func (h *fakeHost) TypeLine(id domain.PaneID, line string) bool {

@@ -103,7 +103,9 @@ open and floe says what to install. It never runs the window's program without a
   the folder its shell was in: a program inside does not get to say where its sandbox is. floe makes no
   sandbox of another folder in its place.
 - Where floe can make no sandbox for a window, it opens the window all the same and runs nothing in it: the
-  window says why, and becomes a shell without a sandbox only when you press enter by itself there. That is
+  window says why, and becomes a shell without a sandbox only when you press enter there yourself. Until then
+  nothing reaches it: what a command types or runs there and what is pasted is dropped, so none of it opens
+  the shell or is left for it. That is
   so in a folder that fsb takes for no project, such as your home folder, in one that is gone, and for the
   window that floe starts with when `fsb` is missing. Such a window shows `!`, its program never runs outside
   of a sandbox, and floe tries a sandbox again when it opens the window anew. A session's first window is in

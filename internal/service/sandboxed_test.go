@@ -219,3 +219,46 @@ func TestAWindowOutsideIsNotMarkedAsOneThatGotNoSandbox(t *testing.T) {
 		t.Errorf("it is marked %d", w.Mark)
 	}
 }
+
+// Only enter that the user pressed is the word for a shell in a window that could get no
+// sandbox. Keys that a command types, a line it runs and pasted text are not, whatever they hold.
+func TestOnlyTheUsersOwnEnterAsksForAShellWithoutASandbox(t *testing.T) {
+	t.Parallel()
+	h := startWith(t, newFakeHost(), Options{Sandbox: fakeSandbox{}})
+	user := h.open()
+	pane := user.must(domain.ListWindows{}).Windows[0].Pane
+	waits := func() bool {
+		h.host.mu.Lock()
+		defer h.host.mu.Unlock()
+		return h.host.waiting[pane]
+	}
+	h.host.mu.Lock()
+	h.host.waiting[pane] = true
+	h.host.mu.Unlock()
+	enter := domain.Key{Code: domain.KeyEnter}
+	for _, c := range []domain.Command{
+		domain.Scripted{Command: domain.SendKeys{Keys: []domain.Key{enter}}},
+		domain.Scripted{Command: domain.SendKeys{Keys: []domain.Key{{Text: "a\n\nb\n"}, enter, enter}}},
+		domain.Scripted{Command: domain.RunCommand{Line: "a\n\nb\n"}},
+		domain.Paste{Text: "\n"}, domain.Paste{Text: "a\n\nb\n"},
+		domain.SendKey{Key: domain.Key{Code: 'a', Text: "a"}},
+		domain.SendKey{Key: domain.Key{Code: domain.KeyEnter, Mod: domain.ModShift}},
+	} {
+		user.c.Request(c)
+		user.must(domain.ListWindows{})
+		if !waits() {
+			t.Fatalf("after %+v the window no longer waits for the user", c)
+		}
+	}
+	h.host.mu.Lock()
+	before := len(h.host.keys[pane])
+	h.host.mu.Unlock()
+	user.apply(domain.SendKey{Key: enter})
+	user.must(domain.ListWindows{})
+	h.host.mu.Lock()
+	after := len(h.host.keys[pane])
+	h.host.mu.Unlock()
+	if waits() || after != before {
+		t.Errorf("after the user's enter it still waits: %v, and %d keys more were typed", waits(), after-before)
+	}
+}

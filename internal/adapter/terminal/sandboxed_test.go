@@ -285,3 +285,49 @@ func TestAConversationIsNotResumedInAPaneThatGotNoSandbox(t *testing.T) {
 		t.Errorf("the pane was typed into:\n%s", gridText(g))
 	}
 }
+
+// Nothing that is typed or pasted into a pane that got no sandbox reaches its terminal, so
+// none of it is a word for a shell, and none of it is left for the shell that the user asks for.
+func TestNothingTypedReachesAPaneThatGotNoSandboxUntilItsShellIsAskedFor(t *testing.T) {
+	t.Parallel()
+	h := NewHost(Options{
+		Shell: "/bin/sh",
+		Sandbox: func(domain.PaneID, string, domain.Program, []string) (Sandboxed, error) {
+			return Sandboxed{}, errors.New("install fsb")
+		},
+		Unboxed: func(string) []string {
+			return []string{"/bin/sh", "-c", `trap 'echo told; exec cat' USR1; printf 'ready\007'; while :; do sleep 0.05; done`}
+		},
+	})
+	t.Cleanup(h.Close)
+	if h.StartShell(1) {
+		t.Error("a pane that is not there waited")
+	}
+	h.Spawn(1, domain.Size{W: 80, H: 8}, t.TempDir(), 0, domain.Program{Sandbox: true})
+	noticesUntilBell(t, h)
+	h.Paste(1, "pasted\n\nmore\n")
+	h.SendKey(1, domain.Key{Code: domain.KeyEnter})
+	h.SendKey(1, domain.Key{Code: 'k', Text: "k"})
+	h.TypeLine(1, "typed")
+	if !h.StartShell(1) {
+		t.Fatal("the pane did not wait for its shell")
+	}
+	waitForText(t, h, 1, "told")
+	if h.StartShell(1) {
+		t.Error("it waited a second time")
+	}
+	h.Paste(1, "after")
+	h.SendKey(1, domain.Key{Code: domain.KeyEnter})
+	waitForText(t, h, 1, "after")
+	g, _, _ := h.View(1, domain.Live)
+	for _, before := range []string{"pasted", "more", "typed", "k"} {
+		if strings.Contains(strings.ReplaceAll(gridText(g), "ready", ""), before) {
+			t.Errorf("%q reached the terminal:\n%s", before, gridText(g))
+		}
+	}
+	// A pane outside is not one that waits.
+	h.Spawn(2, domain.Size{W: 80, H: 8}, "", 0, domain.Program{Args: []string{"/bin/cat"}})
+	if h.StartShell(2) {
+		t.Error("a pane outside waited")
+	}
+}

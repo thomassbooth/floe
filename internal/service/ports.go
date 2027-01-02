@@ -29,6 +29,9 @@ type PaneHost interface {
 	// while it is still starting. known is false when the pane has gone or the
 	// system would not say. It never waits.
 	AtPrompt(id domain.PaneID) (atPrompt, known bool)
+	// StartShell has a pane that shows why it is in no sandbox become the user's shell, and
+	// reports whether it was one that waited for that. Only the user's own key asks for it.
+	StartShell(id domain.PaneID) bool
 	// TypeLine types a line and enter into the shell of a pane that is at its
 	// prompt, and reports whether it typed. It does not while the shell may have
 	// yet to read or to finish a line typed before, whose command would get this

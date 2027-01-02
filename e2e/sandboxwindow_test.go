@@ -307,8 +307,8 @@ func TestASandboxedWindowWhoseProjectIsGoneComesBackWithoutAProgram(t *testing.T
 	again := launchBoxedIn(t, b)
 	again.waitFor(" ! 2 ")
 	again.shows("1:2", "No sandbox here")
-	// A line that is typed is not the user's word for a shell.
-	again.mustFloe("send-keys", "-t", "1:2", "echo x > "+filepath.Base(wrote), "enter")
+	// What a command types is not the user's word for a shell.
+	again.mustFloe("send-keys", "-t", "1:2", "enter", "echo x > "+filepath.Base(wrote), "enter")
 	again.runIn("1:1", `echo "ou""tside"`)
 	again.shows("1:1", "outside")
 	if _, err := os.Stat(wrote); err == nil {
@@ -340,28 +340,36 @@ func TestFloeStartsWithEveryWindowInASandbox(t *testing.T) {
 	}
 }
 
-// fsb makes no sandbox of the home folder. The window then runs nothing until the user says
-// so, and never the program that was to be in a sandbox.
+// fsb makes no sandbox of the home folder. The window then runs nothing until the user presses
+// enter there, and never the program that was to be in a sandbox. Nothing that is typed by a
+// command or pasted is that word, whatever lines it has, and none of it reaches the shell.
 func TestAWindowThatCanGetNoSandboxSaysSoAndWaitsForTheUser(t *testing.T) {
 	t.Parallel()
 	b := launchBoxedWith(t, nil, "sandbox all\n", ".")
 	b.waitFor("No sandbox here")
 	b.waitFor("press enter here for a shell without a sandbox")
 	b.waitFor(" ! 1 ")
-	// What a script types is no word of the user's.
-	b.mustFloe("send-keys", "-t", "1:1", "touch typed", "enter")
 	ran := filepath.Join(b.home, "ran")
+	text := "first line\n\ntouch " + ran + "\n\n"
+	b.send("\x1b[200~" + text + "\x1b[201~")
+	b.floe("", "run", "-t", "1:1", text)
+	b.floe("", "send-keys", "-t", "1:1", "-l", text)
+	b.mustFloe("send-keys", "-t", "1:1", "enter")
 	target := strings.TrimSpace(b.mustFloe("split-right", "--no-focus", "-c", b.home, "--", "/usr/bin/touch", ran))
 	b.shows(target, "No sandbox here")
-	b.mustFloe("send-keys", "-t", target, "enter")
-	b.runIn(target, `echo "ma""in=[${FLOE:+set}] in=$(pwd)"`)
-	if line := b.shows(target, "main="); !strings.Contains(line, "main=[set] in="+b.home) {
+	b.mustFloe("send-keys", "-t", target, "touch "+ran, "enter", "enter")
+
+	// The user's own key, in the window that has the focus.
+	b.send("\r")
+	b.runIn("1:1", `echo "ma""in=[${FLOE:+set}] in=$(pwd)"`)
+	if line := b.shows("1:1", "main="); !strings.Contains(line, "main=[set] in="+b.home) {
 		t.Errorf("after enter the window says %q", line)
 	}
-	for _, file := range []string{ran, filepath.Join(b.home, "typed")} {
-		if _, err := os.Stat(file); err == nil {
-			t.Errorf("%s is there: something ran that the user did not ask for", file)
-		}
+	if screen := b.mustFloe("read", "-t", target); strings.Contains(screen, "$") {
+		t.Errorf("the other window has a shell, which nobody asked for:\n%s", screen)
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Errorf("%s is there: something ran that the user did not ask for:\n%s", ran, b.screen())
 	}
 	if screen := b.screen(); !strings.Contains(screen, " ! 1 ") || !strings.Contains(screen, " ! 2 ") {
 		t.Errorf("the windows do not show that they are in no sandbox:\n%s", screen)
@@ -386,7 +394,7 @@ func TestFloeStartsWithoutFsbAndSaysSo(t *testing.T) {
 		t.Errorf("a second window opened:\n%s", b.screen())
 	}
 	// Only the user's own word opens a shell, and then the window still says what it is.
-	b.mustFloe("send-keys", "-t", "1:1", "enter")
+	b.send("\r")
 	b.runIn("1:1", `echo "ma""in=[${FLOE:+set}]"`)
 	b.shows("1:1", "main=[set]")
 	b.waitFor(" ! 1 ")

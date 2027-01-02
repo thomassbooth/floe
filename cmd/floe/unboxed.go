@@ -1,12 +1,9 @@
 package main
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
-	"io"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -51,49 +48,37 @@ func wrapped(text string, width int) string {
 	return b.String() + "\n"
 }
 
-// asksForShell reads until the user presses enter by itself, and reports false if the
-// input ends first. A line with text, as a command that was meant for a shell, is no such word.
-func asksForShell(in io.Reader) bool {
-	lines := bufio.NewReader(in)
-	for {
-		line, err := lines.ReadString('\n')
-		if err != nil {
-			return false
-		}
-		if strings.Trim(line, "\r\n") == "" {
-			return true
-		}
-	}
-}
-
 // runUnboxed is the program of a window that was to be in a sandbox and could get none. It
-// says why, and becomes the user's shell, outside of any sandbox, only on the user's own word.
-func runUnboxed(args []string, in io.Reader, out io.Writer) error {
+// says why, reads nothing, and becomes the user's shell, outside of any sandbox, only when
+// the server says that the user pressed enter there, which it does with asked. What was
+// typed into the terminal before that is thrown away, not left for the shell.
+func runUnboxed(args []string, asked <-chan os.Signal, resized <-chan os.Signal, in, out *os.File) error {
 	if len(args) != 2 {
 		return errors.New("floe starts this itself, in a window that could get no sandbox")
 	}
 	shell, why := args[0], args[1]
 	say := func() {
 		width := 80
-		if f, ok := out.(*os.File); ok {
-			if size, err := unix.IoctlGetWinsize(int(f.Fd()), unix.TIOCGWINSZ); err == nil && size.Col > 0 {
-				width = int(size.Col)
-			}
+		if size, err := unix.IoctlGetWinsize(int(out.Fd()), unix.TIOCGWINSZ); err == nil && size.Col > 0 {
+			width = int(size.Col)
 		}
 		fmt.Fprint(out, unboxedWords(why, width))
 	}
 	say()
-	// The words are fitted to the window again when its size changes.
-	resized := make(chan os.Signal, 1)
-	signal.Notify(resized, syscall.SIGWINCH)
-	go func() {
-		for range resized {
+	for {
+		select {
+		case <-resized:
+			// The words are fitted to the window again when its size changes.
 			fmt.Fprint(out, "\x1b[H\x1b[2J")
 			say()
+		case _, ok := <-asked:
+			if !ok {
+				return nil
+			}
+			if err := dropInput(in); err != nil {
+				return fmt.Errorf("floe could not throw away what was typed here before, so it starts no shell: %w", err)
+			}
+			return syscall.Exec(shell, []string{"-" + filepath.Base(shell)}, os.Environ())
 		}
-	}()
-	if !asksForShell(in) {
-		return nil
 	}
-	return syscall.Exec(shell, []string{"-" + filepath.Base(shell)}, os.Environ())
 }

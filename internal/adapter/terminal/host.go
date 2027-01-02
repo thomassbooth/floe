@@ -300,6 +300,13 @@ func (h *Host) SendKey(id domain.PaneID, key domain.Key) {
 	}
 }
 
+// StartShell implements service.PaneHost.
+func (h *Host) StartShell(id domain.PaneID) bool {
+	defer h.use()()
+	p, ok := h.pane(id)
+	return ok && p.startShell()
+}
+
 // Paste sends pasted text to a pane, bracketed if the program asked for it.
 func (h *Host) Paste(id domain.PaneID, text string) {
 	defer h.use()()

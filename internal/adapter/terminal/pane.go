@@ -70,6 +70,9 @@ type pane struct {
 	// makesSandbox, when set, says whether a command line is that of a program that makes a
 	// sandbox, as one that the user typed in the pane.
 	makesSandbox func(args []string) bool
+	// waiting is set while the pane shows why it is in no sandbox, until the user asks for a
+	// shell there. Nothing that is typed or pasted reaches its terminal until then.
+	waiting atomic.Bool
 	// startDir is kept so a pane opened from this one before its shell is
 	// up still gets it.
 	startDir string
@@ -409,6 +412,24 @@ func (p *pane) unbox() {
 	p.boxed, p.root, p.shell, p.args = false, "", true, nil
 	// A conversation that was to go on in the sandbox is not resumed in a shell outside.
 	p.typedInto = true
+	p.waiting.Store(true)
+}
+
+// startShell has a pane that waits without a sandbox become the user's shell, and reports
+// whether it waited. Nothing that came before reaches that shell.
+func (p *pane) startShell() bool {
+	p.mu.Lock()
+	pid := p.pid
+	p.mu.Unlock()
+	if pid == 0 || !p.waiting.Load() {
+		return false
+	}
+	// Input is passed on one read at a time: once the second of these is taken, all that was
+	// typed before the first has been dropped.
+	p.emu.SendText(" ")
+	p.emu.SendText(" ")
+	p.waiting.Store(false)
+	return syscall.Kill(pid, syscall.SIGUSR1) == nil
 }
 
 // holdsSandbox reports whether a sandbox that was started by hand runs in the pane's
@@ -675,7 +696,7 @@ func (p *pane) forwardInput() {
 	buf := make([]byte, 4096)
 	for {
 		n, err := p.emu.Read(buf)
-		if n > 0 {
+		if n > 0 && !p.waiting.Load() {
 			p.unsent.Add(int64(n))
 			p.input.Push(append([]byte(nil), buf[:n]...))
 		}
