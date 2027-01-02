@@ -201,10 +201,10 @@ func TestASandboxStartedByHandIsAGuest(t *testing.T) {
 
 	// One that floe started in a sandbox is not to reach the user's own shell behind the guest.
 	inside := b.open()
-	for _, command := range []string{"run -t 1:2 'echo no'", "read -t 1:2", "send-keys -t 1:2 x", "kill-window -t 1:2"} {
-		b.runIn(inside, fmt.Sprintf(`"$FLOE_BIN" %s; echo "r""c=$?"; clear`, command))
-		// The screen is cleared after each, so wait for it to be gone again.
-		b.mustFloe("wait-output", "-t", inside, "--regex", `^\S*\$\s*$`, "--timeout", "30s")
+	// The service's tests have the other ways of reaching it.
+	b.runIn(inside, `"$FLOE_BIN" run -t 1:2 'echo no'; echo "r""c=$?"`)
+	if line := b.shows(inside, "rc="); !regexp.MustCompile(`rc=[1-9]`).MatchString(line) {
+		t.Errorf("it typed into the guest's window: %q", line)
 	}
 	if screen := b.mustFloe("read", "-t", hand); strings.Contains(screen, "echo no") || !strings.Contains(screen, "FSB_OPTIONS") {
 		t.Errorf("the guest's window was typed into or closed: %s", screen)
