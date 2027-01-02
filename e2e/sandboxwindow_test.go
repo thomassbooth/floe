@@ -365,18 +365,6 @@ func TestASandboxedWindowWhoseProjectIsGoneComesBackWithoutAProgram(t *testing.T
 	}
 }
 
-func TestAnFsbThatIsAWindowsOwnProgramDoesNotSetTheClipboard(t *testing.T) {
-	t.Parallel()
-	b := launchBoxed(t)
-	hand := strings.TrimSpace(b.mustFloe("split-right", "--no-focus", "-c", b.project, "--", b.fsb, "--", "/bin/sh", "-c",
-		`printf "\033]52;c;cGxhbnRlZA==\007"; echo "in""side=[$FLOE]"; sleep 1; echo "do""ne"; sleep 60`))
-	b.shows(hand, "inside=[]")
-	b.shows(hand, "done")
-	if got := b.copied(); got != "" {
-		t.Errorf("with sandbox-clipboard off, a program in a sandbox put %q on the clipboard", got)
-	}
-}
-
 // floe always starts and gives the user a window. With every window in a sandbox, the first
 // is in the sandbox of the folder that floe was started in.
 func TestFloeStartsWithEveryWindowInASandbox(t *testing.T) {

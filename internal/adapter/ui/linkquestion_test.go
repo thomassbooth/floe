@@ -102,6 +102,40 @@ func TestTheEndOfALongLinkFromASandboxHasToBeSeen(t *testing.T) {
 	}
 }
 
+// On no screen can a link be followed whose address did not all come into view.
+func TestPropertyALinkIsFollowedOnlyOnceItsLastSignWasDrawn(t *testing.T) {
+	t.Parallel()
+	sizes := 0
+	for w := minOverlayWidth; w <= 100; w += 3 {
+		for h := 1; h <= 30; h++ {
+			for _, long := range []int{0, 1, w - 9, w, 3 * w, 200} {
+				c := openClient(t, Config{}, w, h)
+				o := &linkQuestion{link: domain.Link{URL: "https://" + strings.Repeat("a", max(long, 0)) + "Z"}}
+				if !c.m.openOverlay(o) {
+					t.Fatalf("no room at %dx%d", w, h)
+				}
+				drawn := false
+				for range 2*long + 20 {
+					now := strings.Contains(c.text(), "Z")
+					drawn = drawn || now
+					if o.seen != drawn {
+						t.Fatalf("at %dx%d with %d signs: taken as seen is %v, drawn is %v:\n%s", w, h, long, o.seen, drawn, c.text())
+					}
+					if drawn {
+						break
+					}
+					o.key(&c.m, domain.Key{Code: domain.KeyDown})
+				}
+				if !drawn {
+					t.Fatalf("at %dx%d the end of %d signs never shows:\n%s", w, h, long, c.text())
+				}
+				sizes++
+			}
+		}
+	}
+	t.Logf("%d screens", sizes)
+}
+
 func TestAnAddressIsShownWithoutSignsThatPassForOthers(t *testing.T) {
 	t.Parallel()
 	for url, want := range map[string]string{
