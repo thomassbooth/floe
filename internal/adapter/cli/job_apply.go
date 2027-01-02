@@ -15,8 +15,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/thomassbooth/floe/internal/adapter/jobfile"
-	"github.com/thomassbooth/floe/internal/adapter/worktree"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
@@ -35,7 +33,7 @@ func (a *App) applyJob(args []string) error {
 	if err := wantArgs(flags, rest, 1, 1, "a FILE, or - for standard input"); err != nil {
 		return err
 	}
-	spec, source, err := readJob(rest[0])
+	spec, source, err := a.readJob(rest[0])
 	if err != nil {
 		return err
 	}
@@ -55,7 +53,7 @@ func (a *App) applyJob(args []string) error {
 			if *outside || *session != "" {
 				return usageErr(errors.New("job apply: a job that is applied from inside a sandbox is in that sandbox, beside the window that it is applied from, so --outside and --session cannot be"))
 			}
-			return applyInside(g, spec, source, here, *lead)
+			return applyInside(g, spec, source, here, *lead, a.opts)
 		}
 		cmd := domain.ApplyJob{Spec: spec, From: from, Lead: *lead, Dir: here, Env: os.Environ(), Outside: *outside}
 		if *session != "" {
@@ -65,13 +63,13 @@ func (a *App) applyJob(args []string) error {
 			}
 			cmd.Session = s.ID
 		}
-		return conn.apply(cmd, source, a.opts.Checks, a.opts.SandboxHome, a.opts.SandboxProject, func(r domain.Result, all []domain.Job) (domain.Result, []domain.Job, error) {
+		return conn.apply(cmd, source, a.opts, func(r domain.Result, all []domain.Job) (domain.Result, []domain.Job, error) {
 			return a.told(conn, false, r, all)
 		})
 	})
 }
 
-func readJob(file string) (domain.JobSpec, jobSource, error) {
+func (a *App) readJob(file string) (domain.JobSpec, jobSource, error) {
 	in, called := io.Reader(os.Stdin), "standard input"
 	var source jobSource
 	if file != "-" {
@@ -83,7 +81,7 @@ func readJob(file string) (domain.JobSpec, jobSource, error) {
 		in, called, source.file = f, file, file
 	}
 	var text bytes.Buffer
-	spec, err := jobfile.Read(io.TeeReader(in, &text))
+	spec, err := a.opts.JobFiles.Read(io.TeeReader(in, &text))
 	if err != nil {
 		return domain.JobSpec{}, source, fmt.Errorf("job apply: nothing was started, as there are mistakes in %s:\n%s", called, indented(err))
 	}
@@ -93,7 +91,7 @@ func readJob(file string) (domain.JobSpec, jobSource, error) {
 
 // needsGit refuses a job whose tasks are held to what they may change where git cannot
 // tell what that is, with the line that asks for it.
-func needsGit(spec domain.JobSpec, dir string, inGit bool, source jobSource) error {
+func needsGit(spec domain.JobSpec, dir string, inGit bool, source jobSource, files JobFiles) error {
 	var mistakes []domain.SpecMistake
 	const why = "floe goes by git to tell what a task changed, and %s is in no git repository: apply the file in one, or take out %s"
 	for i, t := range spec.Tasks {
@@ -112,7 +110,7 @@ func needsGit(spec domain.JobSpec, dir string, inGit bool, source jobSource) err
 	if len(mistakes) == 0 || inGit {
 		return nil
 	}
-	return fmt.Errorf("job apply: nothing was started, as there are mistakes in %s:\n%s", cmp.Or(source.file, "standard input"), indented(jobfile.Place(source.text, mistakes)))
+	return fmt.Errorf("job apply: nothing was started, as there are mistakes in %s:\n%s", cmp.Or(source.file, "standard input"), indented(files.Place(source.text, mistakes)))
 }
 
 func indented(err error) string { return "  " + strings.ReplaceAll(err.Error(), "\n", "\n  ") }
@@ -120,7 +118,7 @@ func indented(err error) string { return "  " + strings.ReplaceAll(err.Error(), 
 // apply asks for the plan first, as it takes programs and folders that only this side
 // can find or make, and only for those tasks whose agents are still to be opened. told is
 // App.told, for what there was of the job before.
-func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() Checks, home func(dir string) (string, bool), project func(dir string) (SandboxProject, bool), told func(domain.Result, []domain.Job) (domain.Result, []domain.Job, error)) error {
+func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, with Options, told func(domain.Result, []domain.Job) (domain.Result, []domain.Job, error)) error {
 	dry := cmd
 	dry.DryRun, dry.Env = true, nil
 	r := Request(c.client, dry)
@@ -135,15 +133,15 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() 
 	if err != nil {
 		return fmt.Errorf("job apply: the job's folder: %w", err)
 	}
-	at := placeOf(where, plan.Sandbox || cmd.Spec.Sandbox, project)
-	if err := needsGit(cmd.Spec, where, at.inGit, source); err != nil {
+	at := placeOf(where, plan.Sandbox || cmd.Spec.Sandbox, with)
+	if err := needsGit(cmd.Spec, where, at.inGit, source, with.JobFiles); err != nil {
 		return err
 	}
-	saveAs, err := source.saveAs(at.top, cmd.Spec.Name)
+	saveAs, err := source.saveAs(at.top, cmd.Spec.Name, with.JobFiles)
 	if err != nil {
 		return err
 	}
-	if err := needsOutside(cmd, plan, source.folders(where), home); err != nil {
+	if err := needsOutside(cmd, plan, source.folders(where), with.SandboxHome); err != nil {
 		return err
 	}
 	if err := findPrograms(&cmd, plan, where); err != nil {
@@ -153,7 +151,7 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() 
 	interrupted := make(chan os.Signal, 1)
 	signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(interrupted)
-	trees := worktrees{from: where}
+	trees := worktrees{git: with.Worktrees, from: where}
 	// The server runs the checks before the work of a job in a sandbox itself, in there, so
 	// its answer takes as long as they do.
 	proves := plan.Sandbox && len(plan.Prove) > 0
@@ -161,7 +159,7 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() 
 		fmt.Fprintln(os.Stderr, "floe: before any work, floe runs the checks of the job's criteria in the sandbox, which takes as long as they do")
 	}
 	if !plan.Sandbox {
-		if err := try(&cmd, plan, where, checks, interrupted); err != nil {
+		if err := try(&cmd, plan, where, with.Checks, interrupted); err != nil {
 			return err
 		}
 		if err := trees.make(&cmd, plan, interrupted); err != nil {
@@ -302,13 +300,14 @@ func try(cmd *domain.ApplyJob, plan domain.JobPlan, dir string, checks func() Ch
 
 // worktrees are those made for a job, to be removed again if it does not begin.
 type worktrees struct {
+	git  Worktrees
 	from string
 	made []madeTree
 }
 
 type madeTree struct {
 	branch string
-	worktree.Result
+	Worktree
 }
 
 // make has each task whose agent is opened work where the spec says.
@@ -318,7 +317,7 @@ func (w *worktrees) make(cmd *domain.ApplyJob, plan domain.JobPlan, interrupted 
 		if t.Worktree == "" || !slices.Contains(opens, t.Name) {
 			continue
 		}
-		tree, err := worktree.Ensure(w.from, t.Worktree)
+		tree, err := w.git.Ensure(w.from, t.Worktree)
 		if tree.Created {
 			w.made = append(w.made, madeTree{t.Worktree, tree})
 		}
@@ -343,7 +342,7 @@ func (w *worktrees) undo(jobs []domain.Job) {
 		if slices.ContainsFunc(tasksOf(jobs), func(o jobTask) bool { return o.Dir == t.Path }) {
 			continue
 		}
-		if err := worktree.Undo(w.from, t.branch, t.Result); err != nil {
+		if err := w.git.Undo(w.from, t.branch, t.Worktree); err != nil {
 			fmt.Fprintf(os.Stderr, "floe: the worktree made for branch %s in %s is still there: %v\n", t.branch, t.Path, err)
 		}
 	}
@@ -351,11 +350,11 @@ func (w *worktrees) undo(jobs []domain.Job) {
 
 func (w *worktrees) tell() {
 	for _, t := range w.made {
-		madeWorktree(t.branch, t.Result)
+		madeWorktree(t.branch, t.Worktree)
 	}
 }
 
-func madeWorktree(branch string, tree worktree.Result) {
+func madeWorktree(branch string, tree Worktree) {
 	fmt.Fprintln(os.Stderr, madeText(domain.MadeTree{Branch: branch, Path: tree.Path, NewBranch: tree.NewBranch}))
 }
 
@@ -404,7 +403,7 @@ func (s jobSource) folders(where string) []string {
 
 // applyInside applies a job from inside a sandbox, where the server runs the checks before
 // the work and makes the worktrees itself, and only the programs are looked up here.
-func applyInside(g GateServer, spec domain.JobSpec, source jobSource, here string, lead bool) error {
+func applyInside(g GateServer, spec domain.JobSpec, source jobSource, here string, lead bool, with Options) error {
 	where := here
 	text, err := g.Apply(spec, here, lead, func(dir string, leader bool, agents, reviewers []string) (domain.ApplyJob, error) {
 		cmd := domain.ApplyJob{Spec: spec}
@@ -412,7 +411,7 @@ func applyInside(g GateServer, spec domain.JobSpec, source jobSource, here strin
 			where = dir
 		}
 		// This git is the sandbox's own, and so is all that it can lead to.
-		if err := needsGit(spec, where, worktree.Inside(where), source); err != nil {
+		if err := needsGit(spec, where, with.Worktrees.Inside(where), source, with.JobFiles); err != nil {
 			return cmd, err
 		}
 		return cmd, findNamed(&cmd, leader, agents, reviewers, where)
@@ -420,7 +419,7 @@ func applyInside(g GateServer, spec domain.JobSpec, source jobSource, here strin
 	if err != nil {
 		return fmt.Errorf("job apply: %w", err)
 	}
-	if saveAs, err := source.saveAs(worktree.Root(where), spec.Name); err != nil {
+	if saveAs, err := source.saveAs(with.Worktrees.Root(where), spec.Name, with.JobFiles); err != nil {
 		fmt.Fprintf(os.Stderr, "floe: the job was applied, but floe could not write it down in the project: %v\n", err)
 	} else if err := source.keep(saveAs); err != nil {
 		fmt.Fprintf(os.Stderr, "floe: the job was applied, but floe could not write it down in the project: %v\n", err)

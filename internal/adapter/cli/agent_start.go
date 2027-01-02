@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
-	"github.com/thomassbooth/floe/internal/adapter/worktree"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/harness"
 )
@@ -74,7 +73,7 @@ func (a *App) startAgent(args []string) error {
 	if *helper && by == 0 {
 		return usageErr(errors.New("agent start: --helper is for an agent to start one that works for it, and this is no floe window"))
 	}
-	trees := worktrees{from: where}
+	trees := worktrees{git: a.opts.Worktrees, from: where}
 	// planted is the worktree that the server made, for a window in a sandbox.
 	var planted *domain.Planted
 	from := where
@@ -93,7 +92,7 @@ func (a *App) startAgent(args []string) error {
 		if planted != nil {
 			where = planted.Path
 		} else {
-			tree, err := worktree.Ensure(where, *branch)
+			tree, err := trees.git.Ensure(where, *branch)
 			if err != nil {
 				return fmt.Errorf("agent start: %w", err)
 			}

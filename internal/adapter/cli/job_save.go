@@ -8,8 +8,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/thomassbooth/floe/internal/adapter/jobfile"
-	"github.com/thomassbooth/floe/internal/adapter/worktree"
 	"github.com/thomassbooth/floe/internal/domain"
 )
 
@@ -28,18 +26,18 @@ type place struct {
 	inGit bool
 }
 
-func placeOf(dir string, sandbox bool, project func(dir string) (SandboxProject, bool)) place {
-	if project != nil {
-		if p, ok := project(dir); ok && (sandbox || p.Ran) {
+func placeOf(dir string, sandbox bool, with Options) place {
+	if with.SandboxProject != nil {
+		if p, ok := with.SandboxProject(dir); ok && (sandbox || p.Ran) {
 			return place{top: p.Root, inGit: p.Repository}
 		}
 	}
-	return place{top: worktree.Root(dir), inGit: worktree.Inside(dir)}
+	return place{top: with.Worktrees.Root(dir), inGit: with.Worktrees.Inside(dir)}
 }
 
 // saveAs returns where a job that was piped in belongs, in the project that begins at
 // top, or "" for one from a file. It refuses if something else is there.
-func (s jobSource) saveAs(top, job string) (string, error) {
+func (s jobSource) saveAs(top, job string, files JobFiles) (string, error) {
 	if s.file != "" {
 		return "", nil
 	}
@@ -55,7 +53,7 @@ func (s jobSource) saveAs(top, job string) (string, error) {
 	if bytes.Equal(there, s.text) {
 		return path, nil
 	}
-	if other, err := jobfile.Read(bytes.NewReader(there)); err == nil && other.Name != job {
+	if other, err := files.Read(bytes.NewReader(there)); err == nil && other.Name != job {
 		return "", fmt.Errorf("job apply: nothing was applied, as %s has another job, %q: give this one another name", path, other.Name)
 	}
 	return "", fmt.Errorf("job apply: nothing was applied, as the job %q is written down already, and not the same, in %s\nEdit that file and run: floe job apply %q", job, path, path)

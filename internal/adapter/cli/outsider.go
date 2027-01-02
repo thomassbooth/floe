@@ -8,11 +8,11 @@ import (
 	"strings"
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
-	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/harness"
 	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
+	"github.com/thomassbooth/floe/internal/process"
 )
 
 // What is heard from a sandbox can be written by hostile code, to be read by an agent outside

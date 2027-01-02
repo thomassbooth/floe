@@ -15,10 +15,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
+	"github.com/thomassbooth/floe/internal/process"
 	"github.com/thomassbooth/floe/internal/queue"
 )
 

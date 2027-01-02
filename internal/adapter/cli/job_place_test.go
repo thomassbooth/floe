@@ -2,10 +2,23 @@ package cli
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 )
+
+// gitSays stands in for git: it names a folder as the top of every checkout, or the folder
+// itself if it has none.
+type gitSays struct{ top string }
+
+func (gitSays) Ensure(string, string) (Worktree, error) { return Worktree{}, nil }
+func (gitSays) Undo(string, string, Worktree) error     { return nil }
+func (g gitSays) Root(dir string) string {
+	if g.top != "" {
+		return g.top
+	}
+	return dir
+}
+func (gitSays) Inside(string) bool { return false }
 
 // What ran in a sandbox can make a repository whose config names another folder as its
 // top. The file of a job that is applied there is not to be written to that folder: where
@@ -18,13 +31,6 @@ func TestAJobsFileIsNotWrittenWhereARepositoryOfASandboxLeads(t *testing.T) {
 	own, elsewhere := filepath.Join(tmp, "own"), filepath.Join(tmp, "elsewhere")
 	if err := os.Mkdir(elsewhere, 0o755); err != nil {
 		t.Fatal(err)
-	}
-	for _, args := range [][]string{{"init", "-q", own}, {"-C", own, "config", "core.worktree", elsewhere}} {
-		cmd := exec.Command("git", args...)
-		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %q: %v\n%s", args, err, out)
-		}
 	}
 	said := func(ran bool) func(string) (SandboxProject, bool) {
 		return func(dir string) (SandboxProject, bool) { return SandboxProject{Root: dir, Ran: ran}, true }
@@ -41,7 +47,7 @@ func TestAJobsFileIsNotWrittenWhereARepositoryOfASandboxLeads(t *testing.T) {
 		{"no sandbox", false, said(false), place{top: elsewhere}},
 		{"no program for sandboxes", true, nil, place{top: elsewhere}},
 	} {
-		if got := placeOf(own, c.sandbox, c.project); got != c.want {
+		if got := placeOf(own, c.sandbox, Options{SandboxProject: c.project, Worktrees: gitSays{top: elsewhere}}); got != c.want {
 			t.Errorf("%s: the project is %+v, want %+v", c.name, got, c.want)
 		}
 	}

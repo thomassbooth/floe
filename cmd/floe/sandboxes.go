@@ -8,12 +8,12 @@ import (
 
 	"github.com/thomassbooth/floe/internal/adapter/cli"
 	"github.com/thomassbooth/floe/internal/adapter/handover"
-	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/adapter/sandbox"
 	"github.com/thomassbooth/floe/internal/adapter/settings"
 	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/adapter/terminal"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/process"
 	"github.com/thomassbooth/floe/internal/service"
 )
 

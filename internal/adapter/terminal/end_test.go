@@ -9,8 +9,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/process"
 )
 
 func TestCloseEndsAllButWhatDetachedItself(t *testing.T) {

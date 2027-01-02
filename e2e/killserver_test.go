@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/thomassbooth/floe/internal/adapter/process"
+	"github.com/thomassbooth/floe/internal/process"
 )
 
 // A server that takes a hangup for "read your settings again", as nginx does, or that was

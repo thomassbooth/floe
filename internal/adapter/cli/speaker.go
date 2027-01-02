@@ -4,8 +4,8 @@ import (
 	"slices"
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
-	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/observed"
+	"github.com/thomassbooth/floe/internal/process"
 )
 
 // SpeakerOf returns what tells, for a kind of agent, which process it is that speaks through

@@ -30,11 +30,16 @@ var startsGit = map[string]string{
 var mindsSandbox = map[string]string{"trees.git": "held", "checkout.gitWith": "held", "plainGit": "sandboxed"}
 
 // ownGit are the calls from outside the adapter of what runs git as the user's own does,
-// by the .git that it finds and with the repository's hooks and filters. A sandbox can
+// by the .git that it finds and with the repository's hooks and filters, and the calls by
+// which the commands reach that through their port, cli.Worktrees. A sandbox can
 // write all of that, so each is one that cannot be for a sandbox, and says why.
 var ownGit = map[string]string{
 	"cmd/floe/server.go newTrees NewGit":                        "the adapter itself, with the one check",
 	"cmd/floe/commandline.go repositoryOf Held":                 "the answer of the one check",
+	"cmd/floe/commandline.go gitWorktrees.Ensure Ensure":        "the port by which the commands reach git: each of their calls is below",
+	"cmd/floe/commandline.go gitWorktrees.Undo Undo":            "the same port",
+	"cmd/floe/commandline.go gitWorktrees.Root Root":            "the same port",
+	"cmd/floe/commandline.go gitWorktrees.Inside Inside":        "the same port",
 	"internal/adapter/cli/agent_start.go App.startAgent Ensure": "only once the server has said that the window is in no sandbox, or inside one with its git",
 	"internal/adapter/cli/job_apply.go worktrees.make Ensure":   "only for a job outside a sandbox: the server makes those of one inside",
 	"internal/adapter/cli/job_apply.go worktrees.undo Undo":     "removes what make made",
@@ -191,11 +196,12 @@ func TestTheUsersOwnGitIsCalledOnlyWhereNoSandboxIs(t *testing.T) {
 	found := map[string]bool{}
 	sources(t, func(rel string, file *ast.File) {
 		pkg := imported(file, module+"/internal/adapter/worktree")
-		if pkg == "" {
+		if pkg == "" && !strings.HasPrefix(rel, "internal/adapter/cli/") {
 			return
 		}
 		funcs(file, func(name string, body *ast.BlockStmt) {
 			names, _ := calls(body, pkg)
+			names = append(names, byPort(body)...)
 			for _, call := range names {
 				if slices.Contains(pure, call) {
 					continue
@@ -213,4 +219,24 @@ func TestTheUsersOwnGitIsCalledOnlyWhereNoSandboxIs(t *testing.T) {
 			t.Errorf("%q is in ownGit and is no call any more: take it out", site)
 		}
 	}
+}
+
+// byPort returns the calls in a body of the port by which the commands reach git: those of
+// a field called Worktrees, or of git, as the worktrees of a job have it.
+func byPort(body ast.Node) (names []string) {
+	ast.Inspect(body, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		method, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		if port, ok := method.X.(*ast.SelectorExpr); ok && (port.Sel.Name == "Worktrees" || port.Sel.Name == "git") {
+			names = append(names, method.Sel.Name)
+		}
+		return true
+	})
+	return names
 }

@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/adapter/hooks"
-	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/observed"
+	"github.com/thomassbooth/floe/internal/process"
 )
 
 // hookTimeout bounds how much a stuck server can slow an agent down.

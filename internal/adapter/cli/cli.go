@@ -4,6 +4,7 @@
 package cli
 
 import (
+	"io"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -97,7 +98,9 @@ type Options struct {
 	Release string
 	// Checks returns what runs the checks of a job before its work begins, as the
 	// server runs them once it is done.
-	Checks func() Checks
+	Checks    func() Checks
+	JobFiles  JobFiles
+	Worktrees Worktrees
 	// SandboxHome returns where the sandbox keeps its files for the project of a folder, if
 	// anything has run in a sandbox there. Without it nothing is said of that.
 	SandboxHome func(dir string) (string, bool)
@@ -107,6 +110,34 @@ type Options struct {
 	// Guests returns what of fsb's own options lets a sandbox that the user starts by hand
 	// in a window reach floe. Without it nothing is said or changed of them.
 	Guests func() (GuestOptions, error)
+}
+
+// JobFiles reads the files that describe jobs.
+type JobFiles interface {
+	// Read has a line in its error for each mistake.
+	Read(io.Reader) (domain.JobSpec, error)
+	// Place says, as Read does, where in a text that Read took mistakes are that it
+	// cannot know of.
+	Place(text []byte, mistakes []domain.SpecMistake) error
+}
+
+// Worktrees finds and makes the git worktrees that agents work in.
+type Worktrees interface {
+	// Ensure returns the worktree of a branch in the repository that holds from, and
+	// makes what is missing.
+	Ensure(from, branch string) (Worktree, error)
+	// Undo removes what Ensure made, but no work that is not committed.
+	Undo(from, branch string, made Worktree) error
+	// Root is the top of the checkout that holds dir, or dir if none does.
+	Root(dir string) string
+	// Inside reports whether dir is in a checkout.
+	Inside(dir string) bool
+}
+
+// Worktree is one that was found or made.
+type Worktree struct {
+	Path               string
+	Created, NewBranch bool
 }
 
 // GuestOptions are the lines in the options file of fsb that allow floe's gates. Missing

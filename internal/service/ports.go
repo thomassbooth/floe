@@ -97,7 +97,7 @@ type PaneHost interface {
 }
 
 // ProcessWatcher tells when processes end, whoever started them;
-// adapter/process implements it.
+// internal/process implements it.
 type ProcessWatcher interface {
 	// Watch has the end of a process told, once, even if it ended before. It
 	// never waits.

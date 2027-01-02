@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/agentscreen"
+	"github.com/thomassbooth/floe/internal/process"
 )
 
 // A report of how to resume is read as it was signed, and with any one byte
