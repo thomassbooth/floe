@@ -689,7 +689,7 @@ func (s Scope) reviewLimits() string {
 }
 
 const (
-	reviewHow = `PROBLEM says in a line what is wrong. COMMAND is a shell command that shows it by exiting with other than 0, such as a test that fails. floe runs it itself, in a clean checkout of this commit and not in this folder, and the finding counts only if it fails there. So it has to bring all that it needs: a test that is not in the commit has to be written by the command. For more than a line, put a script in a file and hand it in with --script FILE in place of --run. Try it here first. What no command can show does not count, so leave it out. Hand in one finding, the one that matters most: floe tells you here if it does not count.`
+	reviewHow = `PROBLEM says in a line what is wrong. COMMAND is a shell command that shows it by exiting with other than 0, such as a test that fails. floe runs it itself, in a clean checkout of this commit and not in this folder, and the finding counts only if it fails there. So it has to bring all that it needs: a test that is not in the commit has to be written by the command. For more than a line, put a script in a file and hand it in with --script FILE in place of --run. Try it here first. What no command can show does not count, so leave it out. Hand in all that you found at once, so that one round puts it right: PROBLEM names each in a few words, the most serious first, and one script shows each, goes on after the first that fails, prints at its end which failed, and exits with other than 0 if any did. A problem is often one of a kind: look for the others of that kind before you hand in, and say which you did not try. floe tells you here if what you handed in does not count.`
 	reviewEnd = "Do not ask the user, and leave the task's own worktree alone."
 )
 
@@ -855,7 +855,7 @@ func (t Task) reviewSetback(left string, out outside) string {
 > %s
 The command:
 > %s
-%sPut that right, commit it and say again that the task is finished: floe then checks the task again, and has it reviewed anew. %s
+%sPut that right, and what causes it, not only the case that the command shows: look for the same mistake elsewhere in your work. Then commit it and say again that the task is finished: floe then checks the task again, and has it reviewed anew. %s
 %s`, t.Name, t.Failure.How, shortCommit(f.Commit), f.Problem, strings.ReplaceAll(f.Command, "\n", "\n> "), printed, left, endings(t.ref()))
 }
 
