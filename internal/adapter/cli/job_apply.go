@@ -149,14 +149,13 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() 
 	signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(interrupted)
 	trees := worktrees{from: where}
-	timeout := time.After(applyTimeout)
-	if plan.Sandbox {
-		// floe runs the checks and makes the worktrees of a job in a sandbox itself, in there.
-		if len(plan.Prove) > 0 {
-			fmt.Fprintln(os.Stderr, "floe: before any work, floe runs the checks of the job's criteria in the sandbox, which takes as long as they do")
-			timeout = nil
-		}
-	} else {
+	// The server runs the checks before the work of a job in a sandbox itself, in there, so
+	// its answer takes as long as they do.
+	proves := plan.Sandbox && len(plan.Prove) > 0
+	if proves {
+		fmt.Fprintln(os.Stderr, "floe: before any work, floe runs the checks of the job's criteria in the sandbox, which takes as long as they do")
+	}
+	if !plan.Sandbox {
 		if err := try(&cmd, plan, where, checks, interrupted); err != nil {
 			return err
 		}
@@ -166,6 +165,11 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() 
 			}
 			return err
 		}
+	}
+	// The time to answer begins with the request, not with the checks and worktrees before it.
+	var timeout <-chan time.Time
+	if !proves {
+		timeout = time.After(applyTimeout)
 	}
 	// An interrupt is left until it is known what came of it.
 	select {

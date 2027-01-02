@@ -299,3 +299,29 @@ func TestFloeMakesAndRemovesTheWorktreeOfATask(t *testing.T) {
 		t.Errorf("its branch is still there: %q", branches)
 	}
 }
+
+// A commit that moves a repository inside to another commit changed it, and the reviewer is
+// told so, though git is kept from looking into such repositories.
+func TestAReviewerIsToldOfARepositoryInsideThatACommitMoved(t *testing.T) {
+	t.Parallel()
+	dir, _ := project(t)
+	at := run(t, dir, "rev-parse", "HEAD")
+	// An empty folder is a repository inside that is not checked out, which git add leaves be.
+	if err := os.Mkdir(filepath.Join(dir, "lib"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run(t, dir, "update-index", "--add", "--cacheinfo", "160000,"+at+",lib")
+	base := commit(t, dir, "a library")
+	write(t, dir, "api/export.go", "package api // csv\n")
+	run(t, dir, "add", "api")
+	run(t, dir, "update-index", "--cacheinfo", "160000,"+base+",lib")
+	commit(t, dir, "the work")
+	for name, sandbox := range map[string]bool{"outside": false, "for a sandbox": true} {
+		g := NewGit(t.TempDir())
+		g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir, Since: base, Sandbox: sandbox})
+		if got := take(t, g); got.Err != "" || !slices.Equal(got.Changed, []string{"api/export.go", "lib"}) {
+			t.Errorf("%s: got %+v", name, got)
+		}
+		g.Close()
+	}
+}

@@ -110,7 +110,7 @@ func (s scratches) scratch(ctx context.Context, r domain.TreeRequest) domain.Tre
 		if r.Since == "" {
 			return nil
 		}
-		names, err := plainGit(ctx, dir, "diff", "--name-only", "--no-renames", "-z", r.Since, commit)
+		names, err := plainGit(ctx, dir, "diff", "--name-only", "--no-renames", "--ignore-submodules=dirty", "-z", r.Since, commit)
 		if err != nil {
 			return err
 		}
