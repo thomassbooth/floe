@@ -27,7 +27,24 @@ type Config struct {
 	// NotAgents are the names of programs never to take for one, though floe
 	// would.
 	NotAgents []string
+	// Sandbox says which new windows start in a sandbox: SandboxOff, SandboxAgents or
+	// SandboxAll, or "" if the file does not say.
+	Sandbox string
+	// SandboxGate offers each window's gate to a sandbox that is started in it by hand.
+	SandboxGate *bool
+	// SandboxClipboard lets programs in a sandbox set the clipboard.
+	SandboxClipboard *bool
+	// SandboxProgram is the path of the program that makes sandboxes, or "" for the fsb
+	// on PATH.
+	SandboxProgram string
 }
+
+// What the setting sandbox can be.
+const (
+	SandboxOff    = "off"
+	SandboxAgents = "agents"
+	SandboxAll    = "all"
+)
 
 // MaxFPS is the highest fps floe.conf allows.
 const MaxFPS = 120
@@ -126,6 +143,34 @@ func ParseConfig(src string) (Config, []error) {
 			} else {
 				cfg.NotAgents = args
 			}
+		case "sandbox":
+			if len(args) != 1 || !slices.Contains([]string{SandboxOff, SandboxAgents, SandboxAll}, args[0]) {
+				fail("sandbox takes off, agents or all")
+				continue
+			}
+			cfg.Sandbox = args[0]
+		case "sandbox-gate":
+			on, ok := onOff(args)
+			if !ok {
+				fail("sandbox-gate takes on or off")
+				continue
+			}
+			cfg.SandboxGate = &on
+		case "sandbox-clipboard":
+			on, ok := onOff(args)
+			if !ok {
+				fail("sandbox-clipboard takes on or off")
+				continue
+			}
+			cfg.SandboxClipboard = &on
+		case "sandbox-program":
+			// A path can have spaces in it.
+			path := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), name))
+			if !filepath.IsAbs(path) {
+				fail("sandbox-program takes the absolute path of fsb")
+				continue
+			}
+			cfg.SandboxProgram = path
 		default:
 			fail("unknown setting %q", name)
 		}

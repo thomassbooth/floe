@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 func TestAGlobIsForThePathsItNames(t *testing.T) {
@@ -184,7 +186,7 @@ func TestATaskIsCheckedOnlyOnceItChangedNothingThatItMayNot(t *testing.T) {
 	js.changed("api/export.go", "e2e/export_test.go", "go.mod")
 	got := js.named("api")
 	if got.State != TaskWorking || !got.Untold || got.Tries != 1 || !got.Failure.Scope ||
-		got.Failure.Output != "e2e/export_test.go (frozen)\ngo.mod (not in its touches)" {
+		got.Failure.Output.ForUser() != "e2e/export_test.go (frozen)\ngo.mod (not in its touches)" {
 		t.Fatalf("after a breach: %+v", got)
 	}
 	says := js.Setback(got)
@@ -222,14 +224,14 @@ func TestATaskIsCheckedOnlyOnceItChangedNothingThatItMayNot(t *testing.T) {
 		t.Fatalf("its check runs again: %+v", checks)
 	}
 	js.changed("api/export.go", "e2e/golden.txt")
-	if got := js.named("api"); got.State != TaskWorking || got.Tries != 3 || got.Failure.Output != "e2e/golden.txt (frozen)" {
+	if got := js.named("api"); got.State != TaskWorking || got.Tries != 3 || got.Failure.Output.ForUser() != "e2e/golden.txt (frozen)" {
 		t.Fatalf("after a breach by its check: %+v", got)
 	}
 	js.says(api.Agent.Pane, "fixed again")
 	js.changed("api/export.go")
 	js.checked(CheckFailure{})
 	js.changed("api/export.go")
-	if got := js.named("api"); got.State != TaskDone || got.Report != "fixed again" || got.Failure.Failed() {
+	if got := js.named("api"); got.State != TaskDone || got.Report.ForUser() != "fixed again" || got.Failure.Failed() {
 		t.Fatalf("got %+v", got)
 	}
 }
@@ -242,13 +244,13 @@ func TestATaskWithoutACheckIsDoneOnceItChangedNothingThatItMayNot(t *testing.T) 
 	}
 	js.says(api.Agent.Pane, "again")
 	js.changed("e2e/a")
-	if got := js.named("api"); got.State != TaskStopped || got.Report != "it was tried 2 times, and the last time its check failed, as it changed what it may not" {
+	if got := js.named("api"); got.State != TaskStopped || got.Report.ForUser() != "it was tried 2 times, and the last time its check failed, as it changed what it may not" {
 		t.Fatalf("out of tries: %+v", got)
 	}
 	// One that stopped can still be done.
 	js.says(api.Agent.Pane, "undone")
 	js.changed()
-	if got := js.named("api"); got.State != TaskDone || got.Report != "undone" {
+	if got := js.named("api"); got.State != TaskDone || got.Report.ForUser() != "undone" {
 		t.Fatalf("got %+v", got)
 	}
 }
@@ -279,8 +281,8 @@ func TestATaskDoesNotBeginInAWorktreeThatHasChangesAlready(t *testing.T) {
 		t.Fatal("it can begin")
 	}
 	got := js.named("api")
-	if got.State != TaskStopped || got.Base != "" || !strings.Contains(got.Report, "its worktree has changes that are not committed") ||
-		!strings.HasSuffix(got.Report, "They are a, b, c, d, e and 2 more") {
+	if got.State != TaskStopped || got.Base != "" || !strings.Contains(got.Report.ForUser(), "its worktree has changes that are not committed") ||
+		!strings.HasSuffix(got.Report.ForUser(), "They are a, b, c, d, e and 2 more") {
 		t.Fatalf("got %+v", got)
 	}
 	if news := js.News(lead.Pane); len(news) != 1 || news[0].ID != api.ID {
@@ -292,7 +294,7 @@ func TestATaskDoesNotBeginInAWorktreeThatHasChangesAlready(t *testing.T) {
 	if js.Ground(api.ID, TreeResult{Err: "git rev-parse: not a git repository"}, js.tick()) {
 		t.Fatal("it can begin where git cannot tell")
 	}
-	if got := js.named("api"); got.State != TaskStopped || !strings.HasSuffix(got.Report, "what the task changed: git rev-parse: not a git repository") {
+	if got := js.named("api"); got.State != TaskStopped || !strings.HasSuffix(got.Report.ForUser(), "what the task changed: git rev-parse: not a git repository") {
 		t.Fatalf("got %+v", got)
 	}
 }
@@ -423,7 +425,7 @@ func TestOnlyTheTasksOwnBranchCountsAsItsWork(t *testing.T) {
 			t.Fatal("what it is on did not count")
 		}
 		got := js.named("api")
-		if got.State != TaskWorking || !got.Failure.Scope || got.Failure.Output != "the branch csv-api is not checked out there, but "+on {
+		if got.State != TaskWorking || !got.Failure.Scope || got.Failure.Output.ForUser() != "the branch csv-api is not checked out there, but "+on {
 			t.Fatalf("on %s: %+v", full, got)
 		}
 		if says := js.Setback(got); !strings.Contains(says, "its check failed, as its worktree is not on its branch. floe goes by what its branch has") ||
@@ -443,7 +445,7 @@ func TestOnlyTheTasksOwnBranchCountsAsItsWork(t *testing.T) {
 	if js.Ground(api.ID, TreeResult{Head: "c0ffee", Branch: "HEAD"}, js.tick()) {
 		t.Fatal("it can begin")
 	}
-	if got := js.named("api"); got.State != TaskStopped || got.Base != "" || !strings.Contains(got.Report, "its worktree has not its branch csv-api checked out, which is what floe goes by, but a commit that is the tip of no branch") {
+	if got := js.named("api"); got.State != TaskStopped || got.Base != "" || !strings.Contains(got.Report.ForUser(), "its worktree has not its branch csv-api checked out, which is what floe goes by, but a commit that is the tip of no branch") {
 		t.Fatalf("got %+v", got)
 	}
 	js = newJobsAt(t)
@@ -466,7 +468,7 @@ func TestALinkToAFolderMayNeverBeNewAsNobodyLooksBehindIt(t *testing.T) {
 	js, _ := scoped(t, nil)
 	r := js.ToScope()[0]
 	js.Scoped(TreeResult{ID: r.ID, Branch: onAPI, Paths: []string{"api/out"}, Links: []string{"api/out"}}, js.tick())
-	if got := js.named("api"); got.State != TaskWorking || got.Failure.Output != "api/out (a link to a folder, which floe does not look behind)" {
+	if got := js.named("api"); got.State != TaskWorking || got.Failure.Output.ForUser() != "api/out (a link to a folder, which floe does not look behind)" {
 		t.Fatalf("got %+v", got)
 	}
 }
@@ -554,7 +556,7 @@ func TestWhatATaskMergesFromOneBeforeItIsNotChargedToIt(t *testing.T) {
 		}
 		js.Scoped(TreeResult{ID: requests[0].ID, Head: "b1", Branch: onButton, Paths: changed, Merged: tc.merged}, js.tick())
 		got := js.named("button")
-		if tc.want == "" && (got.State != TaskDone || got.Tip != "b1") || tc.want != "" && (got.State == TaskDone || got.Failure.Output != tc.want) {
+		if tc.want == "" && (got.State != TaskDone || got.Tip != "b1") || tc.want != "" && (got.State == TaskDone || got.Failure.Output.ForUser() != tc.want) {
 			t.Errorf("%s: button is %s, %q, want %q", name, got.State, got.Failure.Output, tc.want)
 		}
 	}
@@ -581,7 +583,7 @@ func TestOnlyTheTasksBeforeOneCountAsMerged(t *testing.T) {
 	}
 	// A task that is given again is not done, and has no such commit any more.
 	api := js.named("api")
-	js.at(api.ID).to(TaskWorking, "", js.tick())
+	js.at(api.ID).to(TaskWorking, heard.Outside(""), js.tick())
 	if got := js.named("button").merged(js); !slices.Equal(got, []string{"s2"}) {
 		t.Fatalf("with api at work again: %q", got)
 	}

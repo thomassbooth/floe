@@ -129,19 +129,19 @@ func TestAQuestionWaitsForTheWindowToSayWhichConversationItShows(t *testing.T) {
 		}
 	}
 	for _, w := range result(t, server.c.Request(domain.ListWindows{})).Windows {
-		if w.Agent.Question != nil {
+		if w.Agent.Question.Any() {
 			t.Fatalf("pane %d has a question before its window is known", w.Pane)
 		}
 	}
 	shows(2, "talk-b")
-	q := agentOf(t, viewer, 2, func(a domain.Agent) bool { return a.Question != nil }).Question
+	q := agentOf(t, viewer, 2, func(a domain.Agent) bool { return a.Question.Any() }).Question
 	for _, w := range result(t, server.c.Request(domain.ListWindows{})).Windows {
-		if w.Pane == 1 && w.Agent.Question != nil {
+		if w.Pane == 1 && w.Agent.Question.Any() {
 			t.Fatalf("the other window has the question %+v", w.Agent.Question)
 		}
 	}
 	h.host.setBusy(2, true)
-	reply := server.c.Request(domain.AnswerAgent{Pane: 2, Question: q.ID, Answers: []domain.Answer{{Picks: []int{2}}}})
+	reply := server.c.Request(domain.AnswerAgent{Pane: 2, Question: q.ForUser().ID, Answers: []domain.Answer{{Picks: []int{2}}}})
 	result(t, server.c.Request(domain.ListWindows{}))
 	h.clock.advance(answerSettle)
 	eventually(t, func() bool { return h.host.typed(2) == "2" })

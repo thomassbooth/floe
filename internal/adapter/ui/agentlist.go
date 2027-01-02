@@ -151,7 +151,7 @@ func (o *agentList) layout(m Model) agentListView {
 	} else {
 		widest := 0
 		for _, a := range items {
-			widest = max(widest, lipgloss.Width(agentListName(a))+8, lipgloss.Width(m.agentWhere(a))+4, lipgloss.Width(cmp.Or(a.Agent.Message, agentDoing(a.Agent)))+4)
+			widest = max(widest, lipgloss.Width(agentListName(a))+8, lipgloss.Width(m.agentWhere(a))+4, lipgloss.Width(cmp.Or(a.Agent.Message.ForUser(), agentDoing(a.Agent)))+4)
 		}
 		box.narrow(min(max(widest, minAgentList), maxAgentList), agentListHelp(v.preview))
 		listW = box.inner
@@ -307,8 +307,8 @@ func (m Model) agentListEntry(a agentAt, selected bool, width int, message bool)
 	if !message {
 		return rows
 	}
-	if doing := agentDoing(a.Agent); a.Agent.Message != "" {
-		rows = append(rows, listRow{text: base.Foreground(look.color).Render("   " + ansi.Truncate(a.Agent.Message, width-4, "…")), selected: selected})
+	if doing := agentDoing(a.Agent); a.Agent.Message.Any() {
+		rows = append(rows, listRow{text: base.Foreground(look.color).Render("   " + ansi.Truncate(a.Agent.Message.ForUser(), width-4, "…")), selected: selected})
 	} else if doing != "" {
 		rows = append(rows, listRow{text: below.Render("   " + ansi.Truncate(doing, width-4, "…")), selected: selected})
 	}
@@ -326,7 +326,7 @@ func (m Model) agentListLine(a agentAt, selected bool, width int) []listRow {
 	return []listRow{{text: base.Render(" ") + base.Foreground(look.color).Render(cmp.Or(look.marker, " ")) + base.Render(" "+where), selected: selected}}
 }
 
-func agentListName(a agentAt) string { return cmp.Or(a.Label, agentName(a.WindowInfo)) }
+func agentListName(a agentAt) string { return cmp.Or(a.Label.ForUser(), agentName(a.WindowInfo)) }
 
 // agentWhere is such as "workbox · api:2 · claude". The kind is there only if
 // the name does not say it.

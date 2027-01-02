@@ -1,9 +1,12 @@
 package lifecycle
 
 import (
+	"errors"
 	"fmt"
 	"github.com/thomassbooth/floe/internal/observed"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/thomassbooth/floe/internal/agent"
 )
@@ -110,3 +113,147 @@ func TestALongLifeKeepsOnlyItsLastTurns(t *testing.T) {
 	f.see(r, 30001, "last", observed.TurnEnded{How: agent.Completed})
 	f.want("agent-1#1 idle")
 }
+
+func TestAWindowHasOnlySoMuchGoingOnAtOnce(t *testing.T) {
+	t.Parallel()
+	begins := map[string]func(n int) (child string, what observed.Claim){
+		"children": func(n int) (string, observed.Claim) { return fmt.Sprint("k", n), observed.Began{} },
+		"calls": func(n int) (string, observed.Claim) {
+			return "", observed.ToolBegan{Call: agent.ToolCallID(fmt.Sprint("k", n)), Tool: "x"}
+		},
+		"questions": func(n int) (string, observed.Claim) {
+			return "", observed.Asked{Request: agent.RequestID(fmt.Sprint("k", n)), Kind: agent.Input}
+		},
+	}
+	for name, begin := range begins {
+		l, at := New(), time.Unix(1000, 0)
+		l.Bound(func(window string) int { return map[string]int{"1": 5}[window] }, alone)
+		say := func(window, child string, what observed.Claim) error {
+			at = at.Add(time.Second)
+			_, err := l.Observe(observed.Observation{At: at, What: what, Who: observed.Origin{Window: window, Harness: "h", Conversation: "c" + window, Child: child}})
+			return err
+		}
+		for _, window := range []string{"1", "2"} {
+			if err := errors.Join(say(window, "", observed.Began{}), say(window, "", observed.PromptTaken{})); err != nil {
+				t.Fatal(err)
+			}
+			for n := range 10 {
+				child, what := begin(n)
+				var want error
+				if window == "1" && n >= 4 { // besides the agent itself
+					want = ErrFull
+				}
+				if err := say(window, child, what); !errors.Is(err, want) {
+					t.Errorf("%s: number %d in window %s: %v, want %v", name, n, window, err, want)
+				}
+			}
+		}
+		// What is there goes on, and its end makes room.
+		if err := errors.Join(say("1", "", observed.TurnEnded{How: agent.Completed}), say("1", "", observed.NobodyWaits{})); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if name == "children" {
+			if err := say("1", "k0", observed.Ended{Reason: agent.Finished}); err != nil && !errors.Is(err, ErrLate) {
+				t.Error(err)
+			}
+		}
+		if err := say("1", "", observed.PromptTaken{}); err != nil {
+			t.Fatal(err)
+		}
+		child, what := begin(20)
+		if err := say("1", child, what); err != nil {
+			t.Errorf("%s: nothing fits though others ended: %v", name, err)
+		}
+	}
+}
+
+func TestTrimForgetsThoseOfOneWindowThatEndedFirst(t *testing.T) {
+	t.Parallel()
+	l, at := New(), time.Unix(1000, 0)
+	process := make(map[string]observed.Process)
+	say := func(window, conversation string, what observed.Claim) {
+		at = at.Add(time.Second)
+		if _, err := l.Observe(observed.Observation{At: at, What: what, Who: observed.Origin{Window: window, Harness: "h", Conversation: conversation, Process: process[conversation]}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, c := range []string{"a", "b", "c"} {
+		process[c], process["other "+c] = observed.Process{PID: 10 + i}, observed.Process{PID: 20 + i}
+		say("1", c, observed.Began{})
+		say("2", "other "+c, observed.Began{})
+	}
+	for _, c := range []string{"b", "a"} {
+		say("1", c, observed.Ended{Reason: agent.Finished})
+		say("2", "other "+c, observed.Ended{Reason: agent.Finished})
+	}
+	l.Trim([]string{"1"}, 1)
+	var left []string
+	for id := range l.whose.runs {
+		left = append(left, l.Conversation(id))
+	}
+	slices.Sort(left)
+	if want := []string{"a", "c", "other a", "other b", "other c"}; !slices.Equal(left, want) {
+		t.Errorf("left are %q, want %q", left, want)
+	}
+	if len(l.whose.closed) != 0 {
+		t.Errorf("it remembers %v", l.whose.closed)
+	}
+}
+
+func TestEndsWithoutABeginningAreRememberedForAWhile(t *testing.T) {
+	t.Parallel()
+	// All of them where any number can go on at once, and else only the last.
+	for most, want := range map[int]int{0: 3 * maxRecent, 50: maxRecent} {
+		remembersLost(t, most, want)
+	}
+}
+
+func remembersLost(t *testing.T, most, want int) {
+	t.Helper()
+	l, at := New(), time.Unix(1000, 0)
+	l.Bound(func(string) int { return most }, alone)
+	who := observed.Origin{Window: "1", Harness: "h", Conversation: "c"}
+	_, _ = l.Observe(observed.Observation{At: at, Who: who, What: observed.Began{}})
+	for n := range 3 * maxRecent {
+		who.Child = fmt.Sprint("k", n)
+		_, _ = l.Observe(observed.Observation{At: at.Add(time.Second), Who: who, What: observed.Ended{Reason: agent.Finished}})
+	}
+	for _, r := range l.whose.lost {
+		if len(r.ended) != want || len(r.order) != want {
+			t.Errorf("with a bound of %d it remembers %d of them", most, len(r.ended))
+		}
+	}
+	if _, err := l.Observe(observed.Observation{At: at, Who: who, What: observed.Began{}}); !errors.Is(err, ErrLate) {
+		t.Errorf("the last began late: %v", err)
+	}
+}
+
+func TestOnlyWhereSoManyCanGoOnAreCallsThatAreOverForgotten(t *testing.T) {
+	t.Parallel()
+	for most, forgets := range map[int]bool{0: false, 50: true} {
+		l := New()
+		l.Bound(func(string) int { return most }, alone)
+		who := observed.Origin{Window: "1", Harness: "h", Conversation: "c"}
+		for _, what := range []observed.Claim{observed.Began{}, observed.PromptTaken{}} {
+			if _, err := l.Observe(observed.Observation{At: time.Unix(1000, 0), Who: who, What: what}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		a, _ := l.agents.Agent(l.In("1")[0])
+		turn := agent.TurnID{Execution: a.Execution.ID, Number: a.Execution.Turn.Number}
+		first := agent.ToolStarted{Turn: turn, Call: agent.ToolCall{ID: "0", Tool: "x"}}
+		for n := range maxOver + 1 {
+			id := agent.ToolCallID(fmt.Sprint(n))
+			_, began := l.agents.Apply(agent.ToolStarted{Turn: turn, Call: agent.ToolCall{ID: id, Tool: "x"}})
+			_, ended := l.agents.Apply(agent.ToolEnded{Turn: turn, Call: id})
+			if err := errors.Join(began, ended); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := l.agents.Apply(first); (err == nil) != forgets {
+			t.Errorf("with a bound of %d the first call begins again with %v", most, err)
+		}
+	}
+}
+
+func alone(window string) []string { return []string{window} }

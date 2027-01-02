@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // decided says what the job is to do about the agent of a task, each action in short.
@@ -40,13 +42,13 @@ func TestWhatIsDecidedAboutAnAgentAtWork(t *testing.T) {
 	}
 	failed := func(heeds, counted bool) change {
 		return func(_ *jobsAt, a *AgentView) {
-			a.Turn = TurnView{Heeds: heeds, Failed: true, Failure: TurnFailure{Why: "overloaded", Kind: FailurePassing, At: at(0), Counted: counted}}
+			a.Turn = TurnView{Heeds: heeds, Failed: true, Failure: TurnFailure{Why: heard.Outside("overloaded"), Kind: FailurePassing, At: at(0), Counted: counted}}
 		}
 	}
 	// retrying has the task be tried again half a minute after the agent came to rest.
 	retrying := func(since SinceFailure) change {
 		return func(js *jobsAt, a *AgentView) {
-			js.TurnFailed(js.named("api").ID, TurnFailure{Why: "overloaded", Kind: FailurePassing, At: at(0)}, 0, at(0))
+			js.TurnFailed(js.named("api").ID, TurnFailure{Why: heard.Outside("overloaded"), Kind: FailurePassing, At: at(0)}, 0, at(0))
 			a.Turn.SinceFailure = since
 		}
 	}
@@ -86,13 +88,13 @@ func TestWhatIsDecidedAboutAnAgentAtWork(t *testing.T) {
 		}},
 
 		"its turn failed": {[]change{failed(true, false)}, 0, []Action{
-			{Kind: ActTurnFailed, Failure: TurnFailure{Why: "overloaded", Kind: FailurePassing, At: at(0)}},
+			{Kind: ActTurnFailed, Failure: TurnFailure{Why: heard.Outside("overloaded"), Kind: FailurePassing, At: at(0)}},
 		}},
 		"its turn failed before floe typed": {[]change{failed(false, false)}, TaskGrace, []Action{{Kind: ActRemind}}},
 		"its turn failed as was counted":    {[]change{failed(true, true)}, TaskGrace, []Action{{Kind: ActRemind}}},
 		"its check failed":                  {[]change{untold}, 0, []Action{{Kind: ActSetback}}},
 		"its check and its turn failed": {[]change{untold, failed(true, true)}, 0, []Action{
-			{Kind: ActTurnFailed, Failure: TurnFailure{Why: "overloaded", Kind: FailurePassing, At: at(0), Counted: true}},
+			{Kind: ActTurnFailed, Failure: TurnFailure{Why: heard.Outside("overloaded"), Kind: FailurePassing, At: at(0), Counted: true}},
 		}},
 
 		"waits to be tried again": {[]change{retrying(StillFailed)}, 10 * time.Second, []Action{{Kind: ActLook, At: at(firstRetryWait)}}},
@@ -163,7 +165,7 @@ func TestWhenAnAgentIsHandedItsNextTask(t *testing.T) {
 
 func TestWhatIsDecidedAboutAReviewer(t *testing.T) {
 	t.Parallel()
-	critic := Party{Pane: 30, Name: "critic", Session: "work", Window: 30}
+	critic := Party{Pane: 30, Name: heard.Outside("critic"), Session: "work", Window: 30}
 	told := func(r *ReviewRound) { r.Told = true }
 	resting := AgentView{State: AgentIdle, Open: true}
 	for name, tc := range map[string]struct {
@@ -335,7 +337,7 @@ func TestWhoeverIsShownAReportHasHeardOnlyAsTheLeader(t *testing.T) {
 	}
 	// A job whose leader's window has closed is led from no pane, as the user asks from none.
 	js := newJobsAt(t)
-	gone := Party{Name: "export", Session: "work", Window: 1}
+	gone := Party{Name: heard.Outside("export"), Session: "work", Window: 1}
 	js.jobs = []*Job{{ID: 1, Leader: gone, Tasks: []Task{{ID: 1, Job: 1, State: TaskDone}}}}
 	if j := js.List()[0]; js.Reported(j.Tasks[0], 0) || js.ReportedAll(j, 0) {
 		t.Error("the user passed for a leader that is gone")

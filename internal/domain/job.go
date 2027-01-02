@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"slices"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 const (
@@ -21,13 +23,23 @@ type Party struct {
 	// Pane is 0 once the window has closed.
 	Pane PaneID
 	// Name, Session and Window are what the window was last called.
-	Name    string
+	Name    heard.Text
 	Session string
 	Window  WindowID
+	// Left is the sandbox that its window was opened in, once that has closed, or 0 for none
+	// or if nobody knows.
+	Left heard.Sandbox
 }
 
 // IsUser reports whether it is no agent.
 func (p Party) IsUser() bool { return p == Party{} }
+
+// unnamed stands in what floe keeps of a job for anything from a sandbox, as agents show that
+// to others.
+const unnamed = "(from inside a sandbox)"
+
+// known is the name by which agents may hear of it: its window's, unless that is from a sandbox.
+func (p Party) known() string { return p.called(heard.Nowhere) }
 
 // Target names the window for the CLI, as WindowInfo.Target does, or is "" once
 // it has closed.
@@ -87,6 +99,10 @@ type Job struct {
 	DroppedLost int
 	// Dir is the folder that a job with a name was begun in, or "".
 	Dir string
+	// Sandbox is set for a job that is in a sandbox: its agents, its checks and its reviewers
+	// run there. It is kept here and never read from the job's file again, which the sandbox
+	// can write, and nothing unsets it.
+	Sandbox bool
 	// Told is set once the leader knows that all tasks of a job with a name are done, and
 	// what came of its check.
 	Told bool
@@ -114,8 +130,11 @@ func (j Job) Title() string {
 	case j.Leader.IsUser():
 		return "you"
 	}
-	return j.Leader.Name
+	return j.Leader.known()
 }
+
+// Number names the job for whoever is not to read its name.
+func (j Job) Number() string { return fmt.Sprintf("#%d", j.ID) }
 
 // Done counts the tasks that are done.
 func (j Job) Done() int {
@@ -224,6 +243,8 @@ type outside interface {
 	awaited(t Task) bool
 	// repo is the folder whose repository the worktree of a task belongs to, or "".
 	repo(t Task) string
+	// place is the sandbox that the agent in a pane is in, if floe started it in one.
+	place(pane PaneID) heard.Sandbox
 	newTask() TaskID
 	newCheck() CheckID
 }
@@ -315,7 +336,7 @@ func (j *Job) join(old *Job) {
 
 // drop forgets a task, but stays with what floe found of it.
 func (j *Job) drop(t Task, now time.Time) {
-	j.Dropped = append(slices.Clone(j.Dropped), Dropped{At: now, Name: t.Name, State: t.State, Tries: t.Past.Tries + t.Tries, NeverBegan: !t.worked(), Breaches: t.Breaches, Reviews: t.Reviews.dropped()})
+	j.Dropped = append(slices.Clone(j.Dropped), Dropped{At: now, Name: t.Name, State: t.State, Tries: t.Past.Tries + t.Tries, NeverBegan: !t.worked(), Sandbox: t.Sandbox || t.Inside, Breaches: t.Breaches, Reviews: t.Reviews.dropped()})
 	if over := len(j.Dropped) - maxDropped; over > 0 {
 		j.Dropped, j.DroppedLost = j.Dropped[over:], j.DroppedLost+over
 	}
@@ -355,11 +376,15 @@ func (j *Job) tell(told Job) {
 
 // rename has its parties called what call says their windows are called now.
 func (j *Job) rename(call func(PaneID) (Party, bool)) {
-	rename := func(p *Party) {
+	j.parties(func(p *Party) {
 		if now, ok := call(p.Pane); ok && p.Pane != 0 {
 			*p = now
 		}
-	}
+	})
+}
+
+// parties has rename change each party of the job.
+func (j *Job) parties(rename func(*Party)) {
 	for i := range j.Tasks {
 		rename(&j.Tasks[i].Agent)
 		rename(&j.Tasks[i].Round.Reviewer)

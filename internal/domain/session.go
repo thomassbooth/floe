@@ -3,6 +3,8 @@ package domain
 import (
 	"fmt"
 	"slices"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // WindowID identifies a window. Zero means no window.
@@ -25,11 +27,16 @@ type Window struct {
 	Pinned bool
 	// Name, when set, is shown instead of Title, which still tracks the
 	// program.
-	Name  string
-	Agent Agent
+	Name string
+	// NameFrom and TitleFrom are the sandboxes that gave those, or may have. The user sees both
+	// as they are, and all others get them as WindowInfo.Label.
+	NameFrom, TitleFrom heard.Sandbox
+	Agent               Agent
 	// Leader is the pane of the agent that the one in this window works for, or
 	// 0. It is only ever assigned, and that pane may have closed since.
 	Leader PaneID
+	// Sandbox is the sandbox that the window is in, if any.
+	Sandbox Sandbox
 }
 
 // Session is a named set of overlapping windows and their focus. Methods
@@ -60,6 +67,8 @@ type Session struct {
 	lastPage   PageID
 	lastWindow WindowID
 	ending     bool
+	// sandboxing is the server's setting, or the session's own without a server.
+	sandboxing *Sandboxing
 }
 
 // NewSession returns an empty session; normally use Server.CreateSession.
@@ -77,6 +86,8 @@ func NewSession(id SessionID, name string) *Session {
 
 		page:     1,
 		lastPage: 1,
+
+		sandboxing: new(Sandboxing),
 	}
 }
 
@@ -416,6 +427,7 @@ func (s *Session) Snapshot() Snapshot {
 			Pinned:    w.Pinned,
 			Restore:   free,
 			Agent:     w.Agent,
+			Sandbox:   s.mark(w),
 		})
 	}
 	return snap

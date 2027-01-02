@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 	"unicode"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // evil are texts by which someone might pass for floe, or act on a terminal. None has more
@@ -65,7 +67,7 @@ func anyJob(r *rand.Rand, written func() string) Job {
 	}
 	for i := range r.IntN(4) {
 		t := Task{Name: fmt.Sprint(i, written()), Prompt: written(), State: TaskState(r.IntN(7)), Begun: at(), Base: []string{"", "c0ffee"}[r.IntN(2)], Tries: r.IntN(3),
-			Touches: globs(), Run: run(), Breaches: breaches(), Past: Past{Times: r.IntN(3), Tries: r.IntN(3)}, Report: written()}
+			Touches: globs(), Run: run(), Breaches: breaches(), Past: Past{Times: r.IntN(3), Tries: r.IntN(3)}, Report: heard.Outside(written())}
 		if yes() {
 			t.State = TaskDone
 		}

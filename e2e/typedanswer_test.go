@@ -30,7 +30,7 @@ func (a *typed) hook(input string) {
 func (a *typed) question() *questionSeen {
 	a.t.Helper()
 	var list []struct{ Question *questionSeen }
-	if err := json.Unmarshal([]byte(a.mustFloe("agent", "list", "--json")), &list); err != nil {
+	if err := json.Unmarshal([]byte(a.mustFloe("agent", "list", "--json", "--sandbox-text")), &list); err != nil {
 		a.t.Fatal(err)
 	}
 	if len(list) != 1 {

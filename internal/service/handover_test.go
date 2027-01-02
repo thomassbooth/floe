@@ -274,13 +274,13 @@ func TestAQuestionFromBeforeAnUpgradeIsAnswered(t *testing.T) {
 	}}
 	h.agents[1].c.must(asked)
 	next, c := h.next(Options{})
-	id := c.agentIn(1).Question.ID
+	id := c.agentIn(1).Question.ForUser().ID
 	answer := domain.AnswerAgent{Pane: 1, Question: id, Answers: []domain.Answer{{Picks: []int{1}}}}
 	reply := c.c.Request(answer)
 	c.must(domain.ListSessions{}) // which has it be waited for
 	next.clock.advance(time.Second)
 	next.agents[1].c.must(asked) // as its stream says it again, word for word
-	if got := c.agentIn(1).Question.ID; got != id {
+	if got := c.agentIn(1).Question.ForUser().ID; got != id {
 		t.Errorf("the question is %s now, and was %s", got, id)
 	}
 	hears := next.agents[1].c
@@ -325,7 +325,7 @@ func TestAQuestionThatNobodyCanPassAnAnswerToIsLeftToItsWindow(t *testing.T) {
 	h.asks(1, "r", agent.Input, pickOne("Which format?"))
 	next, c := h.next(Options{})
 	next.pass(c, sayAgain)
-	if a := c.agentIn(1); a.State != domain.AgentBlocked || a.Question != nil {
+	if a := c.agentIn(1); a.State != domain.AgentBlocked || a.Question.Any() {
 		t.Errorf("it shows %+v", a)
 	}
 }
@@ -341,7 +341,7 @@ func TestACheckThatAnUpgradeCutOffRunsAgainAsBefore(t *testing.T) {
 	if got, with := again.nth(t, 1); got.Command != first.Command || got.Dir != first.Dir || !slices.Equal(with, env) {
 		t.Errorf("%+v runs with %q after %+v with %q", got, with, first, env)
 	}
-	if task := d.task("api"); task.State != domain.TaskChecking || task.Report != "GET /export" {
+	if task := d.task("api"); task.State != domain.TaskChecking || task.Report.ForUser() != "GET /export" {
 		t.Errorf("the task is %+v", task)
 	}
 }

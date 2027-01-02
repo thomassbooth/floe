@@ -4,17 +4,22 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strconv"
 	"syscall"
 
 	"github.com/thomassbooth/floe/internal/adapter/cli"
 	"github.com/thomassbooth/floe/internal/adapter/remote"
+	"github.com/thomassbooth/floe/internal/adapter/sandbox"
 	"github.com/thomassbooth/floe/internal/adapter/settings"
 	"github.com/thomassbooth/floe/internal/adapter/socket"
+	"github.com/thomassbooth/floe/internal/adapter/worktree"
 )
 
 // commandLine connects floe's commands to the server and the settings.
 func commandLine() *cli.App {
 	return cli.New(cli.Options{
+		Gate:        gatePath() != "",
+		Guests:      func() (cli.GuestOptions, error) { return guestGates(defaultPlace().Path) },
 		Dial:        func() (cli.Server, error) { return dialCommands(giveUp) },
 		NotRunning:  socket.ErrNotRunning,
 		Went:        serverWent,
@@ -29,7 +34,36 @@ func commandLine() *cli.App {
 		Profile:     recordProfiles,
 		Release:     release(),
 		Checks:      func() cli.Checks { return newChecks() },
+		SandboxHome: sandboxHome,
+		SandboxProject: func(dir string) (cli.SandboxProject, bool) {
+			root, repository, ran, ok := sandbox.ProjectOf(sandboxProgram(), dir)
+			return cli.SandboxProject{Root: root, Repository: repository, Ran: ran}, ok
+		},
 	})
+}
+
+var _ cli.GateServer = (*remote.GateClient)(nil)
+
+// sandboxProgram is the fsb that the user's settings name, or "" for the one on PATH.
+func sandboxProgram() string {
+	if path, err := settings.ConfigPath(); err == nil {
+		conf, _ := settings.ReadConfig(path)
+		return conf.SandboxProgram
+	}
+	return ""
+}
+
+// sandboxHome is where the user's fsb keeps its files for the project of a folder, if
+// anything has run in a sandbox there.
+func sandboxHome(dir string) (string, bool) {
+	return sandbox.Home(sandboxProgram(), dir)
+}
+
+// repositoryOf is what the user's fsb says of a folder as a checkout of a repository, which
+// is all that floe's git for a sandbox goes by.
+func repositoryOf(dir string) (worktree.Held, error) {
+	r, err := sandbox.RepositoryOf(sandboxProgram(), dir)
+	return worktree.Held{Root: r.Root, Common: r.Common, GitDir: r.GitDir}, err
 }
 
 // serverWent also takes in how a connection breaks before the server has greeted.
@@ -42,7 +76,28 @@ func serverWent(err error) bool {
 	return false
 }
 
+// gatePath is where floe's server is reached from inside a sandbox, or "" elsewhere. A sandbox
+// has the gate of its window in its environment, and not the server's own socket.
+func gatePath() string {
+	if os.Getenv(insideEnv) != "" {
+		return ""
+	}
+	return os.Getenv(gateEnv)
+}
+
 func dialCommands(missing whenNotRunning) (cli.Server, error) {
+	if path := gatePath(); path != "" {
+		conn, err := socket.DialGate(path)
+		if err != nil {
+			return nil, err
+		}
+		client := remote.NewGateClient(conn)
+		// A sandbox with several windows has one gate for them all.
+		if window, err := strconv.Atoi(os.Getenv(cli.PaneEnv)); err == nil {
+			client.From(window)
+		}
+		return client, nil
+	}
 	client, err := dialServer(serverPlace(), missing)
 	if err != nil {
 		// A nil *remote.Client would be a Server that is not nil.

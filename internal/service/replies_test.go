@@ -39,8 +39,8 @@ func (r *replier) asked(who *paneAgent, request agent.RequestID, text string) *d
 func (r *replier) shows(text string) *domain.Question {
 	r.t.Helper()
 	return agentOf(r.t, r.viewer, 1, func(ag domain.Agent) bool {
-		return ag.State == domain.AgentBlocked && ag.Question != nil && ag.Question.Items[0].Text == text
-	}).Question
+		return ag.State == domain.AgentBlocked && ag.Question.Any() && ag.Question.ForUser().Items[0].Text == text
+	}).Question.ForUser()
 }
 
 // passed waits for the answer that a client is to pass on.
@@ -61,7 +61,7 @@ func (r *replier) results(c *testClient, id string, how domain.AnswerOutcome, wh
 // is waits until the agent is in a state and nothing it asks can be answered.
 func (r *replier) is(want domain.AgentState) {
 	r.t.Helper()
-	agentOf(r.t, r.viewer, 1, func(ag domain.Agent) bool { return ag.State == want && ag.Question == nil })
+	agentOf(r.t, r.viewer, 1, func(ag domain.Agent) bool { return ag.State == want && !ag.Question.Any() })
 }
 
 func TestARequestIsAnsweredByItsID(t *testing.T) {

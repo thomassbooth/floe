@@ -57,6 +57,8 @@ type WindowView struct {
 	// for a free window.
 	Restore Rect
 	Agent   Agent
+	// Sandbox is what the window shows of its sandbox.
+	Sandbox SandboxMark
 }
 
 // WindowAt returns the front-most window whose frame contains x, y.

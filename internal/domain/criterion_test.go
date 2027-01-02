@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -71,7 +72,7 @@ func TestTheChecksOfAJobRunInTurnAndAllOfThem(t *testing.T) {
 	if first.Command != "go test ./api" || !js.List()[0].Checking() {
 		t.Fatalf("got %+v", first)
 	}
-	if checks, begun := js.ToCheck(); len(checks) != 1 || begun || checks[0] != first {
+	if checks, begun := js.ToCheck(); len(checks) != 1 || begun || !reflect.DeepEqual(checks[0], first) {
 		t.Errorf("another began while the first ran: %+v", checks)
 	}
 	js.checked(red)

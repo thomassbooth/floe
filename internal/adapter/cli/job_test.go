@@ -3,18 +3,20 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 func TestWhatWaitingForAJobPrints(t *testing.T) {
-	done := domain.Task{Name: "api", State: domain.TaskDone, Report: "GET /export"}
-	stuck := domain.Task{Name: "button", State: domain.TaskStuck, Report: "which toolbar?"}
-	stopped := domain.Task{Name: "docs", State: domain.TaskStopped, Report: "it was interrupted"}
+	done := domain.Task{Name: "api", State: domain.TaskDone, Report: heard.Outside("GET /export")}
+	stuck := domain.Task{Name: "button", State: domain.TaskStuck, Report: heard.Outside("which toolbar?")}
+	stopped := domain.Task{Name: "docs", State: domain.TaskStopped, Report: heard.Outside("it was interrupted")}
 	for _, tc := range []struct {
 		tasks []domain.Task
 		code  int
@@ -39,8 +41,8 @@ func TestWhatWaitingForAJobPrints(t *testing.T) {
 
 func TestAPausedJobIsPrintedWithWhy(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
-	done := domain.Task{ID: 1, Name: "api", State: domain.TaskDone, Report: "GET /export", Since: now}
-	stuck := domain.Task{ID: 2, Name: "button", State: domain.TaskStuck, Report: "which toolbar?", Since: now}
+	done := domain.Task{ID: 1, Name: "api", State: domain.TaskDone, Report: heard.Outside("GET /export"), Since: now}
+	stuck := domain.Task{ID: 2, Name: "button", State: domain.TaskStuck, Report: heard.Outside("which toolbar?"), Since: now}
 	job := domain.Job{Name: "csv export", State: domain.JobPaused, Why: "paused by its leader", Since: now.Add(-time.Minute), Tasks: []domain.Task{done, stuck}}
 	var out bytes.Buffer
 	if err := printJob(&out, job, tasksOf([]domain.Job{job}), now); err != nil {
@@ -76,8 +78,8 @@ func TestAPausedJobIsPrintedWithWhy(t *testing.T) {
 
 func TestAJobIsPrintedWithItsGoal(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
-	api := domain.Task{ID: 1, Name: "api", State: domain.TaskDone, Since: now, Agent: domain.Party{Pane: 2, Name: "server", Session: "work", Window: 2}}
-	button := domain.Task{ID: 3, Name: "button", After: []domain.TaskID{1}, Since: now, Agent: domain.Party{Name: "css"}}
+	api := domain.Task{ID: 1, Name: "api", State: domain.TaskDone, Since: now, Agent: domain.Party{Pane: 2, Name: heard.Outside("server"), Session: "work", Window: 2}}
+	button := domain.Task{ID: 3, Name: "button", After: []domain.TaskID{1}, Since: now, Agent: domain.Party{Name: heard.Outside("css")}}
 	job := domain.Job{Name: "csv-export", Goal: "People can download\nany report", Tasks: []domain.Task{api, button}}
 	var out bytes.Buffer
 	if err := printJob(&out, job, tasksOf([]domain.Job{job}), now); err != nil {
@@ -103,7 +105,7 @@ func TestAJobIsPrintedWithItsGoal(t *testing.T) {
 
 func TestWhatWaitsToBeTriedAgainIsPrintedWithWhen(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
-	api := domain.Task{ID: 1, Name: "api", State: domain.TaskWorking, Since: now, TurnFailure: "overloaded", RetryAt: now.Add(2 * time.Minute), Agent: domain.Party{Name: "api"}}
+	api := domain.Task{ID: 1, Name: "api", State: domain.TaskWorking, Since: now, TurnFailure: heard.Outside("overloaded"), RetryAt: now.Add(2 * time.Minute), Agent: domain.Party{Name: heard.Outside("api")}}
 	job := domain.Job{Name: "csv-export", Tasks: []domain.Task{api}}
 	var out bytes.Buffer
 	if err := printJob(&out, job, tasksOf([]domain.Job{job}), now); err != nil {
@@ -304,12 +306,44 @@ func TestTheCommandOfAFindingIsPickedByItsNumber(t *testing.T) {
 func TestAJobSaysWhyATaskStopped(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
 	const why = "floe brought it back 3 times after a restart, and it got no further"
-	job := domain.Job{Name: "export", Tasks: []domain.Task{{ID: 1, Name: "api", State: domain.TaskStopped, Report: why, Since: now}}}
+	job := domain.Job{Name: "export", Tasks: []domain.Task{{ID: 1, Name: "api", State: domain.TaskStopped, Report: heard.Outside(why), Since: now}}}
 	var out bytes.Buffer
 	if err := printJob(&out, job, tasksOf([]domain.Job{job}), now); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "\nWhy \"api\" stopped:\n"+why+"\n") {
 		t.Errorf("got:\n%s", out.String())
+	}
+}
+
+// The user reads all that an agent in a sandbox says, without what their terminal would act on.
+func TestTheUserReadsWhatASandboxedAgentSays(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
+	says := func(what string) heard.Text { return heard.From(7, "\x1b]52;c;x\x07"+what) }
+	task := domain.Task{
+		ID: 1, Name: "api", State: domain.TaskStuck, Since: now, Report: says("report"), Agent: domain.Party{Name: says("server")},
+		Failure: domain.CheckFailure{How: "with exit code 1", Output: says("output")},
+	}
+	retried := domain.Task{ID: 2, Name: "ui", State: domain.TaskWorking, Since: now, TurnFailure: says("overloaded"), RetryAt: now, Agent: domain.Party{Name: says("css")}}
+	job := domain.Job{Name: "export", Leader: domain.Party{Pane: 1, Name: says("leader")}, Tasks: []domain.Task{task, retried}}
+	all := tasksOf([]domain.Job{job})
+	var out bytes.Buffer
+	err := errors.Join(
+		printJobs(&out, []domain.Job{job}, now), printJob(&out, job, all, now), printTasks(&out, all, all, now),
+		printAgents(&out, []domain.WindowInfo{{SessionName: "main", Window: 2, Label: says("label"), Agent: domain.Agent{Kind: "pi", State: domain.AgentBlocked, Message: says("message"), Since: now}}}, now),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, t := range all {
+		out.WriteString(taskText(t, "", now))
+	}
+	for _, want := range []string{"report", "server", "output", "overloaded", "css", "leader", "label", "message"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q", want)
+		}
+	}
+	if strings.ContainsAny(out.String(), "\x1b\x07") || strings.Contains(out.String(), "inside a sandbox") {
+		t.Errorf("it prints %q", out.String())
 	}
 }

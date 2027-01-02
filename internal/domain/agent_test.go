@@ -3,6 +3,8 @@ package domain
 import (
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 var t0 = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -57,21 +59,21 @@ func TestAnAgentThatFinishesWatchedIsJustIdle(t *testing.T) {
 func TestAgentMessagesAreKeptOnlyWhileBlockedAndCleaned(t *testing.T) {
 	s := NewServer()
 	sess := twoAgents(t, s, "work")
-	sess.SetAgent(1, Agent{Kind: "claude", State: AgentBlocked, Message: "  Allow\n rm -rf build?  "}, t0, false)
+	sess.SetAgent(1, Agent{Kind: "claude", State: AgentBlocked, Message: heard.Outside("  Allow\n rm -rf build?  ")}, t0, false)
 	w, _ := sess.WindowForPane(1)
-	if w.Agent.Message != "Allow rm -rf build?" {
+	if w.Agent.Message.ForUser() != "Allow rm -rf build?" {
 		t.Fatalf("message = %q", w.Agent.Message)
 	}
-	sess.SetAgent(1, Agent{Kind: "claude", State: AgentWorking, Message: "ignored"}, t0, false)
-	if w, _ = sess.WindowForPane(1); w.Agent.Message != "" {
+	sess.SetAgent(1, Agent{Kind: "claude", State: AgentWorking, Message: heard.Outside("ignored")}, t0, false)
+	if w, _ = sess.WindowForPane(1); w.Agent.Message.ForUser() != "" {
 		t.Fatalf("a working agent keeps no message: %q", w.Agent.Message)
 	}
-	sess.SetAgent(1, Agent{Kind: "claude", State: AgentWorking, Checked: true, Message: "ignored"}, t0, false)
-	if w, _ = sess.WindowForPane(1); w.Agent.Message != "checking" {
+	sess.SetAgent(1, Agent{Kind: "claude", State: AgentWorking, Checked: true, Message: heard.Outside("ignored")}, t0, false)
+	if w, _ = sess.WindowForPane(1); w.Agent.Message.ForUser() != "checking" {
 		t.Fatalf("one whose task is checked says %q", w.Agent.Message)
 	}
 	sess.SetAgent(1, Agent{Kind: "claude", State: AgentIdle, Checked: true}, t0, false)
-	if w, _ = sess.WindowForPane(1); w.Agent.Checked || w.Agent.Message != "" {
+	if w, _ = sess.WindowForPane(1); w.Agent.Checked || w.Agent.Message.ForUser() != "" {
 		t.Fatalf("only one that shows as at work is checked: %+v", w.Agent)
 	}
 	sess.SetAgent(1, Agent{}, t0, false)
@@ -110,7 +112,7 @@ func TestNextAgentPrefersBlockedThenDoneLongestWaitingFirst(t *testing.T) {
 	if got := len(s.Agents()); got != 4 {
 		t.Fatalf("Agents() lists %d, want 4", got)
 	}
-	if w := s.Agents()[2]; w.Target() != "play:1" || w.Label != "sh" {
+	if w := s.Agents()[2]; w.Target() != "play:1" || w.Label.ForUser() != "sh" {
 		t.Fatalf("third agent = %+v", w)
 	}
 }
@@ -119,22 +121,22 @@ func TestAFailureIsUnseenUntilFocusedAndLastsUntilTheNextTurn(t *testing.T) {
 	s := NewServer()
 	sess := twoAgents(t, s, "work")
 	agent := func() Agent { w, _ := sess.WindowForPane(1); return w.Agent }
-	failed := Agent{Kind: "claude", State: AgentIdle, Failed: true, Message: " API\n overloaded "}
+	failed := Agent{Kind: "claude", State: AgentIdle, Failed: true, Message: heard.Outside(" API\n overloaded ")}
 
 	sess.SetAgent(1, Agent{Kind: "claude", State: AgentWorking}, t0, false)
 	sess.SetAgent(1, failed, t0.Add(time.Second), false)
-	if a := agent(); a.Status() != "failed" || a.Done() || !a.Attention() || a.Message != "API overloaded" {
+	if a := agent(); a.Status() != "failed" || a.Done() || !a.Attention() || a.Message.ForUser() != "API overloaded" {
 		t.Fatalf("want it failed and wanting someone: %+v", a)
 	}
 	w, _ := sess.WindowForPane(1)
 	sess.Focus(w.ID)
-	if a := agent(); a.Status() != "failed" || a.Attention() || a.Message == "" {
+	if a := agent(); a.Status() != "failed" || a.Attention() || a.Message.ForUser() == "" {
 		t.Fatalf("seen, it has still failed but wants no one: %+v", a)
 	}
 
 	// Without a word of the turn in between, a failure is news all the same.
 	sess.SetAgent(1, Agent{Kind: "claude", State: AgentIdle}, t0.Add(2*time.Second), false)
-	if a := agent(); a.Status() != "idle" || a.Message != "" {
+	if a := agent(); a.Status() != "idle" || a.Message.ForUser() != "" {
 		t.Fatalf("want it over: %+v", a)
 	}
 	sess.SetAgent(1, failed, t0.Add(3*time.Second), false)

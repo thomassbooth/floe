@@ -44,7 +44,7 @@ func (m *Model) mousePress(msg tea.MouseClickMsg) tea.Cmd {
 	if t.part == partContent && !m.arranging() && mouse.Button == tea.MouseLeft && mouse.Mod.Contains(tea.ModCtrl) {
 		if link, ok := m.linkAt(t.window, p); ok {
 			m.keys.Reset()
-			return m.followLink(link)
+			return m.clickLink(link)
 		}
 	}
 	if t.part == partContent && m.wantsMouse(t.window) {

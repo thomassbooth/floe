@@ -82,6 +82,17 @@ func (a *App) sendMessage(args []string) error {
 	return a.Run(args)
 }
 
+// gatedWindow stands for the window that a gate is of, until the server says which.
+const gatedWindow domain.PaneID = -1
+
+// window is the one that this runs in, or zero outside floe.
+func (a *App) window() (domain.PaneID, error) {
+	if a.opts.Gate {
+		return gatedWindow, nil
+	}
+	return currentPane()
+}
+
 // currentPane is zero outside floe.
 func currentPane() (domain.PaneID, error) {
 	v := os.Getenv(PaneEnv)

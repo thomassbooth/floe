@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // QuestionKind says what a blocked agent wants.
@@ -63,6 +65,41 @@ func (q *Question) Same(o *Question) bool {
 		return q == o
 	}
 	return q.ID == o.ID
+}
+
+// SameQuestion is Same for what was heard.
+func SameQuestion(a, b heard.Heard[*Question]) bool {
+	p, from := a.ForFile()
+	q, of := b.ForFile()
+	return from == of && p.Same(q)
+}
+
+// AskedAs is the ID and the kind of a question that was heard, which are floe's own, or "" for none.
+func AskedAs(h heard.Heard[*Question]) (id string, kind QuestionKind) {
+	if q, _ := h.ForFile(); q != nil {
+		return q.ID, q.Kind
+	}
+	return "", ""
+}
+
+// Clean is the question without anything that a terminal could act on.
+func (q *Question) Clean() *Question {
+	if q == nil {
+		return nil
+	}
+	c := Question{ID: q.ID, Kind: q.Kind, Items: slices.Clone(q.Items)}
+	for i := range c.Items {
+		it := &c.Items[i]
+		it.Header, it.Text, it.Dir, it.EmptyText = oneLine(it.Header), CleanAnswer(it.Text), shown(it.Dir), shown(it.EmptyText)
+		it.Parts, it.Options = slices.Clone(it.Parts), slices.Clone(it.Options)
+		for k := range it.Parts {
+			it.Parts[k] = CleanAnswer(it.Parts[k])
+		}
+		for k := range it.Options {
+			it.Options[k].Label, it.Options[k].Description = CleanAnswer(it.Options[k].Label), CleanAnswer(it.Options[k].Description)
+		}
+	}
+	return &c
 }
 
 // text has what is asked and what there is to pick from, for an agent to read.

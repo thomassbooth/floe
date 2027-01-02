@@ -9,6 +9,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
@@ -96,7 +97,7 @@ func TestAWaitingGiverIsNotToldTwice(t *testing.T) {
 	h.works(2)
 	waited := c.c.Request(domain.ShowTask{Name: "api", Wait: true, From: 1})
 	c.must(domain.EndTask{From: 2, State: domain.TaskDone, Report: "GET /x"})
-	if r := result(t, waited); r.Err != nil || r.Task.Report != "GET /x" {
+	if r := result(t, waited); r.Err != nil || r.Task.Report.ForUser() != "GET /x" {
 		t.Fatalf("got %+v", r)
 	}
 	h.rests(1)
@@ -195,7 +196,7 @@ func TestHowTasksStop(t *testing.T) {
 				h.pass(c, tc.wait/4)
 				return c.task("api").State == domain.TaskStopped
 			})
-			if j := c.task("api"); !strings.Contains(j.Report, tc.want) {
+			if j := c.task("api"); !strings.Contains(j.Report.ForUser(), tc.want) {
 				t.Fatalf("it stopped as %q", j.Report)
 			}
 			h.types(1, 1, "stopped")
@@ -251,6 +252,20 @@ type fakeJobs struct {
 	mu     sync.Mutex
 	loaded []domain.Job
 	saved  []domain.Job
+	// names are those of the jobs that were ever in a sandbox.
+	names []string
+}
+
+func (s *fakeJobs) Sandboxed() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.names
+}
+
+func (s *fakeJobs) KeepSandboxed(names []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.names = names
 }
 
 func (s *fakeJobs) Load() ([]domain.Job, error) { return s.loaded, nil }
@@ -265,7 +280,7 @@ func TestJobsComeBackWithTheirWindows(t *testing.T) {
 	t.Parallel()
 	jobs := &fakeJobs{loaded: []domain.Job{{ID: 1, Tasks: []domain.Task{{
 		ID: 4, Name: "api", Prompt: "build it", State: domain.TaskWorking, Begun: time.Unix(1, 0),
-		Agent: domain.Party{Name: "server", Session: "work", Window: 2},
+		Agent: domain.Party{Name: heard.Outside("server"), Session: "work", Window: 2},
 	}}}}}
 	h := startWith(t, newFakeHost(), Options{Jobs: jobs, Store: &fakeStore{loaded: []domain.SavedSession{{
 		Name: "work", Area: domain.Rect{W: 80, H: 24},
@@ -274,14 +289,14 @@ func TestJobsComeBackWithTheirWindows(t *testing.T) {
 	c := h.connect()
 	// Nobody started its agent but by hand, and floe has nothing to bring back.
 	eventually(t, func() bool { return c.task("api").State == domain.TaskStopped })
-	if j := c.task("api"); !strings.Contains(j.Report, "floe was restarted") || j.Agent.Pane != 1 {
+	if j := c.task("api"); !strings.Contains(j.Report.ForUser(), "floe was restarted") || j.Agent.Pane != 1 {
 		t.Fatalf("got %+v", j)
 	}
 	c.must(domain.EndTask{From: 1, State: domain.TaskDone, Report: "done after all"})
 	eventually(t, func() bool {
 		jobs.mu.Lock()
 		defer jobs.mu.Unlock()
-		return len(jobs.saved) == 1 && jobs.saved[0].Tasks[0].Report == "done after all"
+		return len(jobs.saved) == 1 && jobs.saved[0].Tasks[0].Report.ForUser() == "done after all"
 	})
 }
 
@@ -330,7 +345,7 @@ func TestWatchingClientsAreToldOfJobs(t *testing.T) {
 		t.Errorf("a long task is sent as %d runes", len([]rune(j.Prompt)))
 	}
 	c.must(domain.EndTask{From: 2, State: domain.TaskStuck, Report: "which port?"})
-	if j := next(first, domain.TaskStuck); j.Report != "which port?" {
+	if j := next(first, domain.TaskStuck); j.Report.ForUser() != "which port?" {
 		t.Errorf("the report is %q", j.Report)
 	}
 	// One that comes later has them too.

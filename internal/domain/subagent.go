@@ -3,6 +3,8 @@ package domain
 import (
 	"slices"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // Limits so a runaway hook cannot flood the sidebar or the wire.
@@ -22,13 +24,13 @@ type Subagent struct {
 	// ID is the agent's own for it.
 	ID          string
 	Kind        string
-	Description string
+	Description heard.Text
 	// State is AgentIdle once the subagent has finished.
 	State AgentState
 	// Failed is set for a finished one whose work failed.
 	Failed bool
 	// Message says what a blocked subagent is asking, or why a failed one failed.
-	Message string
+	Message heard.Text
 	Since   time.Time
 }
 
@@ -56,10 +58,10 @@ func cleanSubagents(subagents []Subagent) []Subagent {
 	for i, s := range out {
 		s.ID = CleanAgentText(s.ID, maxSubagentID)
 		s.Kind = CleanAgentText(s.Kind, maxSubagentKind)
-		s.Description = CleanAgentText(s.Description, maxSubagentDescribed)
+		s.Description = s.Description.Trimmed(lineOf(maxSubagentDescribed))
 		s.Failed = s.Failed && s.Finished()
-		if s.Message = CleanAgentText(s.Message, maxAgentMessage); s.State != AgentBlocked && !s.Failed {
-			s.Message = ""
+		if s.Message = s.Message.Trimmed(lineOf(maxAgentMessage)); s.State != AgentBlocked && !s.Failed {
+			s.Message = heard.Text{}
 		}
 		out[i] = s
 	}

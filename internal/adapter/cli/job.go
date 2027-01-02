@@ -25,7 +25,7 @@ An agent leads one job at a time, and none while its own task is not done. One
 that works for an agent that works for another cannot lead at all.
 
 Commands:
-  apply FILE [--lead] [--session S]
+  apply FILE [--lead] [--session S] [--outside]
         begin the job that FILE describes, or - for standard input: open an
         agent for each task, tiled on a page of the job, and hand each its
         task once those it comes after are done. --lead makes the agent in
@@ -47,6 +47,11 @@ Commands:
         then on, also if an agent wrote it. So it is with the check and the
         review of a task, once a finding of its reviewer counted and until a
         reviewer passes it.
+        A job with "sandbox: true", or that is applied from inside a
+        sandbox, is all in that sandbox, with its checks and reviewers, and
+        stays there under its name. --outside runs a new job outside any
+        sandbox, whatever your setting says. floe asks for it in a project
+        where programs have run in one.
         Either all of it is done or, if anything is wrong, nothing.
         A job from standard input is then saved as .floe/jobs/JOB.yaml at
         the root of the project: edit and apply that to change the job. If
@@ -62,7 +67,7 @@ Commands:
         leader can pause or resume a job, and not one that is over
   resume JOB
         have a paused job go on, from how its tasks are by now
-  list [--json]
+  list [--json] [--sandbox-text]
         list the jobs: who leads each, how many of its tasks are done, what
         most needs someone in it, and its goal if it has one. It is checking
         while the job's check runs, check queued while that waits for others
@@ -71,7 +76,7 @@ Commands:
         One that is paused says by whom.
         While floe checks a task or has it reviewed, its agent shows as at
         work everywhere
-  show JOB [--json]
+  show JOB [--json] [--sandbox-text]
         print a job: its goal, its leader and its receipt, and then its
         tasks. The receipt is what floe itself knows of how the job went,
         always in the same form: each criterion with what its check did
@@ -93,7 +98,7 @@ Commands:
         report, once the job has had more tasks than it began with.
         floe goes by the window that a command is run from: "Set by the
         user" is what was applied from a window without an agent
-  proof JOB [--markdown]
+  proof JOB [--markdown] [--sandbox-text]
         print the proof of a job, the short form of its receipt to show when
         the job is over: how much of what it is held to floe saw itself, and
         then each criterion and task. "shown" is what has a check that floe
@@ -108,6 +113,7 @@ Commands:
         leader's report, in which nothing that someone wrote in the job can
         act as Markdown
   output JOB [CRITERION] [--before] [--task TASK [--finding N]]
+        [--sandbox-text]
         print all that a check printed when it last ran: the job's own
         check, that of CRITERION, or that of TASK. --before is the run
         before any of the work, of a criterion that says what it does then.
@@ -118,7 +124,7 @@ Commands:
         what only a terminal understands: floe job show --json has the
         file as output. floe keeps it as long as it has the job, and for
         the last run only
-  wait JOB [--timeout D]
+  wait JOB [--timeout D] [--sandbox-text]
         wait until every task of a job is done, and its check passed if it
         has one, and print their reports. Exits as soon as a task is stuck,
         or an agent that you lead asks you something, with 4, or a task has
@@ -130,6 +136,11 @@ Commands:
         with what they have begun. No agent can drop a job whose criteria,
         frozen paths or decisions are not an agent's own
   help  show this help
+
+JOB is a name, or a number such as '#3'. An agent outside of a sandbox is not
+told what one in there can have written, such as the goal of a job there and
+the reports of its tasks, unless with --sandbox-text: hostile code can be
+behind it. output is refused to it then.
 
 A job file is YAML:
 
@@ -374,7 +385,7 @@ type criterionJSON struct {
 func toJobJSON(j domain.Job, all []jobTask, now time.Time) jobJSON {
 	out := jobJSON{
 		ID: int(j.ID), Name: j.Title(), Goal: j.Goal, Status: j.Status(), Dir: j.Dir,
-		Leader: j.Leader.Name, LeaderTarget: j.Leader.Target(), Tasks: []taskJSON{}, Frozen: j.Frozen, Decisions: j.Decisions,
+		Leader: j.Leader.Name.ForUser(), LeaderTarget: j.Leader.Target(), Tasks: []taskJSON{}, Frozen: j.Frozen, Decisions: j.Decisions,
 	}
 	if j.Paused() {
 		out.Paused, out.PausedSince = j.Why, &j.Since
@@ -422,13 +433,19 @@ func toJobJSON(j domain.Job, all []jobTask, now time.Time) jobJSON {
 }
 
 func (a *App) listJobs(args []string) error {
-	asJSON, err := listFlags("job list", args)
+	asJSON, sandboxText, err := listFlags("job list", args)
 	if err != nil {
 		return err
 	}
 	return a.withServer(func(conn *serverConn) error {
+		if inside, err := conn.said("jobs", "", asJSON); inside {
+			return err
+		}
 		jobs, err := conn.jobs()
 		if err != nil {
+			return err
+		}
+		if _, jobs, err = a.told(conn, sandboxText, domain.Result{}, jobs); err != nil {
 			return err
 		}
 		if !asJSON {
@@ -446,7 +463,7 @@ func printJobs(w io.Writer, jobs []domain.Job, now time.Time) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "JOB\tLEADER\tTARGET\tDONE\tSTATUS\tGOAL")
 	for _, j := range jobs {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%d of %d\t%s\t%s\n", j.Title(), orDash(j.Leader.Name), orDash(j.Leader.Target()),
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%d of %d\t%s\t%s\n", j.Title(), orDash(j.Leader.Name.ForUser()), orDash(j.Leader.Target()),
 			j.Done(), len(j.Tasks), jobStatus(j, now), orDash(strings.Join(strings.Fields(j.Goal), " ")))
 	}
 	return tw.Flush()
@@ -483,11 +500,14 @@ func (a *App) switchJob(called string, args []string, command func(name string, 
 }
 
 func (a *App) showJob(args []string) error {
-	name, asJSON, err := showFlags("job show", "a JOB", args)
+	name, asJSON, sandboxText, err := showFlags("job show", "a JOB", args)
 	if err != nil {
 		return err
 	}
 	return a.withServer(func(conn *serverConn) error {
+		if inside, err := conn.said("job", name, asJSON); inside {
+			return err
+		}
 		from, err := conn.own()
 		if err != nil {
 			return err
@@ -497,7 +517,7 @@ func (a *App) showJob(args []string) error {
 			return r.Err
 		}
 		if r.Task != nil || len(r.Jobs) != 1 {
-			return conn.printTask(r, asJSON, func(t jobTask, all []jobTask) taskJSON {
+			return a.printTask(conn, r, asJSON, sandboxText, func(t jobTask, all []jobTask) taskJSON {
 				out := toTaskJSON(t, all)
 				out.Task, out.Prompt = out.Prompt, ""
 				return out
@@ -505,6 +525,9 @@ func (a *App) showJob(args []string) error {
 		}
 		jobs, err := conn.jobs()
 		if err != nil {
+			return err
+		}
+		if r, jobs, err = a.told(conn, sandboxText, r, jobs); err != nil {
 			return err
 		}
 		j, all := r.Jobs[0], tasksOf(jobs)
@@ -517,7 +540,7 @@ func (a *App) showJob(args []string) error {
 
 func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 	fmt.Fprintf(w, "%s: %s, %d of %d tasks done\n", j.Title(), jobStatus(j, now), j.Done(), len(j.Tasks))
-	leader := orDash(j.Leader.Name)
+	leader := orDash(j.Leader.Name.ForUser())
 	if target := j.Leader.Target(); target != "" {
 		leader += " (" + target + ")"
 	}
@@ -538,11 +561,11 @@ func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 			fmt.Fprint(w, failureText(c.Failure))
 			continue
 		}
-		fmt.Fprintf(w, "\nWhen %s last failed, %s, the end of what it printed was:\n%s\n", c.Called(), c.Failure.How, cmp.Or(c.Failure.Output, "(nothing)"))
+		fmt.Fprintf(w, "\nWhen %s last failed, %s, the end of what it printed was:\n%s\n", c.Called(), c.Failure.How, cmp.Or(c.Failure.Output.ForUser(), "(nothing)"))
 	}
 	for _, t := range j.Tasks {
 		if t.State == domain.TaskStopped {
-			fmt.Fprintf(w, "\nWhy %q stopped:\n%s\n", t.Name, t.Report)
+			fmt.Fprintf(w, "\nWhy %q stopped:\n%s\n", t.Name, t.Report.ForUser())
 		}
 	}
 	if len(j.Tasks) == 0 {
@@ -556,7 +579,7 @@ func printJob(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 // receipt is longer, and what floe job show prints.
 func printHeld(w io.Writer, j domain.Job, all []jobTask, now time.Time) error {
 	fmt.Fprintf(w, "%s: %s, %d of %d tasks done\n", j.Title(), jobStatus(j, now), j.Done(), len(j.Tasks))
-	leader := orDash(j.Leader.Name)
+	leader := orDash(j.Leader.Name.ForUser())
 	if target := j.Leader.Target(); target != "" {
 		leader += " (" + target + ")"
 	}
@@ -625,7 +648,7 @@ func printCriteria(w io.Writer, j domain.Job) {
 			fmt.Fprint(w, failureText(c.Failure))
 			continue
 		}
-		fmt.Fprintf(w, "\nWhen %s last failed, %s, the end of what it printed was:\n%s\n", c.Called(), c.Failure.How, cmp.Or(c.Failure.Output, "(nothing)"))
+		fmt.Fprintf(w, "\nWhen %s last failed, %s, the end of what it printed was:\n%s\n", c.Called(), c.Failure.How, cmp.Or(c.Failure.Output.ForUser(), "(nothing)"))
 	}
 }
 
@@ -664,8 +687,8 @@ func jobOutcome(w io.Writer, j domain.Job) error {
 		switch {
 		case err != nil && first == nil:
 			first = err
-		case t.Report != "":
-			fmt.Fprintf(w, "%s: %s\n%s\n\n", t.Name, t.State, t.Report)
+		case t.Report.Any():
+			fmt.Fprintf(w, "%s: %s\n%s\n\n", t.Name, t.State, t.Report.ForUser())
 		}
 	}
 	if j.Paused() && !j.Over() {

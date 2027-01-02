@@ -127,13 +127,33 @@ func printWindow(w domain.WindowInfo, asJSON bool) error {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(windowJSON{
-		Target: w.Target(), Session: w.SessionName, Window: int(w.Window), Pane: int(w.Pane), Page: int(w.Page), Name: w.Label,
+		Target: w.Target(), Session: w.SessionName, Window: int(w.Window), Pane: int(w.Pane), Page: int(w.Page), Name: w.Label.ForUser(),
 	})
 }
 
 type openFlags struct {
 	target, dir, name *string
 	noFocus, asJSON   *bool
+}
+
+// sandboxFlags adds --sandbox and --no-sandbox, and returns what reads them once the flags are
+// parsed. Without either it is left to the setting sandbox in floe.conf.
+func (a *App) sandboxFlags(flags *flag.FlagSet) func() (domain.SandboxChoice, error) {
+	in := flags.Bool("sandbox", false, "start it in a sandbox, with fsb, or not at all")
+	out := flags.Bool("no-sandbox", false, "start it in no sandbox, whatever floe.conf says")
+	return func() (domain.SandboxChoice, error) {
+		switch {
+		case *in && *out:
+			return 0, usageErr(fmt.Errorf("%s: --sandbox and --no-sandbox cannot both be", flags.Name()))
+		case *out && a.opts.Gate:
+			return 0, fmt.Errorf("%s: what is opened from inside a sandbox is in that sandbox, so --no-sandbox cannot be", flags.Name())
+		case *in:
+			return domain.SandboxOn, nil
+		case *out:
+			return domain.SandboxOff, nil
+		}
+		return domain.SandboxAsSet, nil
+	}
 }
 
 func addOpenFlags(flags *flag.FlagSet) openFlags {
@@ -153,11 +173,15 @@ func (a *App) openWindow(name string, args []string, split bool, side domain.Dir
 	if !split {
 		newPage = flags.Bool("new-page", false, "open the window on a page of its own")
 	}
+	sandbox := a.sandboxFlags(flags)
 	command, err := parseFlags(flags, args)
 	if err != nil {
 		return err
 	}
 	create := domain.CreateWindow{Split: split, Side: side, Name: *f.name, Background: *f.noFocus, Page: domain.ToPage{New: *newPage}}
+	if create.Sandbox, err = sandbox(); err != nil {
+		return err
+	}
 	if create.Dir, err = absDir(*f.dir); err != nil {
 		return err
 	}

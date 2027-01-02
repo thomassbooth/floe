@@ -54,7 +54,8 @@ func propWindows(t *testing.T, r *rand.Rand, free int) *client {
 		id := domain.WindowID(i + 1)
 		w := domain.WindowView{
 			ID: id, Pane: domain.PaneID(id), Title: "sh", Frame: f, Content: f.Inset(domain.FrameInset),
-			Pinned: r.IntN(5) == 0,
+			Pinned:  r.IntN(5) == 0,
+			Sandbox: domain.SandboxMark(r.IntN(4)),
 		}
 		// No name has the signs of the buttons or of a border in it.
 		if r.IntN(2) == 0 {

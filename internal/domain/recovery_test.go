@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // cutOff is the job of export as floe finds it after a restart, with api at work and button
@@ -196,7 +198,7 @@ func TestATaskThatIsBroughtBackTooOftenStopsAndTheUserDecides(t *testing.T) {
 	back := AgentView{State: AgentIdle, Return: Returned}
 	act := decided(js, Worker, api, back, js.now)[0]
 	js.Stop(act.Task, act.Why, js.tick())
-	if j, got := js.List()[0], js.named("api"); j.Paused() || got.State != TaskStopped || got.Report != "floe brought it back 3 times after a restart, and it got no further" {
+	if j, got := js.List()[0], js.named("api"); j.Paused() || got.State != TaskStopped || got.Report.ForUser() != "floe brought it back 3 times after a restart, and it got no further" {
 		t.Fatalf("the job is %s, and the task %s: %s", j.Status(), got.State, got.Report)
 	}
 	if got := js.named("button"); got.State != TaskWaiting {
@@ -269,7 +271,9 @@ func TestAStuckTaskGoesOnAfterARestartOnlyWithItsOwnAgent(t *testing.T) {
 func TestALeaderIsToldOnceWhatFloeDidAfterARestart(t *testing.T) {
 	t.Parallel()
 	js := newJobsAt(t)
-	worker := func(pane PaneID) Party { return Party{Pane: pane, Name: "w", Session: "work", Window: WindowID(pane)} }
+	worker := func(pane PaneID) Party {
+		return Party{Pane: pane, Name: heard.Outside("w"), Session: "work", Window: WindowID(pane)}
+	}
 	task := func(id TaskID, name string) Task {
 		return Task{ID: id, Name: name, State: TaskWorking, Begun: taskT0, Agent: worker(PaneID(id))}
 	}

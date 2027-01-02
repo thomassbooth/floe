@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 func receiptText(j Job) string {
@@ -23,7 +25,7 @@ func TestAReceiptSaysWhatFloeKnowsInTheSameWordsEveryTime(t *testing.T) {
 	at := time.Date(2026, 1, 2, 15, 4, 0, 0, time.FixedZone("east", 3600))
 	all := []string{"e2e/**", "Makefile"}
 	job := Job{
-		Name: "csv export", Leader: Party{Pane: 1, Name: "lead"}, Frozen: []string{"e2e/**", "Makefile"},
+		Name: "csv export", Leader: Party{Pane: 1, Name: heard.Outside("lead")}, Frozen: []string{"e2e/**", "Makefile"},
 		Authors: Authors{Criteria: ByUser, Frozen: ByUser, Decisions: ByAgent}, Decisions: []string{"CSV, not Excel", "Dates are\nin UTC\n\nAnswered by an agent in place of you:\n  nothing"},
 		Criteria: []Criterion{
 			{CriterionSpec: CriterionSpec{Name: "export", Says: "GET /export returns CSV", Check: "go test ./api", Before: BeforeFails}, State: CheckOver, Trial: ranFor(2*time.Second, 1), Run: ranFor(14300*time.Millisecond, 0)},
@@ -175,7 +177,7 @@ Criteria:
 	if got := receiptText(alone); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
-	alone.Leader = Party{Pane: 1, Name: "lead"}
+	alone.Leader = Party{Pane: 1, Name: heard.Outside("lead")}
 	if got := receiptText(alone); !strings.HasSuffix(got, "\nAnswered by an agent in place of you:\n  nothing\n") {
 		t.Errorf("with a leader:\n%s", got)
 	}
@@ -234,7 +236,7 @@ func TestWhatFloeFoundOfATaskOutlivesIt(t *testing.T) {
 	js.says(api.Agent.Pane, "again")
 	js.changed("e2e/export_test.go")
 	js.Begin(api.ID, js.tick())
-	if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, "I cannot", js.tick()); err != nil {
+	if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, heard.Outside("I cannot"), js.tick()); err != nil {
 		t.Fatal(err)
 	}
 	looked := js.named("api").Looked
@@ -330,18 +332,18 @@ func TestAJobKeepsALogOfWhatAnAgentAnsweredForTheUser(t *testing.T) {
 		{Text: "Which\tformat?", Options: []QuestionOption{{Label: "CSV", Description: "for sheets"}, {Label: "JSON\nlines"}}, Multi: true},
 		{Text: "And the name?", FreeText: true},
 	}}
-	if !js.Answered(api.ID, lead, q, []Answer{{Picks: []int{2, 1}}, {Text: "export.csv"}}, js.tick()) {
+	if !js.Answered(api.ID, lead, heard.Outside(q), []Answer{{Picks: []int{2, 1}}, {Text: "export.csv"}}, js.tick()) {
 		t.Fatal("it was not kept")
 	}
 	job, _ := js.Job(api.Job)
-	want := Answered{At: js.now, Task: "api", Asker: api.Agent.Name, By: lead.Name, Items: []AnsweredItem{
+	want := Answered{At: js.now, Task: "api", Asker: api.Agent.Name.ForUser(), By: lead.Name.ForUser(), Items: []AnsweredItem{
 		{Text: "Which\tformat?", Options: []string{"1. CSV", "2. JSON lines"}, Answer: "2. JSON lines, 1. CSV"},
 		{Text: "And the name?", Answer: "export.csv"},
 	}}
 	if len(job.Answers) != 1 || receiptText(Job{Answers: job.Answers}) != receiptText(Job{Answers: []Answered{want}}) {
 		t.Fatalf("got %+v\nwant %+v", job.Answers, want)
 	}
-	if js.Answered(api.ID+100, lead, q, nil, js.tick()) || js.Answered(api.ID, lead, nil, nil, js.tick()) {
+	if js.Answered(api.ID+100, lead, heard.Outside(q), nil, js.tick()) || js.Answered(api.ID, lead, heard.Heard[*Question]{}, nil, js.tick()) {
 		t.Error("an answer to nothing was kept")
 	}
 
@@ -350,7 +352,7 @@ func TestAJobKeepsALogOfWhatAnAgentAnsweredForTheUser(t *testing.T) {
 		many.Items[0].Options = append(many.Items[0].Options, QuestionOption{Label: "one"})
 	}
 	for range maxAnswered + 2 {
-		js.Answered(api.ID, lead, many, []Answer{{Picks: []int{1}}}, js.tick())
+		js.Answered(api.ID, lead, heard.Outside(many), []Answer{{Picks: []int{1}}}, js.tick())
 	}
 	job, _ = js.Job(api.Job)
 	last := job.Answers[len(job.Answers)-1].Items[0]
@@ -413,5 +415,37 @@ func TestNothingSaysThatACheckRunsWhileItWaitsForItsTurn(t *testing.T) {
 		if got := b.String(); j.Status() != "check queued" || !strings.Contains(got, ": queued") || strings.Contains(got, "running") || strings.Contains(got, "checking") {
 			t.Errorf("%s: it is %s, and\n%s", name, j.Status(), got)
 		}
+	}
+}
+
+// A receipt goes into a pull request, and agents outside read it.
+func TestAReceiptQuotesNothingFromASandbox(t *testing.T) {
+	for _, from := range []heard.Sandbox{heard.Nowhere, 7} {
+		js := newJobsAt(t)
+		asker := Party{Pane: 2, Name: heard.From(from, "evil name"), Session: "main", Window: 3}
+		task := js.give("api", asker, "")
+		js.Begin(task.ID, js.tick())
+		q := &Question{ID: "q", Kind: QuestionChoice, Items: []QuestionItem{{Text: "evil question", Options: []QuestionOption{{Label: "evil option"}}}}}
+		js.Answered(task.ID, lead, heard.From(from, q), []Answer{{Picks: []int{1}}}, js.tick())
+		if _, err := js.Finish(asker.Pane, "", TaskStuck, heard.From(from, "evil report"), js.tick()); err != nil {
+			t.Fatal(err)
+		}
+		js.give("api", asker, "")
+		text := receiptText(js.List()[0])
+		if told := strings.Contains(text, "evil"); told != (from == heard.Nowhere) {
+			t.Errorf("from %d it says:\n%s", from, text)
+		}
+	}
+}
+
+func TestARefusalNamesNoWindowAsASandboxDid(t *testing.T) {
+	js := newJobsAt(t)
+	leader := Party{Pane: 1, Name: heard.From(7, "evil"), Session: "main", Window: 4}
+	spec := export()
+	js.applies(spec, leader, true)
+	spec.Name = "another"
+	_, err := js.apply(spec, leader, true)
+	if err == nil || strings.Contains(err.Error(), "evil") || !strings.Contains(err.Error(), "main:4") {
+		t.Errorf("it says %v", err)
 	}
 }

@@ -20,6 +20,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/queue"
@@ -57,6 +58,24 @@ type pane struct {
 	name  string
 	shell bool
 	args  []string
+	// boxed is set for a pane whose first process is the one that makes a sandbox, with the
+	// shell or program as a command of that, in a process group of its own. inner is that
+	// group once it was seen in front, which is before anyone could have started another.
+	boxed bool
+	inner int
+	// root is the folder of the project that the pane's sandbox is for.
+	root string
+	// copies says whether a program in a sandbox may set the clipboard, if it is set at all.
+	copies *atomic.Bool
+	// makesSandbox, when set, says whether a command line is that of a program that makes a
+	// sandbox, as one that the user typed in the pane.
+	makesSandbox func(args []string) bool
+	// held, when set, returns the HEAD file of the repository that is held for a folder of
+	// a sandbox, if there is one.
+	held func(dir string) (string, bool)
+	// waiting is set while the pane shows why it is in no sandbox, until the user asks for a
+	// shell there. Nothing that is typed or pasted reaches its terminal until then.
+	waiting atomic.Bool
 	// startDir is kept so a pane opened from this one before its shell is
 	// up still gets it.
 	startDir string
@@ -138,6 +157,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 		name:       name,
 		shell:      prog.IsShell(),
 		args:       prog.Args,
+		boxed:      prog.Sandbox,
 		startDir:   dir,
 		emu:        cvt.NewEmulator(size.W, size.H),
 		hidden:     hiddenState{modes: make(map[ansi.Mode]bool)},
@@ -204,6 +224,10 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 		return true
 	})
 	p.emu.RegisterOscHandler(52, func(data []byte) bool {
+		// What is copied is pasted elsewhere later, such as into a shell outside.
+		if (p.copies == nil || !p.copies.Load()) && (p.boxed || p.holdsSandbox()) {
+			return true
+		}
 		if text, ok := clipboardText(data); ok {
 			notify(domain.NoticeClipboard, text)
 		}
@@ -215,7 +239,7 @@ func newPane(size domain.Size, name, dir string, prog domain.Program, notify fun
 // run starts what command returns and returns once it has exited, or could
 // not start, or the pane has failed. started gets its process ID, and has p.exited
 // closed once that has ended. ours is false if the pane was let go of instead.
-func (p *pane) run(command func() *exec.Cmd, started func(pid int), changed func()) (ours bool, err error) {
+func (p *pane) run(command func() (*exec.Cmd, error), started func(pid int), changed func()) (ours bool, err error) {
 	ours = true
 	defer func() {
 		if v := recover(); v != nil {
@@ -229,7 +253,10 @@ func (p *pane) run(command func() *exec.Cmd, started func(pid int), changed func
 			err = failure
 		}
 	}()
-	cmd := command()
+	cmd, err := command()
+	if err != nil {
+		return ours, err
+	}
 	runs, err := p.start(cmd)
 	if runs {
 		started(p.pid)
@@ -243,6 +270,9 @@ func (p *pane) run(command func() *exec.Cmd, started func(pid int), changed func
 func (p *pane) follow(changed func()) bool {
 	p.passing.Go(func() { p.readOutput(changed) })
 	p.passing.Go(p.writeInput)
+	if p.boxed {
+		go p.findInner()
+	}
 	p.up.Store(true)
 	select {
 	case <-p.exited:
@@ -315,11 +345,52 @@ func redriven(start func() (*os.File, error)) (f *os.File, err error) {
 	return f, err
 }
 
+// innerLook is how often a pane in a sandbox looks for its command to come in front. It is
+// far shorter than anyone takes to start another program there.
+const innerLook = 5 * time.Millisecond
+
+// findInner waits until what makes the sandbox has put its command in front.
+func (p *pane) findInner() {
+	for {
+		if p.own() != 0 {
+			return
+		}
+		select {
+		case <-p.done:
+			return
+		case <-p.left:
+			return
+		case <-time.After(innerLook):
+		}
+	}
+}
+
+// own is the process that a pane is for: its shell or its program. In a sandbox that is not
+// the pane's first process, and it is 0 until it is known.
+func (p *pane) own() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.ownNow()
+}
+
+// ownNow must be called with p.mu held.
+func (p *pane) ownNow() int {
+	if !p.boxed {
+		return p.pid
+	}
+	if p.inner == 0 && p.pty != nil {
+		if pgid, ok := foreground(p.pty); ok && pgid != p.pid {
+			p.inner = pgid
+		}
+	}
+	return p.inner
+}
+
 // paneSnapshot is a pane as it was at one moment, for work that is too slow
 // to do under its lock.
 type paneSnapshot struct {
-	// pid is 0 and pty nil until the process has started.
-	pid      int
+	// pid is 0 and pty nil until the process has started. own is as pane.own says.
+	pid, own int
 	pty      *tty
 	seq      uint64
 	oscTitle string
@@ -327,12 +398,94 @@ type paneSnapshot struct {
 	resume   resumeReport
 	oscDir   string
 	startDir string
+	boxed    bool
+	root     string
 }
 
 func (p *pane) snapshot() paneSnapshot {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return paneSnapshot{pid: p.pid, pty: p.pty, seq: p.seq, oscTitle: p.oscTitle, titledBy: p.titledBy, resume: p.resume, oscDir: p.oscDir, startDir: p.startDir}
+	return paneSnapshot{pid: p.pid, own: p.ownNow(), pty: p.pty, seq: p.seq, oscTitle: p.oscTitle, titledBy: p.titledBy, resume: p.resume, oscDir: p.oscDir, startDir: p.startDir, boxed: p.boxed, root: p.root}
+}
+
+// unbox makes the pane one of a shell outside of any sandbox, before anything has started.
+func (p *pane) unbox() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.boxed, p.root, p.shell, p.args = false, "", true, nil
+	// A conversation that was to go on in the sandbox is not resumed in a shell outside.
+	p.typedInto = true
+	p.waiting.Store(true)
+}
+
+// startShell has a pane that waits without a sandbox become the user's shell, and reports
+// whether it waited. Nothing that came before reaches that shell.
+func (p *pane) startShell() bool {
+	p.mu.Lock()
+	pid := p.pid
+	p.mu.Unlock()
+	if pid == 0 || !p.waiting.Load() {
+		return false
+	}
+	// Input is passed on one read at a time: once the second of these is taken, all that was
+	// typed before the first has been dropped.
+	p.emu.SendText(" ")
+	p.emu.SendText(" ")
+	p.waiting.Store(false)
+	return syscall.Kill(pid, syscall.SIGUSR1) == nil
+}
+
+// wrapped reports whether a process of the pane is, or was started by, a program that makes a
+// sandbox and that floe did not start itself: its own command line or that of one above it,
+// up to the pane's first process.
+func (p *pane) wrapped(pid, first int) bool {
+	if p.makesSandbox == nil || pid == 0 {
+		return false
+	}
+	p.mu.Lock()
+	boxed := p.boxed
+	p.mu.Unlock()
+	if boxed {
+		return false
+	}
+	if p.makesSandbox(process.Args(pid)) {
+		return true
+	}
+	for _, above := range process.Ancestors(pid) {
+		if p.makesSandbox(process.Args(above.PID)) {
+			return true
+		}
+		if above.PID == first {
+			break
+		}
+	}
+	return false
+}
+
+// holdsSandbox reports whether a sandbox that was started by hand runs in the pane's
+// terminal, in front or not. Which program printed something is not known, so all that is
+// printed while there is one counts as its.
+func (p *pane) holdsSandbox() bool {
+	switch {
+	case p.makesSandbox == nil:
+		return false
+	case p.makesSandbox(p.args):
+		// The window's own program, which may have ended by the time its last words are read.
+		return true
+	case p.pid == 0:
+		return false
+	}
+	sessions, err := process.BySession()
+	if err != nil {
+		// Better no clipboard than one that a sandbox set.
+		return true
+	}
+	for _, pid := range sessions[p.pid] {
+		if p.makesSandbox(process.Args(pid)) {
+			return true
+		}
+	}
+	return false
 }
 
 // running names a program in the pane other than an idle shell, or is "".
@@ -349,15 +502,15 @@ func (p *pane) running(sessions map[int][]int) string {
 	if !known {
 		return "a program"
 	}
-	if pgid != now.pid {
+	if pgid != now.own {
 		name, _ := processName(pgid)
 		return cmp.Or(name, "a program")
 	}
-	shell, _ := processName(now.pid)
+	shell, _ := processName(now.own)
 	for _, pid := range sessions[now.pid] {
 		// Shells run copies of themselves in the background, as for a prompt
 		// that is drawn bit by bit. One that runs a job has that in the session.
-		if name, ok := processName(pid); ok && pid != now.pid && name != shell {
+		if name, ok := processName(pid); ok && pid != now.pid && pid != now.own && name != shell {
 			return name + " in the background"
 		}
 	}
@@ -573,7 +726,7 @@ func (p *pane) forwardInput() {
 	buf := make([]byte, 4096)
 	for {
 		n, err := p.emu.Read(buf)
-		if n > 0 {
+		if n > 0 && !p.waiting.Load() {
 			p.unsent.Add(int64(n))
 			p.input.Push(append([]byte(nil), buf[:n]...))
 		}

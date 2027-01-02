@@ -45,7 +45,7 @@ func (a *asker) ask(d *domain.Dialog) *domain.Question {
 	a.see(nil, domain.AgentWorking)
 	agentOf(a.t, a.viewer, 1, func(ag domain.Agent) bool { return ag.State == domain.AgentWorking })
 	a.see(d, domain.AgentBlocked)
-	return agentOf(a.t, a.viewer, 1, func(ag domain.Agent) bool { return ag.State == domain.AgentBlocked }).Question
+	return agentOf(a.t, a.viewer, 1, func(ag domain.Agent) bool { return ag.State == domain.AgentBlocked }).Question.ForUser()
 }
 
 func (a *asker) answer(id string, picks ...int) <-chan domain.Result {
@@ -89,7 +89,7 @@ func TestAnAnswerIsTypedOnceTheDialogHasSettled(t *testing.T) {
 	if r := result(t, reply); r.Err != nil {
 		t.Fatal(r.Err)
 	}
-	agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return ag.Question == nil })
+	agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return !ag.Question.Any() })
 }
 
 func TestAnAnswerIsDroppedWhenTheScreenOrTheAgentMovesOn(t *testing.T) {
@@ -181,9 +181,9 @@ func TestNoAnswerFollowsAKeyThatMayBeUnread(t *testing.T) {
 			a, _ := asks(t)
 			a.see(described, domain.AgentBlocked)
 			q := agentOf(t, a.viewer, 1, func(ag domain.Agent) bool {
-				return ag.Question != nil && ag.Question.Items[0].Text == described.Text
+				return ag.Question.Any() && ag.Question.ForUser().Items[0].Text == described.Text
 			}).Question
-			tc.first(a, q)
+			tc.first(a, q.ForUser())
 			first := a.host.typed(1)
 			if tc.then != nil {
 				a.host.show(1, tc.then)
@@ -191,10 +191,10 @@ func TestNoAnswerFollowsAKeyThatMayBeUnread(t *testing.T) {
 			if tc.then == cut { // which floe takes for another question
 				a.see(cut, domain.AgentBlocked)
 				q = agentOf(t, a.viewer, 1, func(ag domain.Agent) bool {
-					return ag.Question != nil && ag.Question.Items[0].Text == cut.Text
+					return ag.Question.Any() && ag.Question.ForUser().Items[0].Text == cut.Text
 				}).Question
 			}
-			reply := again(a, q)
+			reply := again(a, q.ForUser())
 			if tc.typed == "" {
 				a.refused(reply, "earlier key")
 			}
@@ -237,10 +237,10 @@ func TestQuestionsOfSubagentsAreLeftOut(t *testing.T) {
 	sub := a.agent.child("sub")
 	sub.says(observed.Began{})
 	sub.calls(touchCall("c2"))
-	agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return ag.State == domain.AgentBlocked && ag.Question == nil })
+	agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return ag.State == domain.AgentBlocked && !ag.Question.Any() })
 	// Once the subagent is through, the dialog can only be the agent's.
 	sub.says(observed.Ended{Reason: agent.Finished})
-	agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return ag.Question != nil && ag.Question.ID == q.ID })
+	agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return ag.Question.Any() && ag.Question.ForUser().ID == q.ID })
 }
 
 func TestAChangeOfQuestionAloneReachesClients(t *testing.T) {
@@ -248,18 +248,18 @@ func TestAChangeOfQuestionAloneReachesClients(t *testing.T) {
 	a, q := asks(t)
 	a.agent.says(observed.Asked{Kind: agent.Permission, Call: "c1", Text: "Allow?"})
 	a.script.agentsUntil(func(l []domain.WindowInfo) bool {
-		return len(l) == 1 && l[0].Agent.Question != nil && l[0].Agent.Message == "Allow?"
+		return len(l) == 1 && l[0].Agent.Question.Any() && l[0].Agent.Message.ForUser() == "Allow?"
 	})
 	// The next call makes it another question.
 	a.agent.calls(touchCall("c2"))
 	a.script.agentsUntil(func(l []domain.WindowInfo) bool {
 		ag := l[0].Agent
-		return ag.State == domain.AgentBlocked && ag.Message == "Allow?" && ag.Question != nil && ag.Question.ID != q.ID
+		return ag.State == domain.AgentBlocked && ag.Message.ForUser() == "Allow?" && ag.Question.Any() && ag.Question.ForUser().ID != q.ID
 	})
 	// Nor does an unread screen leave it standing.
 	a.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentBlocked, Sure: true})
 	a.script.agentsUntil(func(l []domain.WindowInfo) bool {
-		return l[0].Agent.State == domain.AgentBlocked && l[0].Agent.Question == nil
+		return l[0].Agent.State == domain.AgentBlocked && !l[0].Agent.Question.Any()
 	})
 }
 
@@ -269,7 +269,7 @@ func TestAnAgentThatAsksIsBlockedWhateverItsHooksSay(t *testing.T) {
 	a.agent.says(observed.NobodyWaits{})
 	a.agent.calls(touchCall("c2"))
 	agentOf(t, a.viewer, 1, func(ag domain.Agent) bool {
-		return ag.State == domain.AgentBlocked && ag.Question != nil && ag.Question.ID != q.ID
+		return ag.State == domain.AgentBlocked && ag.Question.Any() && ag.Question.ForUser().ID != q.ID
 	})
 }
 
@@ -293,7 +293,7 @@ func asksAsGemini(t *testing.T, calls ...*domain.ToolCall) (*asker, *domain.Ques
 	d := geminiDialog()
 	h.host.show(1, d)
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "gemini", Agent: domain.AgentBlocked, Sure: true, Dialog: d})
-	return a, agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return ag.State == domain.AgentBlocked }).Question
+	return a, agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return ag.State == domain.AgentBlocked }).Question.ForUser()
 }
 
 func TestCallsThatADialogCannotTellApartAreNotAnswered(t *testing.T) {
@@ -304,7 +304,7 @@ func TestCallsThatADialogCannotTellApartAreNotAnswered(t *testing.T) {
 		t.Errorf("with both open it asks %+v", q)
 	} else {
 		a.agent.says(observed.ToolEnded{Call: "c1"})
-		if q := agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return ag.Question != nil }).Question; q.Items[0].Dir != "/srv" {
+		if q := agentOf(t, a.viewer, 1, func(ag domain.Agent) bool { return ag.Question.Any() }).Question; q.ForUser().Items[0].Dir != "/srv" {
 			t.Errorf("once the first is over it asks %+v", q)
 		}
 	}

@@ -33,23 +33,29 @@ func (a *App) askAgent(args []string) error {
 	if err != nil {
 		return err
 	}
+	conn.guard = a.forAgentOutside(conn, windows, startedByAgent)
 	from, err := conn.own()
 	if err != nil {
 		return err
 	}
+	text := rest[1]
+	if !a.opts.Gate { // the server says itself who asks from a sandbox
+		text = question(text, from, windows)
+	}
 	said, err := conn.prompt(win, domain.PromptAgent{
-		Text: question(rest[1], from, windows), Follow: true, Ask: true, Asker: from,
+		Text: text, Follow: true, Ask: true, Asker: from,
 	}, *startTimeout, *timeout)
 	if err != nil {
 		return err
 	}
+	a.warnOfSandbox(conn, win, windows)
 	if said != "" {
 		fmt.Println(said)
 		return nil
 	}
 	lines, ok := screenText(conn.client, win.Pane, false)
 	if !ok {
-		return describe(&exitError{code: exitGone, err: errors.New("the window closed")}, win, "")
+		return conn.unread(win)
 	}
 	fmt.Fprintf(os.Stderr, "floe: %s did not hand over its answer, so this is the text on its screen; for what scrolled off it, run: floe agent read %s --scrollback\n",
 		cmp.Or(win.Agent.Kind, "the agent"), win.Target())
@@ -57,15 +63,11 @@ func (a *App) askAgent(args []string) error {
 	return nil
 }
 
-// question tells the agent who asks, as it would else take the question for its
-// user's, whose word counts for more. One asked from no agent's window is the
-// user's own.
+// question tells the agent who asks. One asked from no agent's window is the user's own.
 func question(text string, asker domain.PaneID, windows []domain.WindowInfo) string {
 	for _, w := range windows {
 		if asker != 0 && w.Pane == asker && w.Agent.Active() {
-			return fmt.Sprintf("[A question from another agent, %s in floe window %s, and not from the user. "+
-				"Answer it in your last message, which is all it gets to see. Change nothing for it, and do not ask other agents.]\n\n%s",
-				w.Agent.Kind, w.Target(), text)
+			return w.Asks(text)
 		}
 	}
 	return text

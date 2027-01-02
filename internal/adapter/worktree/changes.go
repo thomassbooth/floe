@@ -28,14 +28,12 @@ const killGrace = time.Second
 
 // pinned keeps what the owner of a checkout can set from changing what git says of it:
 // objects that stand in for others or are fetched when asked for, caches of what is on
-// disk, and how names are compared.
-var pinned = []string{
-	"GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0",
-	"GIT_CONFIG_COUNT=4", "GIT_CONFIG_KEY_0=core.fsmonitor", "GIT_CONFIG_VALUE_0=false",
-	"GIT_CONFIG_KEY_1=core.untrackedCache", "GIT_CONFIG_VALUE_1=false",
-	"GIT_CONFIG_KEY_2=core.ignorecase", "GIT_CONFIG_VALUE_2=false",
-	"GIT_CONFIG_KEY_3=core.precomposeUnicode", "GIT_CONFIG_VALUE_3=false",
-}
+// disk, and how names are compared. With guard, as the checkout can hold repositories of
+// its owner's, and no hook, as floe runs git in a submodule too, whose config is its own.
+var pinned = append([]string{"GIT_NO_REPLACE_OBJECTS=1", noFetch, "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0"}, counted(pinnedSettings...)...)
+
+var pinnedSettings = append(slices.Clone(guard), unhooked,
+	setting{"core.untrackedCache", "false"}, setting{"core.ignorecase", "false"}, setting{"core.precomposeUnicode", "false"})
 
 // checkout is a folder that floe reads as the root of a git checkout. Git is never asked
 // where the files are, as whoever works there can have it name another folder.
@@ -45,6 +43,8 @@ type checkout struct {
 	head string
 	// store are variables for git that add a store of objects to the checkout's own.
 	store []string
+	// apart is where git merges for a checkout that a sandbox can write.
+	apart *own
 }
 
 // at returns the checkout whose root is dir. If repo is given, it has to be of the same
@@ -58,7 +58,11 @@ func at(ctx context.Context, dir, repo string) (checkout, error) {
 		return checkout{}, err
 	}
 	c := checkout{root: root}
-	if _, err := os.Lstat(filepath.Join(root, ".git")); err != nil {
+	if sandboxed(ctx) {
+		if _, err := held(ctx, root); err != nil {
+			return c, err
+		}
+	} else if _, err := os.Lstat(filepath.Join(root, ".git")); err != nil {
 		return c, fmt.Errorf("%s is not the root of a git checkout: it holds no .git", dir)
 	}
 	if repo == "" {
@@ -101,8 +105,22 @@ func (c checkout) gitWith(ctx context.Context, input io.Reader, third *os.File, 
 	if third != nil {
 		cmd.ExtraFiles = []*os.File{third}
 	}
-	cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "GIT_") })
-	cmd.Env = append(cmd.Env, pinned...)
+	cmd.Env = append(withoutGit(), pinned...)
+	if sandboxed(ctx) {
+		if err := fit(); err != nil {
+			return "", err
+		}
+		if err := runsNothing(args); err != nil {
+			return "", err
+		}
+		h, err := held(ctx, c.root)
+		if err != nil {
+			return "", err
+		}
+		// These go last and so count.
+		cmd.Env = append(cmd.Env, counted(append(slices.Clone(pinnedSettings), sealed)...)...)
+		cmd.Env = append(cmd.Env, h.env()...)
+	}
 	cmd.Env = append(cmd.Env, "GIT_WORK_TREE="+c.root, "GIT_CEILING_DIRECTORIES="+filepath.Dir(c.root))
 	cmd.Env = append(cmd.Env, c.store...)
 	cmd.Env = append(cmd.Env, env...)

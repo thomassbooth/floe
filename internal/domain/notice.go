@@ -20,6 +20,9 @@ const (
 	// NoticeStarted reports that the pane's process runs, unless PaneExit says that it
 	// could not start.
 	NoticeStarted
+	// NoticeNoSandbox reports that the pane was to start in a sandbox and could get none, and
+	// shows why, in Text, in place of its program.
+	NoticeNoSandbox
 )
 
 // PaneExit says a pane's process ended. Err says why if it never started.
@@ -33,6 +36,8 @@ type PaneNotice struct {
 	Pane PaneID
 	Kind NoticeKind
 	Text string
+	// Left is set for a title from a program that is no longer in front.
+	Left bool
 	// The rest are set for NoticeAgent.
 	Agent    AgentState
 	Sure     bool
@@ -40,6 +45,8 @@ type PaneNotice struct {
 	Dir      string
 	Path     string
 	AtPrompt bool
+	// Guest is set if the agent runs in a sandbox that was started by hand in the pane.
+	Guest bool
 	// Dialog is what the agent's window asks, if floe can read it.
 	Dialog *Dialog
 	// Conversation is the harness's ID for the one the agent's window shows, or

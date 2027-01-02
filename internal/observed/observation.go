@@ -49,6 +49,9 @@ type Origin struct {
 	// Window is where the agent runs. Agents run by others share it.
 	Window  string
 	Harness string
+	// Sandbox is the one that whoever says so is in, or "". Nothing that is said in one is
+	// about an agent that is not, whatever conversation or process it names.
+	Sandbox string
 }
 
 // Process is a process for good, as the system uses a PID again.

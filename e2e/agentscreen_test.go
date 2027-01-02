@@ -16,7 +16,7 @@ func (tm *term) waitTitle(prefix string) {
 // waitAsks waits for an agent to ask text.
 func (tm *term) waitAsks(text string) {
 	tm.t.Helper()
-	tm.waitUntil("an agent to ask "+text, func(string) bool { return strings.Contains(tm.mustFloe("agent", "list"), text) })
+	tm.waitUntil("an agent to ask "+text, func(string) bool { return strings.Contains(tm.mustFloe("agent", "list", "--sandbox-text"), text) })
 }
 
 // Escape interrupts Claude Code without running a hook, so the screen has

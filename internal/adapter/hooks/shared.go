@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -57,7 +56,7 @@ func callID(id, tool string, input []byte) agent.ToolCallID {
 
 // below is homePath in the directory that an environment variable names, if any.
 func below(getenv func(string) string, variable, home string, path ...string) (string, error) {
-	return homePath(getenv(variable), home, path...)
+	return homePath(getenv, getenv(variable), home, path...)
 }
 
 // hookFile is a JSON file of the user's in which an agent looks for its hooks,
@@ -81,14 +80,22 @@ type hookFile struct {
 	version string
 }
 
-func (f hookFile) install(path string) (Change, error) {
-	return edit(path, func(data []byte) ([]byte, int, error) {
-		out, err := f.add(data, beforeFloe(path))
+func (f hookFile) install(home Home, path string) (Change, error) {
+	f = f.in(home)
+	return edit(home, path, func(data []byte) ([]byte, int, error) {
+		out, err := f.add(data, beforeFloe(home, path))
 		return out, 0, err
 	})
 }
 
-func (f hookFile) uninstall(path string) (Change, error) { return takeOutOf(path, f.restore) }
+func (f hookFile) uninstall(home Home, path string) (Change, error) {
+	return takeOutOf(home, path, f.in(home).restore)
+}
+
+func (f hookFile) in(home Home) hookFile {
+	f.command = home.naming(f.command)
+	return f
+}
 
 // restore takes floe's hooks out. A file that has not changed since they were put
 // in is as before again, down to the last space.
@@ -103,7 +110,9 @@ func (f hookFile) restore(data, before []byte) ([]byte, int, error) {
 	return out, n, nil
 }
 
-func (f hookFile) status(path string) (Status, error) { return readStatus(path, f.statusOf) }
+func (f hookFile) status(home Home, path string) (Status, error) {
+	return readStatus(home, path, f.in(home).statusOf)
+}
 
 // add puts floe's hooks last, in place of any older ones. Before is as for
 // takeOut.
@@ -295,9 +304,9 @@ func reportCommand(kind string) string {
 }
 
 // homePath is a path below base, or below dir in the user's home if that is "".
-func homePath(base, dir string, below ...string) (string, error) {
+func homePath(getenv func(string) string, base, dir string, below ...string) (string, error) {
 	if base == "" {
-		home, err := os.UserHomeDir()
+		home, err := userHome(getenv)
 		if err != nil {
 			return "", fmt.Errorf("find the hooks: %w", err)
 		}

@@ -1,8 +1,9 @@
 package domain
 
 import (
-	"cmp"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 const (
@@ -20,7 +21,7 @@ const (
 // TurnFailure is how a turn failed of an agent that works on a task.
 type TurnFailure struct {
 	// Why is in the agent's words, or "".
-	Why  string
+	Why  heard.Text
 	Kind FailureKind
 	// Resets is when the limit of one that is FailureLimited is lifted, or zero if unknown.
 	Resets time.Time
@@ -30,9 +31,17 @@ type TurnFailure struct {
 	Counted bool
 }
 
-func (f TurnFailure) why() string { return cmp.Or(f.Why, "it did not say why") }
+func (f TurnFailure) why() heard.Text {
+	if !f.Why.Any() {
+		return heard.Outside("it did not say why")
+	}
+	return f.Why
+}
 
-func turnFailed(why string) string { return "its turn failed: " + why }
+// turnFailed ends up in what other agents are told of the task.
+func turnFailed(why heard.Text) string {
+	return "its turn failed: " + why.Or(heard.Nowhere, "floe does not pass on why, as it runs in a sandbox")
+}
 
 // retryAt is when to go on after that many failed turns in a row. roll, from 0 to 1,
 // keeps agents that failed together from all coming back at once.
@@ -76,7 +85,7 @@ func (j *Job) turnFailed(t *Task, f TurnFailure, roll float64, now time.Time) {
 	if t.Failure.Failed() {
 		why = sentence(why) + "Before that, " + t.Failure.said()
 	}
-	t.to(TaskStopped, CleanAnswer(why), now)
+	t.to(TaskStopped, heard.Outside(CleanAnswer(why)), now)
 }
 
 // callOffRetry has floe not ask the agent to go on, as someone has.
@@ -93,7 +102,7 @@ func (t *Task) turnWentWell() bool {
 	if t.FailedTurns == 0 && t.Revivals == 0 {
 		return false
 	}
-	t.FailedTurns, t.TurnFailure, t.Revivals = 0, "", 0
+	t.FailedTurns, t.TurnFailure, t.Revivals = 0, heard.Text{}, 0
 	return true
 }
 

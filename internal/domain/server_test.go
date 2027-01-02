@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 func mustCreate(t *testing.T, s *Server, name string) *Session {
@@ -174,6 +176,10 @@ func TestServerSaveAndRestoreRoundTrip(t *testing.T) {
 	work.Focus(2)
 	work.TogglePin(0)
 	work.RenameWindow(2, "build")
+	work.NameHeard(2, heard.Unknown)
+	work.TitleHeard(work.windows[2].Pane, heard.Unknown)
+	work.windows[1].Sandbox = Sandbox{Kind: SandboxBorn}
+	work.windows[3].Sandbox = Sandbox{Kind: SandboxBorn, By: work.windows[1].Pane}
 	work.Focus(1)
 	other := mustCreate(t, s, "other")
 	other.SetArea(Rect{W: 100, H: 30})

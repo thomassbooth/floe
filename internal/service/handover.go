@@ -70,6 +70,7 @@ func (s *Service) handOver(req handover) error {
 	h := s.server.HandOver(now.sessions)
 	h.Jobs, h.Agents, h.Panes = s.jobs.jobs.HandOver(), s.holdAgents(), panes
 	h.Jobs.Envs = s.jobs.checks.envs
+	h.Confined = s.confined.handOver()
 	return req.pass(h, func() {
 		s.jobs.checks.interrupt()
 		s.jobs.trees.interrupt()
@@ -89,6 +90,7 @@ func (s *Service) takeOver(h domain.Handover) error {
 		s.layout.track(p.ID, s.host.Adopt(p))
 	}
 	s.persist.takeOver(h.Sessions)
+	s.confined.takeOver(h.Confined)
 	if err := s.takeAgents(h.Agents); err != nil {
 		return err
 	}

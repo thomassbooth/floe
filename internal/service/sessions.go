@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"fmt"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -15,6 +16,8 @@ type sessionService struct {
 	// startIn is where the first window of a session made with a directory
 	// starts, until it has started.
 	startIn map[domain.SessionID]string
+	// startedIn is Options.StartedIn.
+	startedIn string
 }
 
 func newSessionService(server *domain.Server, host PaneHost, windows *windowService) *sessionService {
@@ -57,7 +60,7 @@ func (s *sessionService) ensureStarted(sess *domain.Session) (bool, error) {
 	if sess.Started() || sess.Area().Empty() {
 		return false, nil
 	}
-	if err := s.windows.open(sess, 0, domain.Right, s.startIn[sess.ID()]); err != nil {
+	if err := s.windows.first(sess, cmp.Or(s.startIn[sess.ID()], s.startedIn)); err != nil {
 		return false, err
 	}
 	delete(s.startIn, sess.ID())
@@ -77,12 +80,6 @@ func (s *sessionService) kill(sess *domain.Session) bool {
 func (s *sessionService) remove(sess *domain.Session) {
 	delete(s.startIn, sess.ID())
 	_ = s.server.RemoveSession(sess.ID())
-}
-
-func (s *sessionService) killAll() {
-	for _, sess := range s.server.Sessions() {
-		s.kill(sess)
-	}
 }
 
 // restored counts as a creation: a session saved before its first window

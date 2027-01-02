@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/input"
 )
 
@@ -120,7 +121,7 @@ func TestPropertyAPrintedTargetFindsItsWindow(t *testing.T) {
 			for n := range 1 + r.IntN(4) {
 				windows = append(windows, domain.WindowInfo{
 					Session: domain.SessionID(s + 1), SessionName: name, Window: domain.WindowID(n + 1),
-					Pane: domain.PaneID(len(windows) + 1), Label: labels[r.IntN(len(labels))],
+					Pane: domain.PaneID(len(windows) + 1), Label: heard.Outside(labels[r.IntN(len(labels))]),
 				})
 			}
 		}
@@ -133,12 +134,12 @@ func TestPropertyAPrintedTargetFindsItsWindow(t *testing.T) {
 				t.Fatalf("seed %d: %s is %+v, %v", seed, w.Target(), got, err)
 			}
 			alone := !slices.ContainsFunc(windows, func(o domain.WindowInfo) bool {
-				return o.Session == w.Session && o.Pane != w.Pane && (o.Label == w.Label || o.Target() == w.SessionName+":"+w.Label)
+				return o.Session == w.Session && o.Pane != w.Pane && (o.Label.ForUser() == w.Label.ForUser() || o.Target() == w.SessionName+":"+w.Label.ForUser())
 			})
-			if w.Label == "" || !alone {
+			if w.Label.ForUser() == "" || !alone {
 				continue
 			}
-			if got, err := ResolveTarget(w.SessionName+":"+w.Label, windows, at); err != nil || got.Pane != w.Pane {
+			if got, err := ResolveTarget(w.SessionName+":"+w.Label.ForUser(), windows, at); err != nil || got.Pane != w.Pane {
 				t.Fatalf("seed %d: %s:%s is %+v, %v", seed, w.SessionName, w.Label, got, err)
 			}
 		}

@@ -17,6 +17,7 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/harness"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
@@ -81,12 +82,12 @@ func claudeIn(st domain.AgentState) domain.Agent {
 }
 
 func failedAgent() domain.Agent {
-	return domain.Agent{Kind: "claude", State: domain.AgentIdle, Failed: true, Message: "API overloaded"}
+	return domain.Agent{Kind: "claude", State: domain.AgentIdle, Failed: true, Message: heard.Outside("API overloaded")}
 }
 
 func TestAFailureIsAddedToTheJSON(t *testing.T) {
 	a := failedAgent()
-	a.Subagents = []domain.Subagent{{ID: "a1", State: domain.AgentIdle, Failed: true, Message: "out of tokens"}}
+	a.Subagents = []domain.Subagent{{ID: "a1", State: domain.AgentIdle, Failed: true, Message: heard.Outside("out of tokens")}}
 	got := toJSON(domain.WindowInfo{Agent: a})
 	if got.State != "idle" || got.Status != "failed" || !got.Failed || got.Message != "API overloaded" {
 		t.Errorf("a failed agent is still one that can take a prompt: %+v", got)
@@ -172,7 +173,7 @@ func TestPrintAgents(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	var b strings.Builder
 	err := printAgents(&b, []domain.WindowInfo{
-		{SessionName: "main", Window: 2, Label: "api", Agent: domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: "Allow rm?", Since: now.Add(-90 * time.Second)}},
+		{SessionName: "main", Window: 2, Label: heard.Outside("api"), Agent: domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: heard.Outside("Allow rm?"), Since: now.Add(-90 * time.Second)}},
 		{SessionName: "main", Window: 3},
 	}, now)
 	want := "TARGET  NAME  KIND    STATUS   FOR  MESSAGE\n" +
@@ -212,12 +213,12 @@ func TestAgentTrackerReportsOnlyChanges(t *testing.T) {
 
 func TestAgentTrackerReportsDetailsOnlyWhenAsked(t *testing.T) {
 	a := claudeIn(domain.AgentWorking)
-	a.Path, a.Branch = "/src", "main"
+	a.Path, a.Branch = heard.Outside("/src"), heard.Outside("main")
 	a.Subagents = []domain.Subagent{{ID: "a1", Kind: "Explore", State: domain.AgentWorking}}
 	for name, change := range map[string]func(*domain.Agent){
-		"directory": func(a *domain.Agent) { a.Path = "/src/api" },
-		"branch":    func(a *domain.Agent) { a.Branch = "fix" },
-		"about":     func(a *domain.Agent) { a.About = "Fixing the login" },
+		"directory": func(a *domain.Agent) { a.Path = heard.Outside("/src/api") },
+		"branch":    func(a *domain.Agent) { a.Branch = heard.Outside("fix") },
+		"about":     func(a *domain.Agent) { a.About = heard.Outside("Fixing the login") },
 		"subagent": func(a *domain.Agent) {
 			a.Subagents = []domain.Subagent{{ID: "a1", Kind: "Explore", State: domain.AgentIdle}}
 		},
@@ -242,9 +243,9 @@ func TestAgentJSONLeavesOutWhatIsUnknown(t *testing.T) {
 	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	a := claudeIn(domain.AgentWorking)
 	a.Since = at
-	a.Dir = "src"
+	a.Dir = heard.Outside("src")
 	encode := func() string {
-		raw, err := json.Marshal(toJSON(domain.WindowInfo{SessionName: "main", Window: 2, Pane: 3, Page: 4, Label: "api", Agent: a}))
+		raw, err := json.Marshal(toJSON(domain.WindowInfo{SessionName: "main", Window: 2, Pane: 3, Page: 4, Label: heard.Outside("api"), Agent: a}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -255,9 +256,9 @@ func TestAgentJSONLeavesOutWhatIsUnknown(t *testing.T) {
 	if got, want := encode(), base+"}"; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
-	a.Path, a.Branch, a.About = "/src", "main", "Fixing the login"
+	a.Path, a.Branch, a.About = heard.Outside("/src"), heard.Outside("main"), heard.Outside("Fixing the login")
 	a.Subagents = []domain.Subagent{
-		{ID: "a1", Kind: "Explore", Description: "Look", State: domain.AgentBlocked, Message: "May I?", Since: at},
+		{ID: "a1", Kind: "Explore", Description: heard.Outside("Look"), State: domain.AgentBlocked, Message: heard.Outside("May I?"), Since: at},
 		{Kind: "Plan", State: domain.AgentWorking, Since: at},
 	}
 	want := base + `,"dir":"/src","branch":"main","description":"Fixing the login","subagents":[` +

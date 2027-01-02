@@ -27,6 +27,25 @@ type Handover struct {
 	// of one that has closed, by which its programs may still speak of it.
 	LastPane PaneID
 	Panes    []HeldPane
+	// Confined has the panes that have to do with a sandbox.
+	Confined []HeldConfined
+}
+
+// HeldConfined is what floe knows of a pane and the sandbox in it.
+type HeldConfined struct {
+	Pane PaneID
+	// Born is set if floe started the pane's program in a sandbox, for the one in the pane By.
+	// Group is the pane where that began.
+	Born      bool
+	By, Group PaneID
+	// Run is the name of the run that the pane's window is in, and Gate the pane whose gate
+	// that run has, or 0 if that is Group.
+	Run  string
+	Gate PaneID
+	// Spoke is set while what is said of the agent in the pane may come from a sandbox.
+	Spoke bool
+	// Been is set once one has spoken there.
+	Been bool
 }
 
 // HeldSession is what a session remembers of its windows beyond how they show.
@@ -53,6 +72,8 @@ type HeldPane struct {
 // HeldJobs are the jobs with all that a restart forgets of them.
 type HeldJobs struct {
 	Jobs []Job
+	// Sandboxed is as Jobs.Sandboxed returns it.
+	Sandboxed []string
 	// Handed, LastTask, LastJob and Restored are as in Jobs.
 	Handed   map[PaneID]TaskID
 	LastTask TaskID
@@ -81,7 +102,7 @@ type HeldAgents struct {
 type HeldWindow struct {
 	Pane PaneID
 	// Shown is the agent as its window has it, and Behind how it is if that hides it.
-	Shown  Agent
+	Shown  HeldAgent
 	Behind *HeldRest
 	Screen *HeldScreen
 	// AtPrompt is set while the shell is at its prompt and no agent was heard of since.
@@ -120,7 +141,7 @@ type HeldKey struct {
 
 // HeldRest is an agent that shows as at work though it rests.
 type HeldRest struct {
-	Agent   Agent
+	Agent   HeldAgent
 	Awaited bool
 }
 
@@ -236,7 +257,7 @@ func (s *Server) TakeOver(h Handover, title string) error {
 	}
 	for _, w := range h.Agents.Windows {
 		if sess, ok := s.SessionForPane(w.Pane); ok {
-			sess.windows[sess.panes[w.Pane]].Agent = w.Shown
+			sess.windows[sess.panes[w.Pane]].Agent = w.Shown.Agent()
 		}
 	}
 	s.lastPane = h.LastPane
@@ -279,7 +300,7 @@ func (js *Jobs) HandOver() HeldJobs {
 			t.Agent, t.Round.Reviewer, t.Finder = t.Agent.placed(), t.Round.Reviewer.placed(), t.Finder.placed()
 		}
 	}
-	return HeldJobs{Jobs: jobs, Handed: maps.Clone(js.handed), LastTask: js.lastTask, LastJob: js.lastJob, Restored: js.restored}
+	return HeldJobs{Jobs: jobs, Sandboxed: js.Sandboxed(), Handed: maps.Clone(js.handed), LastTask: js.lastTask, LastJob: js.lastJob, Restored: js.restored}
 }
 
 func (p Party) placed() Party {
@@ -293,6 +314,7 @@ func (p Party) placed() Party {
 // on: each task stays as it is. Only the checks and reviews that were cut off begin again.
 // It returns the same reviewers as Restore.
 func (js *Jobs) TakeOver(held HeldJobs, now time.Time) []Party {
+	js.KeepSandboxed(held.Sandboxed)
 	reviewers := js.takeUp(held.Jobs)
 	js.lastTask, js.lastJob, js.restored = held.LastTask, held.LastJob, held.Restored
 	maps.Copy(js.handed, held.Handed)

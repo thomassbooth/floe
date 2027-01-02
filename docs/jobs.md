@@ -167,6 +167,65 @@ Only you and the job's leader can pause or resume it. A job that is over cannot 
 show` and the Jobs tab of `ctrl+b w` say that a job is paused, and whether by you or its leader. floe pauses none by itself. It stays paused when floe
 [restarts](#when-floe-restarts), and floe does nothing for it until you resume it.
 
+### Jobs in a sandbox
+
+A job is all inside one [sandbox](configuration.md#sandboxes) or all outside. It is in one if its file says
+`sandbox: true`, if it is applied by a program that is in a sandbox, or if the setting `sandbox` has agents start
+in one and you do not pass `--outside`.
+
+```sh
+floe job apply export.yaml            # in a sandbox if the file or your setting says so
+floe job apply export.yaml --outside  # outside, whatever the setting says
+```
+
+- **Everything of it runs inside:** the agents, the checks of its tasks and its criteria, also those before the
+  work, the commands of reviewers' findings and the reviewers themselves. A check that writes outside the project
+  fails to, as the agent's own commands do. The receipt and the proof say of each run that it was `in a sandbox`.
+- **floe does the groundwork itself.** The checks before the work, the worktrees and the reviewers' checkouts are
+  run and made by the server, not by whoever applies the file, as that may be a program in the sandbox. Each
+  worktree gets a sandbox run of its own, which is part of the same sandbox. A reviewer's checkout is a
+  worktree of the repository at no branch, so that the sandbox can read it. A reviewer that stays after a finding
+  gets the next commit in the same folder, made anew, as its sandbox reaches no other: what it left there is gone. git that floe runs on such folders
+  runs none of the repository's hooks, and goes into no repository that an agent made inside.
+- **It stays there under its name.** A job that is or ever was in a sandbox cannot be applied with `--outside`,
+  also after it was dropped and after floe restarts: what ran in there can have written its file. To run it
+  outside, read the file and apply it under another name. A job that began outside is never put in a sandbox
+  either.
+- **Nothing crosses the line.** An agent outside cannot lead a job that is in a sandbox, so `--lead` is refused
+  for one unless it is run from inside. An agent in a sandbox gives tasks only to windows of its own sandbox. A task
+  that is given from inside, or to an agent in a sandbox, has its check run in the sandbox whatever job it is
+  of, and such tasks count against a limit of their own, not yours.
+- **Applied from inside**, the job's folder has to be in the project of that sandbox, its worktrees are made
+  beside the repository as always, and the agent that applies it has to be one that floe started there: a sandbox
+  that you started by hand in your own shell cannot apply one.
+- **Without `fsb`**, or with one that is too old, nothing of the job starts and floe says what to install. It
+  never runs any of it outside instead.
+
+In a project where programs have run in a sandbox, a new job that would run outside is refused until you add
+`--outside`: its agents and checks would reach all that you can, and its file may have been written in there.
+floe asks that for the job's folder, for the folder of its file and for all folders above them, so it makes no
+difference where you apply the file from.
+
+For a job in a sandbox, the git that floe runs outside, to make worktrees and to tell what a task changed, runs no
+hook and none of the filters or merge drivers of the repository's config, fetches nothing that is missing, and takes
+no folder for a repository that has no `.git`. floe does not list what to switch off: it has the files written, and
+commits merged and compared, by git in an empty repository of its own that reads the objects of yours and no config
+but its own. Nor does any git write into your repository for such a job, as that runs hooks, since git 2.54 also those
+that a config names: floe writes the worktree and a new branch itself, and only asks git. A repository that keeps its
+branches as `reftable` gets no worktree for a sandbox. A worktree is so checked out as git holds the files, in full also where you have a sparse checkout: what
+Git LFS keeps is a pointer there. This needs git 2.45 or later. With an older one floe does not run git there, and says so.
+
+Which repository that is floe does not find out from the folder. It asks fsb, with `fsb --dry-run`, and works only in
+the repository that fsb reports for the root of the project: a `.git` file, a link or a `commondir` in a folder can be
+the work of what ran in a sandbox, and lead to another repository of yours. So a job in a sandbox gets a worktree, a
+branch or a reviewer's checkout only if the folder that you apply it in is the root of its project and fsb takes that
+for a repository of its own. In a folder below the root, in one that fsb takes for a plain folder, in a repository
+that lies in another, a submodule included, and in one that lies in a folder where programs have run in a sandbox,
+floe refuses and says why: apply the job at the root of its project, or
+leave out `worktree` and `review`. In the repository itself floe writes through no link, be it in the place of its
+worktrees, its branches or a folder of them. Nor does it look into a submodule that an agent fetches in its worktree,
+or into a repository that it makes there and commits as one: the files in it count as work that is not committed.
+
 ### When floe restarts
 
 This is for when the server ends, and the agents with it. When [a newer floe takes its
@@ -231,6 +290,7 @@ floe counted begins with the tasks and agents that it has. Tasks given without a
 | `criteria` | What has to hold in the end, each below its name: see [criteria](#criteria) | Only the `check` counts, if there is one |
 | `frozen` | A list of paths that no task may change, such as `[e2e/**, Makefile]`: see [what a task may change](#what-a-task-may-change) | Nothing is frozen |
 | `decisions` | A list of what is settled already. Every agent of the job is told: see [decisions](#decisions) | Nothing is told as settled |
+| `sandbox` | `true` to have all of the job in a [sandbox](#jobs-in-a-sandbox): its agents, its checks and its reviewers | As the setting `sandbox` says for agents, and in one if it is applied from inside one |
 | `tasks` | The tasks, each below its name | Allowed only with a `leader`, who then plans them |
 
 ## A task
@@ -938,6 +998,6 @@ and says what to do:
 line 7: the task "button" comes after "apo", which is no task in this file: correct the name, or add that task
 ```
 
-Fields it does not know, a field or a task that is there twice, tasks that wait for each
+Fields it does not know, a `sandbox` that is not `true` or `false`, a field or a task that is there twice, tasks that wait for each
 other, `decisions` that are no list of texts, `frozen` or `touches` without a worktree for the task or outside git, a `review` without a worktree for the task or outside git, YAML's anchors and types (`&name`, `*name`, `!type`) in place of a text, more than one document and files over
 1 MiB are all mistakes. If the YAML itself cannot be read, only the first is named.

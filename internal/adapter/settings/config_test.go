@@ -94,3 +94,18 @@ func TestReadConfig(t *testing.T) {
 		t.Errorf("errs = %v", errs)
 	}
 }
+
+func TestParseConfigReadsTheSettingsForSandboxes(t *testing.T) {
+	cfg, errs := ParseConfig("sandbox agents\nsandbox-gate off\nsandbox-clipboard on\nsandbox-program /opt/my tools/fsb\n")
+	if errs != nil || cfg.Sandbox != SandboxAgents || cfg.SandboxGate == nil || *cfg.SandboxGate || cfg.SandboxClipboard == nil || !*cfg.SandboxClipboard || cfg.SandboxProgram != "/opt/my tools/fsb" {
+		t.Fatalf("read %+v, %v", cfg, errs)
+	}
+	if cfg, errs := ParseConfig(""); errs != nil || cfg.Sandbox != "" || cfg.SandboxGate != nil || cfg.SandboxClipboard != nil || cfg.SandboxProgram != "" {
+		t.Errorf("a file that says nothing of sandboxes is read as %+v, %v", cfg, errs)
+	}
+	for _, line := range []string{"sandbox", "sandbox yes", "sandbox all agents", "sandbox-gate maybe", "sandbox-clipboard", "sandbox-program fsb", "sandbox-program"} {
+		if cfg, errs := ParseConfig(line + "\n"); len(errs) != 1 || cfg.Sandbox != "" || cfg.SandboxProgram != "" {
+			t.Errorf("%q is read as %+v, %v", line, cfg, errs)
+		}
+	}
+}

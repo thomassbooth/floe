@@ -14,6 +14,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
@@ -25,6 +26,7 @@ func example() State {
 	return State{
 		Release: "v1.0.0", Socket: "/run/floe/default.sock", Lock: 5, StateLock: -1, Listener: 7,
 		SessionsRefused: "permission denied", JobsRefused: "no space left on device",
+		Gates: []Gate{{Pane: 3, Path: "/run/floe/gates/a", Listener: 13}, {Pane: 9, Path: "/run/floe/gates/b", Listener: 14}},
 		Handover: domain.Handover{
 			Sessions: []domain.SavedSession{
 				{Name: "work", Area: domain.Rect{W: 80, H: 24}, Page: 1, Windows: []domain.SavedWindow{
@@ -38,7 +40,7 @@ func example() State {
 			Jobs: domain.HeldJobs{
 				Jobs: []domain.Job{{ID: 2, Name: "csv-export", Goal: "Export it", Told: true, Recovering: true, LeaderCut: true, Tasks: []domain.Task{{
 					ID: 4, Job: 2, Name: "api", Prompt: "Add it", State: domain.TaskWorking, Recovery: domain.CarriedOn, AgentSeen: true, AgentStarted: at(20),
-					Reminded: true, Untold: true, RetryAt: at(90), FailedTurns: 2, TurnFailure: "overloaded",
+					Reminded: true, Untold: true, RetryAt: at(90), FailedTurns: 2, TurnFailure: heard.Outside("overloaded"),
 				}}}},
 				Handed: map[domain.PaneID]domain.TaskID{9: 4}, LastTask: 6, LastJob: 3, Restored: at(10),
 				Envs: map[domain.JobID][]string{2: {"PATH=/bin"}},
@@ -59,8 +61,8 @@ func example() State {
 				Made: 3, Processes: []observed.Origin{who}, Ahead: time.Second,
 				Windows: []domain.HeldWindow{{
 					Pane:   9,
-					Shown:  domain.Agent{Kind: "robot", State: domain.AgentBlocked, Since: at(51), Message: "Which way?", About: "Fixing it", Question: question, AsksLeader: true, Subagents: []domain.Subagent{{ID: "k", Kind: "critic", State: domain.AgentWorking, Since: at(45)}}},
-					Behind: &domain.HeldRest{Agent: domain.Agent{Kind: "robot", State: domain.AgentIdle, Failed: true, Since: at(44)}, Awaited: true},
+					Shown:  domain.HeldAgent{Kind: "robot", State: domain.AgentBlocked, Since: at(51), Message: "Which way?", About: "Fixing it", Question: question, AsksLeader: true, Subagents: []domain.HeldSubagent{{ID: "k", Kind: "critic", State: domain.AgentWorking, Since: at(45)}}},
+					Behind: &domain.HeldRest{Agent: domain.HeldAgent{Kind: "robot", State: domain.AgentIdle, Failed: true, Since: at(44)}, Awaited: true},
 					Screen: &domain.HeldScreen{
 						Notice: domain.PaneNotice{Pane: 9, Kind: domain.NoticeAgent, Text: "robot", Agent: domain.AgentBlocked, Sure: true, Branch: "main", Path: "/src", Dialog: &domain.Dialog{Text: "Which way?", Rows: []domain.DialogRow{{Number: 1, Text: "Left"}}, Cursor: 1}, Conversation: "c1", Process: who.Process},
 						Was:    domain.AgentWorking, Since: at(52), Asked: at(53),
@@ -76,7 +78,8 @@ func example() State {
 				}},
 			},
 			Bells: []domain.PaneID{9}, LastPane: 12,
-			Panes: []domain.HeldPane{{ID: 3, State: []byte("three"), Terminal: 11}, {ID: 9, State: []byte{0, 1}, Terminal: 12}},
+			Panes:    []domain.HeldPane{{ID: 3, State: []byte("three"), Terminal: 11}, {ID: 9, State: []byte{0, 1}, Terminal: 12}},
+			Confined: []domain.HeldConfined{{Pane: 3, Spoke: true, Been: true}, {Pane: 9, Born: true, By: 3, Group: 3, Run: "floe-abc"}},
 		},
 	}
 }
@@ -117,7 +120,7 @@ func TestAStateComesBackFromAFileThatNobodyElseCanRead(t *testing.T) {
 			t.Fatalf("got\n%s\nwant\n%s", text(got), text(want))
 		}
 	}
-	if files := example().Files(); !reflect.DeepEqual(files, []int{5, 7, 11, 12}) {
+	if files := example().Files(); !reflect.DeepEqual(files, []int{5, 7, 11, 12, 13, 14}) {
 		t.Errorf("its files are %v", files)
 	}
 }
@@ -149,7 +152,16 @@ func TestStatesOfOlderVersionsAreRead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, err := decode(raw); err != nil || !same(got, example()) {
+		want := example()
+		if v < 2 {
+			want.Gates, want.Confined = nil, nil
+		}
+		for i := range want.Confined {
+			if v < 3 {
+				want.Confined[i].Run = ""
+			}
+		}
+		if got, err := decode(raw); err != nil || !same(got, want) {
 			t.Errorf("version %d comes back as %s, %v", v, text(got), err)
 		}
 	}

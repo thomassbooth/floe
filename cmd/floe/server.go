@@ -17,6 +17,7 @@ import (
 	"github.com/thomassbooth/floe/internal/adapter/handover"
 	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/adapter/remote"
+	"github.com/thomassbooth/floe/internal/adapter/sandbox"
 	"github.com/thomassbooth/floe/internal/adapter/settings"
 	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/adapter/store"
@@ -33,6 +34,10 @@ const insideEnv = "FLOE"
 // binEnv holds a path to the server's floe binary in every pane, so an agent's hooks
 // reach the server with a floe of the same build, also after an upgrade.
 const binEnv = "FLOE_BIN"
+
+// gateEnv holds the path of a pane's gate, by which floe reaches the server from inside a
+// sandbox. It counts only without insideEnv, which a sandbox must not pass on.
+const gateEnv = "FLOE_GATE"
 
 func runServer(args []string) error {
 	flags := flag.NewFlagSet("server", flag.ContinueOnError)
@@ -128,12 +133,25 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 	if err != nil {
 		return fmt.Errorf("find floe binary: %w", err)
 	}
+	// Where a session's first window opens if nobody names another folder.
+	startedIn, _ := os.Getwd()
+	gates := openGates(path, begun.from)
+	boxes := newSandboxes(gates, shell, exe)
+	boxes.adopt(begun.from)
 	host := terminal.NewHost(terminal.Options{
 		Shell:   shell,
 		Env:     []string{"TERM=xterm-256color", "COLORTERM=truecolor", insideEnv + "=" + path, binEnv + "=" + lastingPath(exe)},
 		PaneEnv: cli.PaneEnv,
+
+		PaneOpens:    gates.paneEnv,
+		PaneOver:     boxes.over,
+		Sandbox:      boxes.start,
+		MakesSandbox: boxes.makes,
+		HeldHead:     func(dir string) (string, bool) { return sandbox.HeadOf(sandboxProgram(), dir) },
+		Unboxed:      func(why string) []string { return []string{exe, "unboxed", shell, why} },
 	})
 	defer host.Close()
+	defer gates.shutdown()
 	processes := process.NewWatcher()
 	defer processes.Close()
 	checks := newChecks()
@@ -147,6 +165,9 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 		Checks:    checks,
 		MaxChecks: maxChecks(),
 		Worktrees: trees,
+		Sandbox:   boxes.runs,
+		Words:     cli.Words{},
+		StartedIn: startedIn,
 	}
 	if sessions != nil {
 		options.Store, options.Jobs = sessions, jobs
@@ -159,7 +180,9 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 		}
 	}
 	svc := service.New(host, options)
-	defer followConfig(host, svc)()
+	boxes.begin(host, svc)
+	gates.begin(func(pane domain.PaneID, peer int) remote.Confined { return boxes.confine(pane, peer) })
+	defer followConfig(host, svc, boxes)()
 
 	runCtx, stopRun := context.WithCancel(context.Background())
 	defer stopRun()
@@ -175,7 +198,7 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 	serveCtx, stopServing := context.WithCancel(context.Background())
 	defer stopServing()
 	srv := remote.NewServer(func() remote.LocalClient { return svc.Connect() }, func() ([]string, bool) { return survey(svc, host) }, recordAs("server"), build, release(), machine)
-	giving := giver{svc: svc, path: path, lock: lock, listener: listener, ends: ends, logs: logs, sessions: sessions, jobs: jobs}
+	giving := giver{svc: svc, path: path, lock: lock, listener: listener, ends: ends, logs: logs, sessions: sessions, jobs: jobs, gates: gates}
 	srv.OnHandOver(giving.handOver)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(serveCtx, listener) }()
@@ -249,7 +272,7 @@ func checksOf(conf settings.Config) int {
 
 // followConfig keeps the server to what floe.conf says of it, until the function
 // it returns is called. Clients tell the user of mistakes, which change nothing.
-func followConfig(host *terminal.Host, svc *service.Service) (stop func()) {
+func followConfig(host *terminal.Host, svc *service.Service, boxes *sandboxes) (stop func()) {
 	path, err := settings.ConfigPath()
 	if err != nil {
 		return func() {}
@@ -258,6 +281,7 @@ func followConfig(host *terminal.Host, svc *service.Service) (stop func()) {
 		if conf, errs := settings.ReadConfig(path); len(errs) == 0 {
 			host.NameAgents(conf.Agents, conf.NotAgents)
 			svc.LimitChecks(checksOf(conf))
+			boxes.follow(conf)
 		}
 	}
 	files := settings.Watch(settings.WatchInterval, path)
@@ -327,16 +351,17 @@ func openServerLog(path string) (*os.File, error) {
 func newTrees() *worktree.Git {
 	path, err := store.DefaultPath()
 	if err != nil {
-		return worktree.NewGit("")
+		return worktree.NewGit("", repositoryOf)
 	}
-	return worktree.NewGit(store.ScratchDir(path))
+	return worktree.NewGit(store.ScratchDir(path), repositoryOf)
 }
 
 // newChecks returns what runs the checks of tasks and jobs.
 func newChecks() *check.Runner {
 	opts := check.Options{
 		// They are in no window, whose agent they could pass for.
-		Unset: append(terminal.PaneOnly(), insideEnv, binEnv, cli.PaneEnv),
+		// Nor does a check in a sandbox get options for it that are not the user's own file.
+		Unset: append(terminal.PaneOnly(), insideEnv, binEnv, gateEnv, cli.PaneEnv, sandbox.OptionsEnv),
 		Limit: domain.MaxCheckTime,
 	}
 	// Without a place for it, what checks print is not kept, and they run all the same.

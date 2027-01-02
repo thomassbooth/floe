@@ -200,10 +200,10 @@ func agentDoing(a domain.Agent) string {
 	if a.AsksUser() || a.Failed {
 		return ""
 	}
-	if a.About == "" && a.Prompt != "" {
-		return "› " + a.Prompt
+	if !a.About.Any() && a.Prompt.Any() {
+		return "› " + a.Prompt.ForUser()
 	}
-	return a.About
+	return a.About.ForUser()
 }
 
 func agentName(w domain.WindowInfo) string {
@@ -293,7 +293,7 @@ func alertText(w domain.WindowInfo, machine string, full bool) string {
 	switch {
 	case w.Agent.Failed:
 		text := fmt.Sprintf("%s in %s failed", agentName(w), place)
-		why := w.Agent.Message
+		why := w.Agent.Message.ForUser()
 		if !full {
 			why = ansi.Truncate(why, maxAlertReason, "…")
 		}
@@ -311,8 +311,8 @@ func alertText(w domain.WindowInfo, machine string, full bool) string {
 		return fmt.Sprintf("%s in %s is done", agentName(w), place)
 	}
 	text := fmt.Sprintf("%s in %s needs you", agentName(w), place)
-	if full && w.Agent.Message != "" {
-		text += ": " + w.Agent.Message
+	if full && w.Agent.Message.Any() {
+		text += ": " + w.Agent.Message.ForUser()
 	}
 	return text
 }

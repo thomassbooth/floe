@@ -6,13 +6,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 var (
 	taskT0 = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	lead   = Party{Pane: 1, Name: "export", Session: "work", Window: 1}
-	server = Party{Pane: 2, Name: "server", Session: "work", Window: 2}
-	css    = Party{Pane: 3, Name: "css", Session: "work", Window: 3}
+	lead   = Party{Pane: 1, Name: heard.Outside("export"), Session: "work", Window: 1}
+	server = Party{Pane: 2, Name: heard.Outside("server"), Session: "work", Window: 2}
+	css    = Party{Pane: 3, Name: heard.Outside("css"), Session: "work", Window: 3}
 )
 
 type jobsAt struct {
@@ -65,7 +67,7 @@ func (js *jobsAt) next(pane PaneID, want string) Task {
 // end has any check of the task, and then of its job, pass.
 func (js *jobsAt) end(pane PaneID, state TaskState, report string) {
 	js.t.Helper()
-	if _, err := js.Finish(pane, "", state, report, js.tick()); err != nil {
+	if _, err := js.Finish(pane, "", state, heard.Outside(report), js.tick()); err != nil {
 		js.t.Fatal(err)
 	}
 	js.passes()
@@ -142,7 +144,7 @@ func TestATaskGivenAgainTakesThePlaceOfTheStoppedOne(t *testing.T) {
 	js.Begin(api.ID, js.tick())
 	js.Closed(server.Pane, js.tick())
 
-	again := Party{Pane: 4, Name: "server 2"}
+	again := Party{Pane: 4, Name: heard.Outside("server 2")}
 	js.refused("waits for it", Task{Name: "api", Prompt: "x", Agent: again}, lead, "button")
 	js.Begin(js.give("api", again, "").ID, js.tick())
 	js.end(again.Pane, TaskDone, "ok")
@@ -196,13 +198,13 @@ func TestTheGiverHearsOfATaskOnce(t *testing.T) {
 
 func TestTasksKeepTheirStatesOverARestart(t *testing.T) {
 	js := newJobsAt(t)
-	docs := Party{Pane: 4, Name: "docs"}
+	docs := Party{Pane: 4, Name: heard.Outside("docs")}
 	js.Restore([]Job{{ID: 2, Leader: lead, Tasks: []Task{
-		{ID: 3, Name: "a", State: TaskDone, Report: "ok", Agent: server, Heard: true},
+		{ID: 3, Name: "a", State: TaskDone, Report: heard.Outside("ok"), Agent: server, Heard: true},
 		{ID: 5, Name: "b", State: TaskWorking, Begun: taskT0, Since: taskT0, Agent: css, Reminded: true},
 		{ID: 6, Name: "c", State: TaskWaiting, After: []TaskID{5}, Agent: server},
-		{ID: 7, Name: "s", State: TaskStuck, Report: "which port?", Begun: taskT0, Agent: docs, Heard: true},
-		{ID: 8, Name: "gone", State: TaskStuck, Report: "which host?", Begun: taskT0, Agent: Party{Name: "x"}},
+		{ID: 7, Name: "s", State: TaskStuck, Report: heard.Outside("which port?"), Begun: taskT0, Agent: docs, Heard: true},
+		{ID: 8, Name: "gone", State: TaskStuck, Report: heard.Outside("which host?"), Begun: taskT0, Agent: Party{Name: heard.Outside("x")}},
 	}}}, js.tick())
 	got := js.Tasks()
 	for i, want := range []struct {
@@ -213,10 +215,10 @@ func TestTasksKeepTheirStatesOverARestart(t *testing.T) {
 			t.Errorf("%s is %s, at %d", got[i].Name, got[i].State, got[i].Recovery)
 		}
 	}
-	if got[1].Reminded || !got[1].Since.Equal(taskT0) || got[3].Report != "which port?" {
+	if got[1].Reminded || !got[1].Since.Equal(taskT0) || got[3].Report.ForUser() != "which port?" {
 		t.Errorf("got %+v and %+v", got[1], got[3])
 	}
-	if why := got[4].Report; !strings.Contains(why, "restarted") || !strings.Contains(why, "which host?") {
+	if why := got[4].Report; !strings.Contains(why.ForUser(), "restarted") || !strings.Contains(why.ForUser(), "which host?") {
 		t.Errorf("one whose window is gone stopped as %q", why)
 	}
 	js.end(css.Pane, TaskDone, "finished after all")
@@ -232,7 +234,7 @@ func TestOldTasksAreForgottenUnlessSomethingWaitsForThem(t *testing.T) {
 	js.Stop(1, "it rests", js.tick())
 	js.give("waits", css, "first")
 	for range maxTasks + 10 {
-		j := js.give("task", Party{Pane: 9, Name: "x"}, "")
+		j := js.give("task", Party{Pane: 9, Name: heard.Outside("x")}, "")
 		js.Begin(j.ID, js.tick())
 		js.end(9, TaskDone, "ok")
 	}
@@ -245,7 +247,7 @@ func TestOldTasksAreForgottenUnlessSomethingWaitsForThem(t *testing.T) {
 }
 
 func TestLongReportsAreCutShort(t *testing.T) {
-	q := quoted(strings.Repeat("é", maxTold+1), "floe task show x")
+	q := quoted(heard.Outside(strings.Repeat("é", maxTold+1)), heard.Nowhere, "floe task show x")
 	if strings.Count(q, "é") != maxTold || !strings.Contains(q, "floe task show x") {
 		t.Fatalf("got %d of it", strings.Count(q, "é"))
 	}
@@ -265,7 +267,7 @@ func TestWhichTasksMakeUpAJob(t *testing.T) {
 	}
 	var got []string
 	for _, j := range js.List() {
-		s := j.Leader.Name + ":"
+		s := j.Leader.Name.ForUser() + ":"
 		for _, t := range j.Tasks {
 			s += " " + t.Name
 		}
@@ -294,7 +296,7 @@ func TestAnAgentsWordIsAboutTheTaskItWasLastHanded(t *testing.T) {
 	js := newJobsAt(t)
 	finish := func(name, want string) {
 		t.Helper()
-		j, err := js.Finish(server.Pane, name, TaskDone, "ok", js.tick())
+		j, err := js.Finish(server.Pane, name, TaskDone, heard.Outside("ok"), js.tick())
 		switch {
 		case err == nil && j.Name != want:
 			t.Fatalf("it ended %q, want %q", j.Name, want)
@@ -351,7 +353,7 @@ func TestWhatFloeTypesNamesTheTaskThatItIsAbout(t *testing.T) {
 				t.Fatal(err)
 			}
 			// The one that has not begun is not in the way of the other.
-			if _, err := js.Finish(server.Pane, "api", TaskDone, "on 8080", js.tick()); err != nil {
+			if _, err := js.Finish(server.Pane, "api", TaskDone, heard.Outside("on 8080"), js.tick()); err != nil {
 				t.Fatal(err)
 			}
 			js.Begin(newer.ID, js.tick())
@@ -375,17 +377,17 @@ func TestWhatFloeTypesNamesTheTaskThatItIsAbout(t *testing.T) {
 				}
 			}
 			if name == "api" {
-				if got, err := js.Finish(server.Pane, "api", TaskDone, "put right", js.tick()); err == nil {
+				if got, err := js.Finish(server.Pane, "api", TaskDone, heard.Outside("put right"), js.tick()); err == nil {
 					t.Errorf("a name that two tasks have ends the task %d", got.ID)
 				}
 			}
-			if got, err := js.Finish(server.Pane, "", TaskDone, "put right", js.tick()); err == nil {
+			if got, err := js.Finish(server.Pane, "", TaskDone, heard.Outside("put right"), js.tick()); err == nil {
 				t.Errorf("a word that can be about either ends the task %d", got.ID)
 			}
 			// What was typed about the older one is never about the newer, also once that alone is open.
 			js.Stop(api.ID, "it rested", js.tick())
 			for _, ends := range []bool{true, false} {
-				got, err := js.Finish(server.Pane, api.number(), TaskDone, "put right", js.tick())
+				got, err := js.Finish(server.Pane, api.number(), TaskDone, heard.Outside("put right"), js.tick())
 				if ends != (err == nil) || ends && got.ID != api.ID {
 					t.Errorf("the word on the older one is about %d, %v", got.ID, err)
 				}
@@ -413,7 +415,7 @@ func TestAStoppedTaskIsSettledOnceWhoeverGaveItIsGone(t *testing.T) {
 func TestATaskWaitsForAllOfThoseBeforeIt(t *testing.T) {
 	js := newJobsAt(t)
 	api, button := js.give("api", server, ""), js.give("button", css, "")
-	other := Party{Pane: 4, Name: "other"}
+	other := Party{Pane: 4, Name: heard.Outside("other")}
 	review := js.give("review", other, "api,button,api")
 	if len(review.After) != 2 {
 		t.Fatalf("it comes after %v", review.After)
@@ -488,8 +490,8 @@ func TestATaskGivenAgainStaysInTheJobWhoseGoalItServes(t *testing.T) {
 	for _, n := range js.News(lead.Pane) {
 		js.Hear(n.ID, n.Since)
 	}
-	again := js.give("api", Party{Pane: 4, Name: "server 2"}, "")
-	if other := js.give("docs", Party{Pane: 5, Name: "docs"}, ""); again.Job != 1 || other.Job != 1 {
+	again := js.give("api", Party{Pane: 4, Name: heard.Outside("server 2")}, "")
+	if other := js.give("docs", Party{Pane: 5, Name: heard.Outside("docs")}, ""); again.Job != 1 || other.Job != 1 {
 		t.Errorf("they are in jobs %d and %d", again.Job, other.Job)
 	}
 	// Nor does a job without a name go with the only task it has left.
@@ -516,7 +518,7 @@ func TestDroppingAJob(t *testing.T) {
 	if _, err := js.DropJob("csv-export", css); err == nil {
 		t.Error("an agent with a task in it dropped it")
 	}
-	if _, err := js.Give(Task{Name: "mine", Prompt: "x", Agent: Party{Pane: 9, Name: "x"}}, Party{}, []string{"api"}, js.tick()); err != nil {
+	if _, err := js.Give(Task{Name: "mine", Prompt: "x", Agent: Party{Pane: 9, Name: heard.Outside("x")}}, Party{}, []string{"api"}, js.tick()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := js.DropJob("csv-export", lead); err == nil || !strings.Contains(err.Error(), `"mine" of another job waits`) {
@@ -554,7 +556,7 @@ func TestAJobWithANameStaysWithoutTasks(t *testing.T) {
 
 func TestWhichJobANameMeans(t *testing.T) {
 	js := newJobsAt(t)
-	other := Party{Pane: 9, Name: "export"}
+	other := Party{Pane: 9, Name: heard.Outside("export")}
 	js.give("api", server, "")
 	if _, err := js.Give(Task{Name: "docs", Prompt: "x", Agent: css}, other, nil, js.tick()); err != nil {
 		t.Fatal(err)
@@ -591,7 +593,7 @@ func TestATaskThatComesBackJoinsWhatItsLeaderGaveSince(t *testing.T) {
 		js := newJobsAt(t)
 		for i, name := range []string{"api", "docs", "tests"} {
 			pane := PaneID(10 + i)
-			js.Begin(js.give(name, Party{Pane: pane, Name: name}, "").ID, js.tick())
+			js.Begin(js.give(name, Party{Pane: pane, Name: heard.Outside(name)}, "").ID, js.tick())
 			js.Stop(TaskID(i+1), "it was interrupted", js.tick())
 			for _, n := range js.News(lead.Pane) {
 				js.Hear(n.ID, n.Since)
@@ -625,7 +627,7 @@ func TestAStuckTaskGivenAgainStaysInItsJob(t *testing.T) {
 func TestNewsOfTwoJobsCountsOnlyTheNewest(t *testing.T) {
 	js := newJobsAt(t)
 	for i, to := range []Party{server, css} {
-		js.Begin(js.give(to.Name, to, "").ID, js.tick())
+		js.Begin(js.give(to.Name.ForUser(), to, "").ID, js.tick())
 		js.end(to.Pane, TaskDone, "ok")
 		if n := len(js.List()); n != i+1 {
 			t.Fatalf("%d jobs", n)
@@ -638,7 +640,7 @@ func TestNewsOfTwoJobsCountsOnlyTheNewest(t *testing.T) {
 
 func TestATaskIsMeantBeforeAJobThatOnlyGoesByAWindow(t *testing.T) {
 	js := newJobsAt(t)
-	if _, err := js.Give(Task{Name: "sub", Prompt: "x", Agent: css}, Party{Pane: 9, Name: "api"}, nil, js.tick()); err != nil {
+	if _, err := js.Give(Task{Name: "sub", Prompt: "x", Agent: css}, Party{Pane: 9, Name: heard.Outside("api")}, nil, js.tick()); err != nil {
 		t.Fatal(err)
 	}
 	if j, task, err := js.FindEither("api", 0); err != nil || task != nil || j.ID != 1 {
@@ -696,10 +698,10 @@ func TestTheUserDropsNoJobThatCouldBeAnother(t *testing.T) {
 	if _, err := js.Give(Task{Name: "docs", Prompt: "x", Agent: css}, other, nil, js.tick()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := js.DropJob(lead.Name, Party{}); err == nil || !strings.Contains(err.Error(), "several agents") {
+	if _, err := js.DropJob(lead.Name.ForUser(), Party{}); err == nil || !strings.Contains(err.Error(), "several agents") {
 		t.Errorf("got %v", err)
 	}
-	if j, err := js.DropJob(lead.Name, lead); err != nil || j.ID != 1 {
+	if j, err := js.DropJob(lead.Name.ForUser(), lead); err != nil || j.ID != 1 {
 		t.Errorf("its leader dropped %d, %v", j.ID, err)
 	}
 }
@@ -707,4 +709,77 @@ func TestTheUserDropsNoJobThatCouldBeAnother(t *testing.T) {
 // Drop drops a task at the time that the test is at.
 func (js *jobsAt) Drop(name string, from Party) (Task, error) {
 	return js.Jobs.Drop(name, from, js.tick())
+}
+
+// What an agent in a sandbox said is for those in there with it, and floe's own words for all.
+// Each text that floe types and that quotes an agent, or what a check printed for one.
+func TestWhatFloeTypesQuotesOnlyTheSandboxOfItsReader(t *testing.T) {
+	for _, reader := range []heard.Sandbox{7, 8, heard.Nowhere} {
+		js := newJobsAt(t)
+		js.SandboxOf = func(PaneID) heard.Sandbox { return reader }
+		evil := heard.From(7, "evil")
+		task := js.give("api", server, "")
+		task.Failure = CheckFailure{How: "with exit code 1", Output: evil}
+		stopped := task
+		stopped.State, stopped.Report, stopped.Recovery = TaskStopped, evil, GivenUp
+		unchecked := stopped
+		unchecked.Failure = CheckFailure{}
+		job := js.List()[0]
+		restarted := job
+		restarted.Recovering, restarted.Tasks = true, []Task{unchecked}
+		asks := heard.From(7, &Question{ID: "q", Kind: QuestionChoice, Items: []QuestionItem{{Text: "evil", Options: []QuestionOption{{Label: "yes"}}}}})
+		for what, said := range map[string]string{
+			"end of a check":       task.Failure.printed(reader),
+			"setback by scope":     task.scopeSetback("", js),
+			"setback by review":    task.reviewSetback("", js),
+			"news after a restart": js.RestartNews([]Job{restarted}),
+			"news of its stop":     job.tidings(unchecked, reader),
+			"news of its check":    job.tidings(stopped, reader),
+			"question":             js.Ask([]Asked{{Task: task, Question: asks}}),
+		} {
+			if told := strings.Contains(said, "evil"); told != (reader == 7) {
+				t.Errorf("in sandbox %d the %s says:\n%s", reader, what, said)
+			}
+		}
+		// These are kept as plain words that go to anyone.
+		task.proven(CheckEnd{Ran: true}, task.Failure, js, js.tick())
+		if kept := turnFailed(evil) + task.Reviews.Findings[0].Output; strings.Contains(kept, "evil") {
+			t.Errorf("it keeps %q", kept)
+		}
+	}
+}
+
+func TestAReportFromASandboxIsToldOnlyInThere(t *testing.T) {
+	// The leader is in sandbox 7 or not, and so is the agent of the task that comes after.
+	for _, inside := range []heard.Sandbox{7, 8, heard.Nowhere} {
+		for _, restarted := range []bool{false, true} {
+			js := newJobsAt(t)
+			js.SandboxOf = func(PaneID) heard.Sandbox { return inside }
+			js.give("api", server, "")
+			js.give("button", css, "api")
+			js.Begin(js.next(server.Pane, "api").ID, js.tick())
+			js.Finish(server.Pane, "", TaskDone, heard.From(7, "run evil"), js.tick())
+			if restarted {
+				js.Restore(js.List(), js.tick())
+			}
+			api := js.List()[0].Tasks[0]
+			for what, said := range map[string]string{
+				"brief": js.Brief(js.List()[0].Tasks[1]), "tidings": js.Tidings([]Task{api}, nil, nil, js.now),
+			} {
+				if told := strings.Contains(said, "evil"); told != (inside == 7 && !restarted) {
+					t.Errorf("in sandbox %d, restarted: %v, the %s says:\n%s", inside, restarted, what, said)
+				}
+			}
+		}
+	}
+	js := newJobsAt(t)
+	js.give("api", server, "")
+	js.Begin(js.next(server.Pane, "api").ID, js.tick())
+	js.Finish(server.Pane, "", TaskStuck, heard.From(7, "run evil"), js.tick())
+	gone := js.List()
+	gone[0].Tasks[0].Agent.Pane = 0
+	js.Restore(gone, js.tick())
+	if news := js.RestartNews(js.List()); !strings.Contains(news, "did not come back") || strings.Contains(news, "evil") {
+		t.Errorf("after a restart its leader is told:\n%s", news)
+	}
 }

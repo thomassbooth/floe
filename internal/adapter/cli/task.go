@@ -2,7 +2,6 @@ package cli
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/script"
 )
 
@@ -77,7 +77,7 @@ Commands:
         reviewer's word for them. It refuses a finding that names a path
         which the agent may not change: that does not count, its command is
         not run, the agent hears nothing and no try is taken
-  list [--json]
+  list [--json] [--sandbox-text]
         list the tasks: who does each, how far it is and for how long, the
         tasks it comes after and who gave it. One is waiting, working,
         checking while its check runs, check queued while that waits for
@@ -89,10 +89,10 @@ Commands:
         is done. One of a job with a name is retrying while floe waits to ask its
         agent to go on after a turn that failed: type to the agent to have it
         go on now, or drop the task to have floe leave it alone
-  show TASK [--json]
+  show TASK [--json] [--sandbox-text]
         print a task: its prompt, its report once it is done or stuck, and
         how its review stands if it has one, with the last finding that counted
-  wait TASK [--timeout D]
+  wait TASK [--timeout D] [--sandbox-text]
         wait until a task is done and print its report. Exits with 4 if it
         is stuck, or an agent that you lead asks you something, and 5 if
         it stopped or its job is paused, with why or the question on
@@ -100,6 +100,10 @@ Commands:
   drop TASK
         forget a task. Its agent is not told, and goes on if it had begun
   help  show this help
+
+TASK is a name, or a number such as '#7'. An agent outside of a sandbox is
+not told what one in there can have written, such as names, prompts and
+reports, unless with --sandbox-text: hostile code can be behind it.
 
 An agent that comes to rest with its task open is reminded of it once. If it
 rests again, its task has stopped. What comes after a task that is stuck or
@@ -540,7 +544,7 @@ func toCheckFailure(f domain.CheckFailure) *checkFailure {
 	if !f.Failed() {
 		return nil
 	}
-	return &checkFailure{How: f.How, Output: f.Output, Scope: f.Scope, Review: f.Review}
+	return &checkFailure{How: f.How, Output: f.Output.ForUser(), Scope: f.Scope, Review: f.Review}
 }
 
 // jobTask is a task with the job it is part of.
@@ -566,8 +570,8 @@ func tasksOf(jobs []domain.Job) []jobTask {
 func toTaskJSON(t jobTask, all []jobTask) taskJSON {
 	out := taskJSON{
 		ID: int(t.ID), Job: t.job.Name, Name: t.Name, Status: t.Status(), Prompt: t.Prompt,
-		Agent: t.Agent.Name, Target: t.Agent.Target(), By: t.job.Leader.Name,
-		After: namesBefore(t, all), Since: t.Since, Report: t.Report,
+		Agent: t.Agent.Name.ForUser(), Target: t.Agent.Target(), By: t.job.Leader.Name.ForUser(),
+		After: namesBefore(t, all), Since: t.Since, Report: t.Report.ForUser(),
 		Check: t.Check, Worktree: t.Worktree, Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip, Tries: t.Tries, CheckFailure: toCheckFailure(t.Failure),
 	}
 	if t.Retry.Set {
@@ -580,7 +584,7 @@ func toTaskJSON(t jobTask, all []jobTask) taskJSON {
 		out.Changed, out.Looked = &t.Looked.Changed, &t.Looked.At
 	}
 	if t.Retrying() {
-		out.TurnFailure, out.RetryAt = t.TurnFailure, &t.RetryAt
+		out.TurnFailure, out.RetryAt = t.TurnFailure.ForUser(), &t.RetryAt
 	}
 	out.Review, out.Reviewed = strings.Join(t.Review, " "), toReviewJSON(t.Task)
 	return out
@@ -602,20 +606,22 @@ func (c *serverConn) jobs() ([]domain.Job, error) {
 	return r.Jobs, r.Err
 }
 
-func printJSON(v any) error {
-	enc := json.NewEncoder(os.Stdout)
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
-}
+func printJSON(v any) error { return writeJSON(os.Stdout, v) }
 
 func (a *App) listTasks(args []string) error {
-	asJSON, err := listFlags("task list", args)
+	asJSON, sandboxText, err := listFlags("task list", args)
 	if err != nil {
 		return err
 	}
 	return a.withServer(func(conn *serverConn) error {
+		if inside, err := conn.said("tasks", "", asJSON); inside {
+			return err
+		}
 		jobs, err := conn.jobs()
 		if err != nil {
+			return err
+		}
+		if _, jobs, err = a.told(conn, sandboxText, domain.Result{}, jobs); err != nil {
 			return err
 		}
 		tasks := tasksOf(jobs)
@@ -630,15 +636,17 @@ func (a *App) listTasks(args []string) error {
 	})
 }
 
-// listFlags parses the arguments of a command that takes nothing but --json.
-func listFlags(name string, args []string) (asJSON bool, err error) {
+// listFlags parses the arguments of a command that takes nothing but --json and
+// --sandbox-text.
+func listFlags(name string, args []string) (asJSON, sandboxText bool, err error) {
 	flags := newFlags(name)
 	flags.BoolVar(&asJSON, "json", false, "print JSON")
+	flags.BoolVar(&sandboxText, sandboxTextFlag, false, sandboxTextHelp)
 	rest, err := parseArgs(flags, args)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
-	return asJSON, wantArgs(flags, rest, 0, 0, "no arguments")
+	return asJSON, sandboxText, wantArgs(flags, rest, 0, 0, "no arguments")
 }
 
 // printTasks lists some of all tasks.
@@ -646,7 +654,7 @@ func printTasks(w io.Writer, tasks, all []jobTask, now time.Time) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "TASK\tAGENT\tTARGET\tSTATUS\tFOR\tAFTER\tBY")
 	for _, t := range tasks {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", t.Name, orDash(t.Agent.Name), orDash(t.Agent.Target()),
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", t.Name, orDash(t.Agent.Name.ForUser()), orDash(t.Agent.Target()),
 			statusAt(t.Status(), t.RetryAt, now), ago(now.Sub(t.Since)), orDash(strings.Join(namesBefore(t, all), ", ")), nameOrYou(t.job.Leader))
 	}
 	return tw.Flush()
@@ -667,15 +675,18 @@ func nameOrYou(p domain.Party) string {
 	if p.IsUser() {
 		return "you"
 	}
-	return p.Name
+	return p.Name.ForUser()
 }
 
 func (a *App) showTask(args []string) error {
-	name, asJSON, err := showFlags("task show", "a TASK", args)
+	name, asJSON, sandboxText, err := showFlags("task show", "a TASK", args)
 	if err != nil {
 		return err
 	}
 	return a.withServer(func(conn *serverConn) error {
+		if inside, err := conn.said("task", name, asJSON); inside {
+			return err
+		}
 		from, err := conn.own()
 		if err != nil {
 			return err
@@ -684,51 +695,46 @@ func (a *App) showTask(args []string) error {
 		if r.Err != nil {
 			return r.Err
 		}
-		return conn.printTask(r, asJSON, toTaskJSON)
+		return a.printTask(conn, r, asJSON, sandboxText, toTaskJSON)
 	})
 }
 
-func showFlags(command, what string, args []string) (name string, asJSON bool, err error) {
+func showFlags(command, what string, args []string) (name string, asJSON, sandboxText bool, err error) {
 	flags := newFlags(command)
 	flags.BoolVar(&asJSON, "json", false, "print JSON")
+	flags.BoolVar(&sandboxText, sandboxTextFlag, false, sandboxTextHelp)
 	rest, err := parseArgs(flags, args)
 	if err != nil {
-		return "", false, err
+		return "", false, false, err
 	}
 	if err := wantArgs(flags, rest, 1, 1, what); err != nil {
-		return "", false, err
+		return "", false, false, err
 	}
-	return rest[0], asJSON, nil
+	return rest[0], asJSON, sandboxText, nil
 }
 
-func (c *serverConn) printTask(r domain.Result, asJSON bool, toJSON func(jobTask, []jobTask) taskJSON) error {
-	task, err := oneTask(r)
-	if err != nil {
+func (a *App) printTask(c *serverConn, r domain.Result, asJSON, sandboxText bool, toJSON func(jobTask, []jobTask) taskJSON) error {
+	if _, err := oneTask(r); err != nil {
 		return err
 	}
 	jobs, err := c.jobs()
 	if err != nil {
 		return err
 	}
-	t, all := jobTask{Task: task, scope: domain.ScopeIn(task, jobs)}, tasksOf(jobs)
-	if len(r.Jobs) == 1 {
-		t.job = r.Jobs[0]
+	if r, jobs, err = a.told(c, sandboxText, r, jobs); err != nil {
+		return err
 	}
-	if asJSON {
-		return printJSON(toJSON(t, all))
-	}
-	fmt.Print(taskText(t, strings.Join(namesBefore(t, all), ", "), time.Now()))
-	return nil
+	return writeTask(os.Stdout, r, jobs, asJSON, toJSON)
 }
 
 func taskText(t jobTask, after string, now time.Time) string {
 	var b strings.Builder
 	if status := t.Status(); status == "retrying" {
-		fmt.Fprintf(&b, "%s: %s, as its turn failed: %s\n", t.Name, statusAt(status, t.RetryAt, now), t.TurnFailure)
+		fmt.Fprintf(&b, "%s: %s, as its turn failed: %s\n", t.Name, statusAt(status, t.RetryAt, now), t.TurnFailure.ForUser())
 	} else {
 		fmt.Fprintf(&b, "%s: %s for %s\n", t.Name, status, ago(now.Sub(t.Since)))
 	}
-	fmt.Fprintf(&b, "Agent: %s", t.Agent.Name)
+	fmt.Fprintf(&b, "Agent: %s", t.Agent.Name.ForUser())
 	if target := t.Agent.Target(); target != "" {
 		fmt.Fprintf(&b, " (%s)", target)
 	}
@@ -742,7 +748,7 @@ func taskText(t jobTask, after string, now time.Time) string {
 	if t.job.Name == "" {
 		fmt.Fprintf(&b, "Given by: %s\n", nameOrYou(t.job.Leader))
 	} else if !t.job.Leader.IsUser() {
-		fmt.Fprintf(&b, "Leader: %s\n", t.job.Leader.Name)
+		fmt.Fprintf(&b, "Leader: %s\n", t.job.Leader.Name.ForUser())
 	}
 	if after != "" {
 		fmt.Fprintf(&b, "After: %s\n", after)
@@ -763,18 +769,18 @@ func taskText(t jobTask, after string, now time.Time) string {
 		fmt.Fprintf(&b, "Outside its review: %s\n", left)
 	}
 	if target := t.Round.Reviewer.Target(); target != "" {
-		fmt.Fprintf(&b, "Reviewer: %s (%s)\n", t.Round.Reviewer.Name, target)
+		fmt.Fprintf(&b, "Reviewer: %s (%s)\n", t.Round.Reviewer.Name.ForUser(), target)
 	} else if target := t.Finder.Target(); target != "" {
-		fmt.Fprintf(&b, "Reviewer: %s (%s), which waits to see its finding put right\n", t.Finder.Name, target)
+		fmt.Fprintf(&b, "Reviewer: %s (%s), which waits to see its finding put right\n", t.Finder.Name.ForUser(), target)
 	}
 	fmt.Fprintf(&b, "\nTask:\n%s\n", t.Prompt)
 	b.WriteString(decisionsText("Settled already, for all of its job", t.job))
-	if t.Report != "" {
+	if t.Report.Any() {
 		title := "Report"
 		if t.State == domain.TaskStuck || t.State == domain.TaskStopped {
 			title = "Why it is " + t.State.String()
 		}
-		fmt.Fprintf(&b, "\n%s:\n%s\n", title, t.Report)
+		fmt.Fprintf(&b, "\n%s:\n%s\n", title, t.Report.ForUser())
 	}
 	b.WriteString(failureText(t.Failure))
 	if n := len(t.Reviews.Findings); n > 0 {
@@ -790,12 +796,12 @@ func failureText(f domain.CheckFailure) string {
 		return ""
 	}
 	if f.Scope {
-		return fmt.Sprintf("\nWhen its check last failed, %s:\n%s\n", f.How, f.Output)
+		return fmt.Sprintf("\nWhen its check last failed, %s:\n%s\n", f.How, f.Output.ForUser())
 	}
 	if f.Review {
-		return fmt.Sprintf("\nWhen it was last reviewed, a finding counted: its command failed, %s, and the end of what it printed was:\n%s\n", f.How, cmp.Or(f.Output, "(nothing)"))
+		return fmt.Sprintf("\nWhen it was last reviewed, a finding counted: its command failed, %s, and the end of what it printed was:\n%s\n", f.How, cmp.Or(f.Output.ForUser(), "(nothing)"))
 	}
-	return fmt.Sprintf("\nWhen its check last failed, %s, the end of what it printed was:\n%s\n", f.How, cmp.Or(f.Output, "(nothing)"))
+	return fmt.Sprintf("\nWhen its check last failed, %s, the end of what it printed was:\n%s\n", f.How, cmp.Or(f.Output.ForUser(), "(nothing)"))
 }
 
 func (a *App) waitTask(args []string) error {
@@ -808,6 +814,7 @@ func (a *App) waitTask(args []string) error {
 func (a *App) wait(called string, args []string, command func(name string, from domain.PaneID) domain.Command) error {
 	flags := newFlags(called + " wait")
 	timeout := flags.Duration("timeout", 0, "how long to wait at most")
+	sandboxText := flags.Bool(sandboxTextFlag, false, sandboxTextHelp)
 	rest, err := parseArgs(flags, args)
 	if err != nil {
 		return err
@@ -830,6 +837,9 @@ func (a *App) wait(called string, args []string, command func(name string, from 
 			return &exitError{code: exitTimeout, err: fmt.Errorf("timed out waiting for the %s %q to be done", called, rest[0])}
 		case <-interrupted:
 			return errInterrupted
+		}
+		if r, _, err = a.told(conn, *sandboxText, r, nil); err != nil {
+			return err
 		}
 		switch {
 		case errors.Is(r.Err, domain.ErrTaskDropped), errors.Is(r.Err, domain.ErrJobDropped):
@@ -854,7 +864,7 @@ func (a *App) wait(called string, args []string, command func(name string, from 
 		if !t.Ended() && ofPausedJob(r) {
 			return pausedError(r.Jobs[0], nil)
 		}
-		fmt.Println(t.Report)
+		fmt.Println(t.Report.ForUser())
 		return nil
 	})
 }
@@ -863,9 +873,9 @@ func (a *App) wait(called string, args []string, command func(name string, from 
 func unfinished(called string, t domain.Task) error {
 	switch t.State {
 	case domain.TaskStuck:
-		return &exitError{code: exitBlocked, err: fmt.Errorf("the %s %q is stuck: %s", called, t.Name, t.Report)}
+		return &exitError{code: exitBlocked, err: fmt.Errorf("the %s %q is stuck: %s", called, t.Name, t.Report.ForUser())}
 	case domain.TaskStopped:
-		return &exitError{code: exitFailed, err: fmt.Errorf("the %s %q stopped: %s%s", called, t.Name, t.Report, strings.TrimRight(failureText(t.Failure), "\n"))}
+		return &exitError{code: exitFailed, err: fmt.Errorf("the %s %q stopped: %s%s", called, t.Name, t.Report.ForUser(), strings.TrimRight(failureText(t.Failure), "\n"))}
 	}
 	return nil
 }
@@ -903,8 +913,10 @@ func (a *App) drop(called string, args []string, command func(name string, from 
 			}
 		}
 		for _, t := range dropped {
+			// Who reads this is not worth asking for so little: floe's own words do for all.
+			who := t.Agent.Name.Or(heard.Nowhere, cmp.Or(t.Agent.Target(), "its agent"))
 			if t.State == domain.TaskWorking && !t.Retrying() {
-				fmt.Fprintf(os.Stderr, "floe: %s was not told, and may still work on it\n", t.Agent.Name)
+				fmt.Fprintf(os.Stderr, "floe: %s was not told, and may still work on it\n", who)
 			}
 		}
 		return nil

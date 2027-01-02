@@ -33,9 +33,9 @@ var copilot = Harness{
 	SettingsPath: func(getenv func(string) string) (string, error) {
 		return below(getenv, "COPILOT_HOME", ".copilot", "hooks")
 	},
-	Install:   copilotFiles.install,
-	Uninstall: copilotFiles.uninstall,
-	Status:    copilotFiles.status,
+	install:   copilotFiles.install,
+	uninstall: copilotFiles.uninstall,
+	status:    copilotFiles.status,
 	Installed: `Copilot CLI in a floe window now tells floe what it does, from its next start.
 Outside floe the hooks do nothing.
 `,

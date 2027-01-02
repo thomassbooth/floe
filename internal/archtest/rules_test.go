@@ -51,6 +51,7 @@ var rules = map[string]rule{
 	"internal/harness":    {layer: base, says: "which agents floe knows"},
 
 	"internal/agent": {layer: model, says: "what agents are"},
+	"internal/heard": {layer: model, says: "what an agent says, and the sandbox it may come from"},
 	"internal/observed": {layer: model, says: "the words for what is seen of agents", sideways: map[string]string{
 		"internal/agent": "what is seen is said in terms of what agents are",
 	}},
@@ -59,9 +60,11 @@ var rules = map[string]rule{
 		"internal/observed": "it takes in what is seen",
 	}},
 	"internal/domain": {layer: model, says: "sessions, pages, windows, jobs, commands, events", sideways: map[string]string{
+		"internal/heard":    "what agents say is kept with the sandbox it may come from",
 		"internal/observed": "a command brings what a hook saw",
 	}},
 
+	"internal/gate":        {layer: translators, says: "messages between a sandbox and the server"},
 	"internal/input":       {layer: translators, says: "keys", imports: []string{"internal/domain"}},
 	"internal/protocol":    {layer: translators, says: "messages between client and server", imports: []string{"internal/domain", "internal/observed", "internal/stage"}},
 	"internal/observe":     {layer: translators, says: "events told in floe's own words", imports: []string{"internal/agent", "internal/domain", "internal/observed"}},
@@ -71,21 +74,22 @@ var rules = map[string]rule{
 	}},
 
 	"internal/service": {layer: service, says: "the actor and its ports", imports: []string{
-		"internal/agent", "internal/agentscreen", "internal/domain", "internal/lifecycle", "internal/observed", "internal/queue", "internal/stage",
+		"internal/agent", "internal/agentscreen", "internal/domain", "internal/gate", "internal/heard", "internal/lifecycle", "internal/observed",
+		"internal/queue", "internal/script", "internal/stage",
 	}},
 
-	"internal/adapter/check": {layer: adapters, says: "the checks of tasks and jobs", imports: []string{"internal/domain", "internal/observed", "internal/queue"}, sideways: map[string]string{
+	"internal/adapter/check": {layer: adapters, says: "the checks of tasks and jobs", imports: []string{"internal/domain", "internal/heard", "internal/observed", "internal/queue"}, sideways: map[string]string{
 		"internal/adapter/process": "ending a check ends what it started",
 	}},
 	"internal/adapter/cli": {layer: adapters, says: "commands for scripts and agents", imports: []string{
-		"internal/agent", "internal/domain", "internal/harness", "internal/input", "internal/observe", "internal/observed", "internal/script", "internal/stage",
+		"internal/agent", "internal/domain", "internal/harness", "internal/heard", "internal/input", "internal/observe", "internal/observed", "internal/script", "internal/stage",
 	}, sideways: map[string]string{
 		"internal/adapter/hooks":    "floe agent installs and reads hooks",
 		"internal/adapter/jobfile":  "floe job reads the files of jobs",
 		"internal/adapter/process":  "a hook is told apart by the processes above it",
 		"internal/adapter/worktree": "floe job makes the worktrees of its tasks",
 	}},
-	"internal/adapter/handover": {layer: adapters, says: "a newer floe in the server's place", imports: []string{"internal/domain"}, sideways: map[string]string{
+	"internal/adapter/handover": {layer: adapters, says: "a newer floe in the server's place", imports: []string{"internal/domain", "internal/heard"}, sideways: map[string]string{
 		"internal/adapter/store": "sessions and jobs are handed over in the format they are saved in",
 	}},
 	"internal/adapter/hooks":   {layer: adapters, says: "what agents report by", imports: []string{"internal/agent", "internal/atomicfile", "internal/domain", "internal/harness", "internal/observed"}},
@@ -96,15 +100,20 @@ var rules = map[string]rule{
 		"internal/adapter/settings": "saved machines are kept and watched as settings are",
 		"internal/adapter/ssh":      "machines are reached over ssh",
 	}},
-	"internal/adapter/opener":   {layer: adapters, says: "links on the desktop"},
-	"internal/adapter/process":  {layer: adapters, says: "which processes run, and when they end", imports: []string{"internal/observed", "internal/queue"}, libraries: []string{"golang.org/x/sys/unix"}},
-	"internal/adapter/profile":  {layer: adapters, says: "recording profiles", imports: []string{"internal/stage"}},
-	"internal/adapter/release":  {layer: adapters, says: "downloads of floe"},
-	"internal/adapter/remote":   {layer: adapters, says: "client and server over a connection", imports: []string{"internal/domain", "internal/protocol", "internal/queue", "internal/stage"}},
+	"internal/adapter/opener":  {layer: adapters, says: "links on the desktop"},
+	"internal/adapter/process": {layer: adapters, says: "which processes run, and when they end", imports: []string{"internal/observed", "internal/queue"}, libraries: []string{"golang.org/x/sys/unix"}},
+	"internal/adapter/profile": {layer: adapters, says: "recording profiles", imports: []string{"internal/stage"}},
+	"internal/adapter/release": {layer: adapters, says: "downloads of floe"},
+	"internal/adapter/remote": {layer: adapters, says: "client and server over a connection", imports: []string{
+		"internal/agent", "internal/domain", "internal/gate", "internal/heard", "internal/observed", "internal/protocol", "internal/queue", "internal/stage",
+	}, sideways: map[string]string{
+		"internal/adapter/socket": "who connected to a gate is asked of its socket",
+	}},
+	"internal/adapter/sandbox":  {layer: adapters, says: "fsb, and the runs of sandboxes", imports: []string{"internal/domain"}},
 	"internal/adapter/settings": {layer: adapters, says: "the user's files", imports: []string{"internal/atomicfile", "internal/input", "internal/theme"}},
 	"internal/adapter/socket":   {layer: adapters, says: "where the server listens"},
 	"internal/adapter/ssh":      {layer: adapters, says: "connections to other machines"},
-	"internal/adapter/store":    {layer: adapters, says: "saved sessions and jobs", imports: []string{"internal/atomicfile", "internal/domain"}},
+	"internal/adapter/store":    {layer: adapters, says: "saved sessions and jobs", imports: []string{"internal/atomicfile", "internal/domain", "internal/heard"}},
 	"internal/adapter/terminal": {layer: adapters, says: "PTYs and screens", imports: []string{
 		"internal/agentscreen", "internal/domain", "internal/harness", "internal/observed", "internal/queue", "internal/stage",
 	}, sideways: map[string]string{
@@ -112,17 +121,17 @@ var rules = map[string]rule{
 	}, libraries: []string{
 		"charm.land/cvt", "github.com/charmbracelet/ultraviolet", "github.com/charmbracelet/x/ansi", "github.com/charmbracelet/x/ansi/parser", "github.com/creack/pty", "golang.org/x/sys/unix",
 	}},
-	"internal/adapter/ui": {layer: adapters, says: "windows, status bar, overlays", imports: []string{"internal/domain", "internal/input", "internal/stage", "internal/theme"}, libraries: []string{
+	"internal/adapter/ui": {layer: adapters, says: "windows, status bar, overlays", imports: []string{"internal/domain", "internal/heard", "internal/input", "internal/stage", "internal/theme"}, libraries: []string{
 		"charm.land/bubbletea/v2", "charm.land/lipgloss/v2", "github.com/charmbracelet/ultraviolet", "github.com/charmbracelet/x/ansi",
 	}},
 	"internal/adapter/worktree": {layer: adapters, says: "git worktrees, and what changed in them", imports: []string{"internal/domain", "internal/queue"}},
 
 	"cmd/floe": {layer: root, says: "builds and connects everything", imports: []string{
 		"internal/adapter/check", "internal/adapter/cli", "internal/adapter/handover", "internal/adapter/machines", "internal/adapter/opener",
-		"internal/adapter/process", "internal/adapter/profile", "internal/adapter/release", "internal/adapter/remote", "internal/adapter/settings",
+		"internal/adapter/process", "internal/adapter/profile", "internal/adapter/release", "internal/adapter/remote", "internal/adapter/sandbox", "internal/adapter/settings",
 		"internal/adapter/socket", "internal/adapter/ssh", "internal/adapter/store", "internal/adapter/terminal", "internal/adapter/ui",
 		"internal/adapter/worktree", "internal/domain", "internal/queue", "internal/service", "internal/stage",
-	}, libraries: []string{"charm.land/bubbletea/v2", "github.com/charmbracelet/x/term"}},
+	}, libraries: []string{"charm.land/bubbletea/v2", "github.com/charmbracelet/x/term", "golang.org/x/sys/unix"}},
 
 	"internal/archtest": {layer: tools},
 	"internal/licenses": {layer: tools},

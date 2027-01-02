@@ -24,7 +24,7 @@ func TestAQuestionThatCouldBeEitherOfTwoCallsIsLeftOut(t *testing.T) {
 	}
 	asks := func(note string) func(domain.Agent) bool {
 		return func(a domain.Agent) bool {
-			return a.State == domain.AgentBlocked && a.Question != nil && a.Question.Items[0].Header == "Run this command?"+note
+			return a.State == domain.AgentBlocked && a.Question.Any() && a.Question.ForUser().Items[0].Header == "Run this command?"+note
 		}
 	}
 	kimi.says(observed.PromptTaken{})
@@ -34,7 +34,7 @@ func TestAQuestionThatCouldBeEitherOfTwoCallsIsLeftOut(t *testing.T) {
 	agentOf(t, viewer, 1, asks(""))
 
 	kimi.calls(call("c2", "It runs in the background."))
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentBlocked && a.Question == nil })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentBlocked && !a.Question.Any() })
 
 	// Once the first is allowed it asks nothing, although it still runs.
 	if r := kimi.send(domain.ObserveAgent{Call: &domain.ToolCall{ID: "c1"}}, observed.Settled{Call: "c1"}); r.Err != nil {

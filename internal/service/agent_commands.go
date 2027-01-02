@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 var (
@@ -16,6 +17,13 @@ var (
 
 // observeAgent has what came of it on the agent's window before it answers.
 func (s *Service) observeAgent(client domain.ClientID, c domain.ObserveAgent) domain.Result {
+	return s.observeIn(client, c, true)
+}
+
+// observeIn takes the word of whoever says so for which conversation is in the pane only with
+// trusted. Agents that share a process find their windows by that, so one in a sandbox could
+// pass its window off as theirs.
+func (s *Service) observeIn(client domain.ClientID, c domain.ObserveAgent, trusted bool) domain.Result {
 	c.Observations = slices.Clone(c.Observations)
 	for i := range c.Observations {
 		o := &c.Observations[i]
@@ -34,7 +42,7 @@ func (s *Service) observeAgent(client domain.ClientID, c domain.ObserveAgent) do
 	if _, ok := s.server.SessionForPane(c.Pane); !ok {
 		return domain.Result{Err: errWindowGone}
 	}
-	if knows {
+	if knows && trusted {
 		for _, o := range c.Observations {
 			s.place.tell(c.Pane, o.Who)
 		}
@@ -92,8 +100,28 @@ func (s *Service) notePrompt(client domain.ClientID, pane domain.PaneID, p typed
 	return follow
 }
 
+// promptsOpen is how many prompts to the agents in the sandbox of a pane are yet to be typed or
+// dealt with.
+func (s *Service) promptsOpen(pane domain.PaneID) int {
+	n, windows := 0, make(map[string]bool)
+	for _, p := range s.confined.beside(pane) {
+		n += len(s.prompts.held[p])
+		windows[paneWindow(p)] = true
+	}
+	// An agent can have gone to the background with what it was typed.
+	for lead, l := range s.promptTurns.logs {
+		if len(l.typed) > 0 && windows[s.life.life.Origin(lead).Window] {
+			n += len(l.typed)
+		}
+	}
+	return n
+}
+
 // noteEntered keeps that the user typed into an agent, which may not tell of it.
 func (s *Service) noteEntered(pane domain.PaneID) {
+	if s.confined.source(pane) != heard.Nowhere && s.promptsOpen(pane) >= maxConfinedPrompts {
+		return // others in the sandbox can type there too
+	}
 	if lead := s.agents.lead(pane); lead != "" {
 		s.notePrompt(0, pane, typedPrompt{at: s.agentClock.Now(), byUser: true}, false)
 	}
@@ -112,7 +140,7 @@ func (s *Service) findConversation(c domain.Conversation) (res domain.Result) {
 	return res
 }
 
-func (s *Service) describeAgent(c domain.DescribeAgent) error {
+func (s *Service) describeAgent(c domain.DescribeAgent, from heard.Sandbox) error {
 	sess, ok := s.server.SessionForPane(c.Pane)
 	if !ok {
 		return errWindowGone
@@ -120,7 +148,7 @@ func (s *Service) describeAgent(c domain.DescribeAgent) error {
 	if w, _ := sess.WindowForPane(c.Pane); !w.Agent.Active() {
 		return errNoAgentHere
 	}
-	if sess.DescribeAgent(c.Pane, c.Text) {
+	if sess.DescribeAgent(c.Pane, heard.From(from, c.Text)) {
 		s.markDirty(sess.ID())
 	}
 	return nil

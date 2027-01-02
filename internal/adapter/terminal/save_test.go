@@ -30,6 +30,15 @@ func savedExample() *pane {
 
 	at := time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
 	p.pid = 4242
+	p.boxed, p.inner, p.root = true, 4243, "/work/project"
+	// The terminal's answer above is passed on by another goroutine, and a pane that waits
+	// drops what comes then, so it has to be there first.
+	for end := time.Now().Add(10 * time.Second); p.unsent.Load() == 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			panic("the terminal's answer was not passed on")
+		}
+	}
+	p.waiting.Store(true)
 	p.args, p.startDir, p.titledBy, p.ending = []string{"vim", "a file"}, "/home", 17, true
 	p.resume = resumeReport{pid: 18, argv: []string{"claude", "--resume"}}
 	p.agentDir, p.kind, p.typedInto = "/work", "claude", true

@@ -2,7 +2,6 @@ package service
 
 import (
 	"cmp"
-	"log"
 	"slices"
 	"time"
 
@@ -367,7 +366,7 @@ func (r *reconcileService) settle(pane domain.PaneID, held time.Duration) {
 			return
 		}
 	}
-	log.Printf("agent in pane %d: its screen still says otherwise after %d corrections, so left it", pane, maxCorrections)
+	r.life.log(paneWindow(pane), "its screen still says otherwise after %d corrections, so left it", maxCorrections)
 }
 
 // correct reports whether it changed anything. What it says counts as of a time
@@ -379,7 +378,7 @@ func (r *reconcileService) correct(pane domain.PaneID, f finding, asOf time.Time
 		return false
 	}
 	if r.reported[pane] {
-		log.Printf("agent in pane %d: its screen says %v, so took in a %T that no one reported", pane, r.screens[pane].state, f.claim)
+		r.life.log(paneWindow(pane), "its screen says %v, so took in a %T that no one reported", r.screens[pane].state, f.claim)
 	}
 	return true
 }

@@ -21,6 +21,8 @@ const (
 // fakeHost records what the service asks of it. Kill reports the pane as
 // exited, like a real process ending.
 type fakeHost struct {
+	// boxed is told of each pane whose program starts in a sandbox that it does not join.
+	boxed    func(domain.PaneID)
 	mu       sync.Mutex
 	sizes    map[domain.PaneID]domain.Size
 	keys     map[domain.PaneID][]domain.Key
@@ -34,7 +36,9 @@ type fakeHost struct {
 
 	mice      map[domain.PaneID][]domain.MouseEvent
 	spawnDirs map[domain.PaneID]string
-	programs  map[domain.PaneID]domain.Program
+	// waiting are the panes that show why they are in no sandbox.
+	waiting  map[domain.PaneID]bool
+	programs map[domain.PaneID]domain.Program
 	// slowDirs, when set, holds up WorkingDir until it is closed.
 	slowDirs chan struct{}
 	// dirless is set once the shells are gone, and nobody can say where they were.
@@ -74,6 +78,7 @@ func newFakeHost() *fakeHost {
 		resumed:   map[domain.PaneID]domain.Conversation{},
 		mice:      map[domain.PaneID][]domain.MouseEvent{},
 		spawnDirs: map[domain.PaneID]string{},
+		waiting:   map[domain.PaneID]bool{},
 		programs:  map[domain.PaneID]domain.Program{},
 		busy:      map[domain.PaneID]bool{},
 		unknown:   map[domain.PaneID]bool{},
@@ -104,6 +109,10 @@ func (h *fakeHost) Spawn(id domain.PaneID, size domain.Size, dir string, like do
 	h.spawnDirs[id] = dir
 	h.programs[id] = prog
 	h.notices.Push(domain.PaneNotice{Pane: id, Kind: domain.NoticeStarted})
+	// After it is seen to run, which whoever starts sandboxes does not wait for either.
+	if prog.Sandbox && prog.Join == 0 && h.boxed != nil {
+		go h.boxed(id)
+	}
 }
 
 // HandOver gives each pane's size as its state.
@@ -219,6 +228,15 @@ func (h *fakeHost) AtPrompt(id domain.PaneID) (bool, bool) {
 		return false, false
 	}
 	return h.programs[id].IsShell() && !h.busy[id], true
+}
+
+// StartShell reports whether the pane was marked as one that waits without a sandbox.
+func (h *fakeHost) StartShell(id domain.PaneID) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	waited := h.waiting[id]
+	delete(h.waiting, id)
+	return waited
 }
 
 func (h *fakeHost) TypeLine(id domain.PaneID, line string) bool {

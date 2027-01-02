@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 func withSubagents(t *testing.T, tasks ...Subagent) []Subagent {
@@ -30,16 +32,16 @@ func TestAWindowKeepsTheNewestSubagentsAndThoseStillRunning(t *testing.T) {
 
 func TestWhatASubagentSaysIsKeptShortAndOnOneLine(t *testing.T) {
 	given := []Subagent{
-		{ID: "x", Kind: "Plan", Description: strings.Repeat("a", 200), State: AgentBlocked, Message: "Allow\n  rm -rf build?"},
-		{ID: "y", State: AgentWorking, Message: "old"},
-		{ID: "z", State: AgentIdle, Failed: true, Message: "API\noverloaded"},
+		{ID: "x", Kind: "Plan", Description: heard.Outside(strings.Repeat("a", 200)), State: AgentBlocked, Message: heard.Outside("Allow\n  rm -rf build?")},
+		{ID: "y", State: AgentWorking, Message: heard.Outside("old")},
+		{ID: "z", State: AgentIdle, Failed: true, Message: heard.Outside("API\noverloaded")},
 	}
 	got := withSubagents(t, given...)
-	if got[0].Message != "Allow rm -rf build?" || len([]rune(got[0].Description)) != maxSubagentDescribed || got[1].Message != "" ||
-		!got[2].Failed || got[2].Message != "API overloaded" || got[2].Equal(Subagent{ID: "z", State: AgentIdle, Message: "API overloaded"}) {
+	if got[0].Message.ForUser() != "Allow rm -rf build?" || len([]rune(got[0].Description.ForUser())) != maxSubagentDescribed || got[1].Message.ForUser() != "" ||
+		!got[2].Failed || got[2].Message.ForUser() != "API overloaded" || got[2].Equal(Subagent{ID: "z", State: AgentIdle, Message: heard.Outside("API overloaded")}) {
 		t.Fatalf("kept %+v", got)
 	}
-	if given[1].Message != "old" {
+	if given[1].Message.ForUser() != "old" {
 		t.Fatal("it changed what it was given, which a sent snapshot may share")
 	}
 }

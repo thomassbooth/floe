@@ -97,8 +97,8 @@ func TestPropertyAnAnswerCountsOnlyOnceEveryWordWasWritten(t *testing.T) {
 			return strings.Join(words[from:], " ")
 		}
 		agent := choice("q", some(150))
-		item := &agent.Question.Items[0]
-		agent.Question.Kind, item.Header, item.Dir = domain.QuestionPermission, some(3), some(3)
+		item := &agent.Question.ForUser().Items[0]
+		agent.Question.ForUser().Kind, item.Header, item.Dir = domain.QuestionPermission, some(3), some(3)
 		for range 1 + r.IntN(4) {
 			item.Options = append(item.Options, domain.QuestionOption{Label: some(8), Description: some(20)})
 		}
@@ -191,7 +191,7 @@ func propQuestion(r *rand.Rand) domain.Agent {
 	a := choice("q", strings.Join(lines, "\n"), options...)
 	for i := range options {
 		if r.IntN(2) == 0 {
-			a.Question.Items[0].Options[i].Description = text(60)
+			a.Question.ForUser().Items[0].Options[i].Description = text(60)
 		}
 	}
 	return a

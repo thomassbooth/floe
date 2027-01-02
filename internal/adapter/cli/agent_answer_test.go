@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 func TestParseAnswer(t *testing.T) {
@@ -30,9 +31,9 @@ func TestParseAnswer(t *testing.T) {
 
 func TestAQuestionChangeIsAnEventOnlyInJSON(t *testing.T) {
 	ask := func(id string) []domain.WindowInfo {
-		a := domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: "Allow?"}
+		a := domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: heard.Outside("Allow?")}
 		if id != "" {
-			a.Question = &domain.Question{ID: id}
+			a.Question = heard.Outside(&domain.Question{ID: id})
 		}
 		return []domain.WindowInfo{{Pane: 1, Agent: a}}
 	}
@@ -59,7 +60,7 @@ func TestQuestionJSON(t *testing.T) {
 	if out, _ := json.Marshal(toJSON(w)); strings.Contains(string(out), "question") {
 		t.Errorf("no question should be left out: %s", out)
 	}
-	w.Agent.Question = &domain.Question{ID: "q", Kind: domain.QuestionPermission, Items: []domain.QuestionItem{{Text: "Run?", Options: []domain.QuestionOption{{Label: "Yes"}}}}}
+	w.Agent.Question = heard.Outside(&domain.Question{ID: "q", Kind: domain.QuestionPermission, Items: []domain.QuestionItem{{Text: "Run?", Options: []domain.QuestionOption{{Label: "Yes"}}}}})
 	out, err := json.Marshal(toJSON(w))
 	if want := `"question":{"id":"q","kind":"permission","items":[{"text":"Run?","multi":false,"free_text":false,"options":[{"label":"Yes"}]}]}`; err != nil || !strings.Contains(string(out), want) {
 		t.Errorf("%s, want %s", out, want)

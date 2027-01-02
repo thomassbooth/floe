@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/input"
 )
 
@@ -28,7 +29,7 @@ func openTestClient(t *testing.T) *client {
 		list = append(list, domain.SessionInfo{ID: domain.SessionID(id), Name: name, Windows: 1})
 		agents = append(agents, domain.WindowInfo{
 			Session: domain.SessionID(id), SessionName: name, Window: 1, Pane: domain.PaneID(id),
-			Agent: domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: "may I?"},
+			Agent: domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: heard.Outside("may I?")},
 		})
 	}
 	c.m.sessions = domain.SessionsChanged{Sessions: list, Current: 1}

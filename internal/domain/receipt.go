@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 const (
@@ -31,6 +33,9 @@ type CheckRun struct {
 	Output  string
 	Printed int64
 	Cut     bool
+	// Sandbox is set if it ran in a sandbox. Such a run shows mistakes, and proves nothing
+	// against code that sets out to deceive, as that can make up how it went.
+	Sandbox bool
 }
 
 // Known reports whether there was such a run.
@@ -41,6 +46,10 @@ func (r CheckRun) Passed() bool { return r.Exited && r.Code == 0 }
 
 // Verdict is how it went in a word or a few, such as "failed with exit code 1".
 func (r CheckRun) Verdict() string {
+	return r.verdict() + r.where()
+}
+
+func (r CheckRun) verdict() string {
 	switch {
 	case r.Passed():
 		return "passed"
@@ -50,6 +59,14 @@ func (r CheckRun) Verdict() string {
 		return "failed"
 	}
 	return "failed, " + r.How
+}
+
+// where says of a run in a sandbox that it was, for all that floe shows of it.
+func (r CheckRun) where() string {
+	if r.Sandbox {
+		return ", in a sandbox"
+	}
+	return ""
 }
 
 // Outcome is Verdict with how long it took.
@@ -124,7 +141,9 @@ type Dropped struct {
 	// NeverBegan is set if floe knows that no agent was handed it, or one that it took the
 	// place of. Without it the task counts as begun, as one does from before floe kept this.
 	NeverBegan bool
-	Breaches   Breaches
+	// Sandbox is set if a program in a sandbox can have written its name and its findings.
+	Sandbox  bool
+	Breaches Breaches
 	// Reviews is what came of its reviews, without what the commands of its findings printed.
 	Reviews Reviews
 }
@@ -210,7 +229,7 @@ func (j *Job) decided(t Task, by Party, did Decided, now time.Time) {
 	if t.State != TaskStuck || by.IsUser() {
 		return
 	}
-	j.answered(Answered{At: now, Task: t.Name, Asker: t.Agent.Name, By: by.Name, Decided: did, Stuck: t.Report, StuckAt: t.Since})
+	j.answered(Answered{At: now, Task: t.Name, Asker: t.Agent.known(), By: by.known(), Decided: did, Stuck: t.Report.Or(heard.Nowhere, unnamed), StuckAt: t.Since})
 }
 
 func (j *Job) answered(a Answered) {

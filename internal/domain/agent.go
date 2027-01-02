@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // AgentState is what a coding agent in a window, such as Claude Code, is doing.
@@ -108,7 +110,7 @@ type Agent struct {
 	Resets time.Time
 	// Message says what a blocked agent is asking, why a failed one failed, or "checking"
 	// for one that is Checked, which is "reviewing" if it is Reviewed.
-	Message string
+	Message heard.Text
 	// Checked is set while the agent rests and shows as at work all the same, as floe checks
 	// the task that it says is done, and Reviewed with it while another agent reviews that.
 	Checked, Reviewed bool
@@ -118,25 +120,25 @@ type Agent struct {
 	// Focusing the window clears it.
 	Unseen bool
 	// Branch is the git branch where the agent runs, or "" if unknown.
-	Branch string
+	Branch heard.Text
 	// Dir is the name of the directory where the agent runs, "~" for the
 	// home directory. It is set only when there is no Branch.
-	Dir string
+	Dir heard.Text
 	// Path is that directory's absolute path, with or without a Branch, or
 	// "" if unknown.
-	Path string
+	Path heard.Text
 	// About is the agent's own sentence on what it is doing, for the user and
 	// for other agents, whom a window's short name tells too little.
-	About string
+	About heard.Text
 	// Prompt is what a person last asked of it, or "" if its harness does not
 	// tell. It is for the user alone: other agents are only told About.
-	Prompt string
+	Prompt heard.Text
 	// Subagents are its subagents, oldest first: those running and those
 	// that finished a short while ago.
 	Subagents []Subagent
 	// Question is what a blocked agent asks, or nil unless floe is sure of
 	// it and can give the answer.
-	Question *Question
+	Question heard.Heard[*Question]
 	// AsksLeader is set while what a blocked agent asks is for the agent that leads it
 	// to answer, and not for the user.
 	AsksLeader bool
@@ -151,7 +153,7 @@ func (a Agent) Equal(b Agent) bool {
 	return a.Kind == b.Kind && a.State == b.State && a.Failed == b.Failed && a.Failure == b.Failure &&
 		a.Resets.Equal(b.Resets) && a.Message == b.Message && a.Checked == b.Checked && a.Reviewed == b.Reviewed &&
 		a.Since.Equal(b.Since) && a.Unseen == b.Unseen && a.Branch == b.Branch && a.Dir == b.Dir && a.Path == b.Path &&
-		a.About == b.About && a.Prompt == b.Prompt && a.Question.Same(b.Question) && a.AsksLeader == b.AsksLeader && a.Hushed == b.Hushed &&
+		a.About == b.About && a.Prompt == b.Prompt && SameQuestion(a.Question, b.Question) && a.AsksLeader == b.AsksLeader && a.Hushed == b.Hushed &&
 		slices.EqualFunc(a.Subagents, b.Subagents, Subagent.Equal)
 }
 
@@ -170,11 +172,11 @@ func (a Agent) ForUser() Agent {
 	if a.State != AgentBlocked || !a.AsksLeader {
 		return a
 	}
-	a.State, a.Message, a.Question, a.AsksLeader = AgentWorking, "", nil, false
+	a.State, a.Message, a.Question, a.AsksLeader = AgentWorking, heard.Text{}, heard.Heard[*Question]{}, false
 	a.Subagents = slices.Clone(a.Subagents)
 	for i := range a.Subagents {
 		if s := &a.Subagents[i]; s.State == AgentBlocked {
-			s.State, s.Message = AgentWorking, ""
+			s.State, s.Message = AgentWorking, heard.Text{}
 		}
 	}
 	return a
@@ -215,6 +217,11 @@ func CleanAgentText(s string, max int) string {
 		s = string(r[:max-1]) + "…"
 	}
 	return s
+}
+
+// lineOf is CleanAgentText to a length, for what was heard.
+func lineOf(most int) func(string) string {
+	return func(s string) string { return CleanAgentText(s, most) }
 }
 
 // shown is s without what does not show: the control characters that
@@ -264,10 +271,10 @@ func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool)
 	next.AsksLeader = old.AsksLeader && next.State == AgentBlocked
 	next.Hushed = old.Hushed && next.State == old.State && !next.Failed
 	next.Kind = CleanAgentText(next.Kind, maxAgentKind)
-	next.Prompt = CleanAgentText(next.Prompt, maxAgentAbout)
+	next.Prompt = next.Prompt.Trimmed(lineOf(maxAgentAbout))
 	// The path is kept as it is, since a shortened one leads nowhere.
-	next.Branch = CleanAgentText(next.Branch, maxAgentPlace)
-	next.Dir = CleanAgentText(next.Dir, maxAgentPlace)
+	next.Branch = next.Branch.Trimmed(lineOf(maxAgentPlace))
+	next.Dir = next.Dir.Trimmed(lineOf(maxAgentPlace))
 	next.Failed = next.Failed && next.State == AgentIdle
 	if !next.Failed {
 		next.Failure = FailureUnknown
@@ -276,21 +283,21 @@ func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool)
 		next.Resets = time.Time{}
 	}
 	if next.State != AgentBlocked {
-		next.Question = nil
+		next.Question = heard.Heard[*Question]{}
 	}
 	next.Checked = next.Checked && next.State == AgentWorking
 	next.Reviewed = next.Reviewed && next.Checked
 	switch {
 	case next.State == AgentBlocked || next.Failed:
-		next.Message = CleanAgentText(next.Message, maxAgentMessage)
+		next.Message = next.Message.Trimmed(lineOf(maxAgentMessage))
 	case next.Reviewed:
-		next.Message = TaskReviewing.String()
+		next.Message = heard.Outside(TaskReviewing.String())
 	case next.Checked:
-		next.Message = TaskChecking.String()
+		next.Message = heard.Outside(TaskChecking.String())
 	default:
-		next.Message = ""
+		next.Message = heard.Text{}
 	}
-	if next.Question.Same(old.Question) {
+	if SameQuestion(next.Question, old.Question) {
 		next.Question = old.Question
 	}
 	next.Subagents = cleanSubagents(next.Subagents)
@@ -318,13 +325,13 @@ func (s *Session) SetAgent(pane PaneID, next Agent, now time.Time, watched bool)
 // DescribeAgent records what the agent in pane's window says it is doing, or
 // with no text forgets it, and reports whether the window changed. A window
 // with no agent has nothing to describe.
-func (s *Session) DescribeAgent(pane PaneID, about string) bool {
+func (s *Session) DescribeAgent(pane PaneID, about heard.Text) bool {
 	id, ok := s.panes[pane]
 	if !ok {
 		return false
 	}
 	w := s.windows[id]
-	about = CleanAgentText(about, maxAgentAbout)
+	about = about.Trimmed(lineOf(maxAgentAbout))
 	if !w.Agent.Active() || about == w.Agent.About {
 		return false
 	}
@@ -383,21 +390,33 @@ type WindowInfo struct {
 	// Page is as in Window.
 	Page PageID
 	// Label is the window's name, or its title when it has none.
-	Label string
+	Label heard.Text
 	Agent Agent
 	// Leader is as in Window.
 	Leader PaneID
+	// Sandbox is as in Window, and Mark what the window shows of it.
+	Sandbox Sandbox
+	Mark    SandboxMark
 }
 
 // Equal reports whether w and o are the same.
 func (w WindowInfo) Equal(o WindowInfo) bool {
 	return w.Session == o.Session && w.SessionName == o.SessionName && w.Window == o.Window &&
-		w.Pane == o.Pane && w.Page == o.Page && w.Label == o.Label && w.Leader == o.Leader && w.Agent.Equal(o.Agent)
+		w.Pane == o.Pane && w.Page == o.Page && w.Label == o.Label && w.Leader == o.Leader && w.Sandbox == o.Sandbox && w.Mark == o.Mark &&
+		w.Agent.Equal(o.Agent)
 }
 
 // Target names the window for the CLI: "session:window".
 func (w WindowInfo) Target() string {
 	return fmt.Sprintf("%s:%d", w.SessionName, w.Window)
+}
+
+// Asks puts a question from w's window in the words that tell another agent who asks, as it
+// would else take the question for its user's, whose word counts for more.
+func (w WindowInfo) Asks(question string) string {
+	return fmt.Sprintf("[A question from another agent, %s in floe window %s, and not from the user. "+
+		"Answer it in your last message, which is all it gets to see. Change nothing for it, and do not ask other agents.]\n\n%s",
+		cmp.Or(w.Agent.Kind, "one"), w.Target(), question)
 }
 
 // Windows describes every window in every session, by session and then window.
@@ -417,9 +436,9 @@ func (s *Server) Windows() []WindowInfo {
 }
 
 func (s *Session) info(w *Window) WindowInfo {
-	label := w.Name
-	if label == "" {
-		label = w.Title
+	label := heard.From(w.NameFrom, w.Name)
+	if w.Name == "" {
+		label = heard.From(w.TitleFrom, w.Title)
 	}
 	return WindowInfo{
 		Session:     s.ID(),
@@ -430,6 +449,8 @@ func (s *Session) info(w *Window) WindowInfo {
 		Label:       label,
 		Agent:       w.Agent,
 		Leader:      w.Leader,
+		Sandbox:     w.Sandbox,
+		Mark:        s.mark(w),
 	}
 }
 

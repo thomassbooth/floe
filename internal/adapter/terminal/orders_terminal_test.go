@@ -55,9 +55,9 @@ func startAmid(before, after []int) string {
 	started, ended := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(ended)
-		_, _ = p.run(func() *exec.Cmd {
+		_, _ = p.run(func() (*exec.Cmd, error) {
 			do(before)
-			return exec.Command("/bin/cat")
+			return exec.Command("/bin/cat"), nil
 		}, func(pid int) {
 			reaper := newReaper(new(sync.RWMutex))
 			go reaper.run()

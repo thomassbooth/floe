@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -134,6 +135,34 @@ func TestHostTellsEachPaneItsID(t *testing.T) {
 	waitForText(t, h, 7, "pane=7.")
 }
 
+func TestAPaneHasWhatIsOpenedForItUntilItIsOver(t *testing.T) {
+	t.Parallel()
+	over := make(chan domain.PaneID, 2)
+	h := NewHost(Options{
+		Shell: "/bin/sh", Env: []string{"PS1=$ ", "ENV=", "TEST_GATE=old"},
+		PaneOpens: func(id domain.PaneID) []string { return []string{fmt.Sprintf("TEST_GATE=of %d", id)} },
+		PaneOver:  func(id domain.PaneID) { over <- id },
+	})
+	t.Cleanup(h.Close)
+	h.Spawn(4, domain.Size{W: 40, H: 10}, "", 0, domain.Program{})
+	h.Paste(4, "echo gate $TEST_GATE.\r")
+	waitForText(t, h, 4, "gate of 4.")
+	h.Spawn(5, domain.Size{W: 40, H: 10}, "", 0, domain.Program{Args: []string{"/no/such/program"}})
+	for _, want := range []domain.PaneID{5, 4} {
+		if want == 4 {
+			h.Kill(4)
+		}
+		select {
+		case got := <-over:
+			if got != want {
+				t.Errorf("pane %d is over, not %d", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("pane %d is not over", want)
+		}
+	}
+}
+
 func TestHostKeepsLinksProgramsPrint(t *testing.T) {
 	t.Parallel()
 	h := newTestHost(t)
@@ -224,6 +253,45 @@ func TestHostStartsInDirectoryAndReportsIt(t *testing.T) {
 	h.Spawn(2, domain.Size{W: 60, H: 10}, filepath.Join(dir, "gone"), 0, domain.Program{})
 	h.Paste(2, "echo up-$((40+2))\r")
 	waitForText(t, h, 2, "up-42")
+}
+
+// Whoever reads a title has to know whether the program that is there now gave it.
+func TestATitleThatOutlastsItsProgramIsToldApart(t *testing.T) {
+	t.Parallel()
+	h := newTestHost(t)
+	h.Spawn(1, domain.Size{W: 60, H: 10}, "", 0, domain.Program{})
+	// A program of its own, in front, which stays until a key is pressed.
+	h.Paste(1, "/bin/sh -c 'printf \"\\033]2;from a program\\007\"; exec sleep 30'\r")
+	waitForNotice := func(what string, is func(domain.PaneNotice) bool) {
+		t.Helper()
+		for deadline := time.After(10 * time.Second); ; {
+			select {
+			case <-h.Notices():
+				if slices.ContainsFunc(h.TakeNotices(), is) {
+					return
+				}
+			case <-deadline:
+				t.Fatalf("floe never told of %s", what)
+			}
+		}
+	}
+	waitForNotice("the program", func(n domain.PaneNotice) bool { return n.Kind == domain.NoticeTitle && n.Text == "sleep" })
+	h.SendKey(1, domain.Key{Code: 'c', Mod: domain.ModCtrl})
+	prompt := false
+	waitForNotice("the title that is left", func(n domain.PaneNotice) bool {
+		prompt = prompt || n.Kind == domain.NoticeAgent && n.AtPrompt
+		if n.Kind != domain.NoticeTitle || n.Text != "from a program" {
+			return false
+		}
+		if !n.Left || !prompt {
+			t.Errorf("it is told as %+v, and that the shell is back before it: %v", n, prompt)
+		}
+		return true
+	})
+	h.Paste(1, "printf '\\033]2;from a program\\007'\r")
+	waitForNotice("the same title from the shell", func(n domain.PaneNotice) bool {
+		return n.Kind == domain.NoticeTitle && n.Text == "from a program" && !n.Left
+	})
 }
 
 func TestHostTitleFollowsForegroundProgramAndShellTitle(t *testing.T) {

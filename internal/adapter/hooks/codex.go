@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -38,7 +37,7 @@ func CodexHooksPath(getenv func(string) string) (string, error) {
 	if dir := getenv("CODEX_HOME"); dir != "" {
 		return filepath.Join(dir, "hooks.json"), nil
 	}
-	home, err := os.UserHomeDir()
+	home, err := userHome(getenv)
 	if err != nil {
 		return "", fmt.Errorf("find Codex's hooks: %w", err)
 	}
@@ -49,8 +48,9 @@ func CodexHooksPath(getenv func(string) string) (string, error) {
 // Codex remembers which hooks it trusts by their place in the file, so an older
 // hook of floe's is updated where it is and new ones go last: otherwise the
 // user would have to trust their own hooks again.
-func AddCodex(data []byte) ([]byte, error) {
-	st, err := CodexStatus(data)
+func AddCodex(home Home, data []byte) ([]byte, error) {
+	command := home.naming(CodexCommand)
+	st, err := CodexStatus(home, data)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +71,7 @@ func AddCodex(data []byte) ([]byte, error) {
 			return false
 		}
 		has[event] = true
-		handler.set("command", &node{scalar: CodexCommand})
+		handler.set("command", &node{scalar: command})
 		return true
 	})
 	for _, event := range codexEvents {
@@ -86,13 +86,14 @@ func AddCodex(data []byte) ([]byte, error) {
 		if groups.kind != arrayNode {
 			return nil, fmt.Errorf("hooks.%s in the settings is not a list", event)
 		}
-		groups.items = append(groups.items, commandGroup(CodexCommand))
+		groups.items = append(groups.items, commandGroup(command))
 	}
 	return root.encode(), nil
 }
 
 // CodexStatus says how far floe's hooks are installed in Codex's hooks file.
-func CodexStatus(data []byte) (Status, error) {
+func CodexStatus(home Home, data []byte) (Status, error) {
+	want := home.naming(CodexCommand)
 	_, hooks, err := parseSettings(data)
 	if err != nil {
 		return Status{}, err
@@ -101,7 +102,7 @@ func CodexStatus(data []byte) (Status, error) {
 	for _, event := range codexEvents {
 		groups, _ := hooks.get(event)
 		current := false
-		eachOurs(groups, func(command string) { current = current || command == CodexCommand })
+		eachOurs(groups, func(command string) { current = current || command == want })
 		if current {
 			st.Installed = append(st.Installed, event)
 		} else {
@@ -111,7 +112,7 @@ func CodexStatus(data []byte) (Status, error) {
 	for _, m := range membersOf(hooks) {
 		known := slices.Contains(codexEvents, m.key)
 		eachOurs(m.value, func(command string) {
-			if command != CodexCommand || !known {
+			if command != want || !known {
 				st.Stale++
 			}
 		})
@@ -120,15 +121,17 @@ func CodexStatus(data []byte) (Status, error) {
 }
 
 // InstallCodex installs floe's hooks into a Codex hooks file.
-func InstallCodex(path string) (Change, error) {
-	return edit(path, func(data []byte) ([]byte, int, error) {
-		out, err := AddCodex(data)
+func InstallCodex(home Home, path string) (Change, error) {
+	return edit(home, path, func(data []byte) ([]byte, int, error) {
+		out, err := AddCodex(home, data)
 		return out, 0, err
 	})
 }
 
 // ReadCodexStatus is CodexStatus for the hooks file at path.
-func ReadCodexStatus(path string) (Status, error) { return readStatus(path, CodexStatus) }
+func ReadCodexStatus(home Home, path string) (Status, error) {
+	return readStatus(home, path, func(data []byte) (Status, error) { return CodexStatus(home, data) })
+}
 
 // CodexShared reports whether a hook run by a process with these arguments comes
 // from Codex's background server. That runs the hooks of every window's Codex,
@@ -157,3 +160,18 @@ func codexAlone(command []string) []string {
 
 // codexHelpTimeout allows for macOS scanning a program that is new to it.
 const codexHelpTimeout = 10 * time.Second
+
+// codexInside has Codex go without a sandbox of its own where that cannot work, as every
+// command that it runs would fail. It still asks as it does outside. It also goes without the
+// background server, which all windows of a sandbox would share, so that nothing told floe
+// which of them a hook is from.
+func codexInside(command []string) []string {
+	args := command[1:]
+	if noNesting && !givesOption(args, "--sandbox", "-s", "--dangerously-bypass-approvals-and-sandbox", "--yolo", "--approve-for-me") {
+		command = withOptions(command, "--sandbox", "danger-full-access")
+	}
+	if !givesOption(args, codexNoDaemon, "--remote") {
+		command = withOptionIfKnown(command, codexNoDaemon)
+	}
+	return command
+}

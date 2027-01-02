@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // busyDay has agents in every state in two sessions here, one on workbox that
@@ -18,8 +19,8 @@ func busyDay(t *testing.T, h int) *fleet {
 	t.Helper()
 	agent := func(session int, name string, window int, label, branch string, state domain.AgentState, d time.Duration) domain.WindowInfo {
 		w := agentIn(domain.SessionID(session), name, domain.WindowID(window), domain.PaneID(session*10+window),
-			ago(domain.Agent{Kind: "claude", State: state, Branch: branch}, d))
-		w.Label = label
+			ago(domain.Agent{Kind: "claude", State: state, Branch: heard.Outside(branch)}, d))
+		w.Label = heard.Outside(label)
 		return w
 	}
 	here := []domain.WindowInfo{
@@ -32,14 +33,14 @@ func busyDay(t *testing.T, h int) *fleet {
 		agent(2, "website", 3, "checkout", "fix/checkout", domain.AgentIdle, 5*time.Minute),
 	}
 	here[0].Agent.Subagents = []domain.Subagent{
-		{ID: "a", Description: "Explore how scrolling keeps its place", State: domain.AgentWorking},
-		{ID: "b", Description: "Explore how scrolling resets on redraw", State: domain.AgentWorking},
-		{ID: "c", Description: "find callers", State: domain.AgentIdle},
-		{ID: "d", Description: "read the tests", State: domain.AgentIdle},
+		{ID: "a", Description: heard.Outside("Explore how scrolling keeps its place"), State: domain.AgentWorking},
+		{ID: "b", Description: heard.Outside("Explore how scrolling resets on redraw"), State: domain.AgentWorking},
+		{ID: "c", Description: heard.Outside("find callers"), State: domain.AgentIdle},
+		{ID: "d", Description: heard.Outside("read the tests"), State: domain.AgentIdle},
 	}
-	here[1].Agent.Message = "Run go test ./internal/adapter/ui -count=20?"
+	here[1].Agent.Message = heard.Outside("Run go test ./internal/adapter/ui -count=20?")
 	here[4].Agent.Unseen = true
-	here[6].Agent.Failed, here[6].Agent.Unseen, here[6].Agent.Message = true, true, "API error 529"
+	here[6].Agent.Failed, here[6].Agent.Unseen, here[6].Agent.Message = true, true, heard.Outside("API error 529")
 
 	f := sized(t, 120, h, "workbox", "studio")
 	s := session("floe", "claude")
@@ -47,7 +48,7 @@ func busyDay(t *testing.T, h int) *fleet {
 	s.Windows = nil
 	for i, w := range here[:4] {
 		v := first
-		v.ID, v.Pane, v.Name, v.Agent, v.Focused = w.Window, w.Pane, w.Label, w.Agent, i == 0
+		v.ID, v.Pane, v.Name, v.Agent, v.Focused = w.Window, w.Pane, w.Label.ForUser(), w.Agent, i == 0
 		s.Windows = append(s.Windows, v)
 	}
 	f.show(s)
@@ -56,7 +57,7 @@ func busyDay(t *testing.T, h int) *fleet {
 	b := f.connect("workbox")
 	f.from(b, sessionsNamed("api"))
 	asks := agent(1, "api", 1, "rate limits", "api/rate-limits", domain.AgentBlocked, 22*time.Minute)
-	asks.Agent.Message = "Which limit first?"
+	asks.Agent.Message = heard.Outside("Which limit first?")
 	f.from(b, domain.AgentsChanged{Agents: []domain.WindowInfo{asks}})
 	f.set("studio", MachineAway, nil)
 	f.settleArea()
@@ -153,9 +154,9 @@ func TestManyFinishedSubagentsAreCounted(t *testing.T) {
 	c := sidebarClient(t, 120, 30)
 	c.change(func(s *domain.Snapshot) {
 		w := &s.Windows[slices.IndexFunc(s.Windows, func(w domain.WindowView) bool { return w.ID == 2 })]
-		w.Agent.Subagents = []domain.Subagent{{Description: "still at it", State: domain.AgentWorking, Since: sidebarNow.Add(-2 * time.Minute)}}
+		w.Agent.Subagents = []domain.Subagent{{Description: heard.Outside("still at it"), State: domain.AgentWorking, Since: sidebarNow.Add(-2 * time.Minute)}}
 		for i := range sidebarDone + 1 {
-			w.Agent.Subagents = append(w.Agent.Subagents, domain.Subagent{Description: fmt.Sprint("part ", i), State: domain.AgentIdle})
+			w.Agent.Subagents = append(w.Agent.Subagents, domain.Subagent{Description: heard.Outside(fmt.Sprint("part ", i)), State: domain.AgentIdle})
 		}
 	})
 	if got, want := c.sidebarText()[3:5], []string{"      still at it", "    ✓ 4 done"}; !slices.Equal(got, want) {

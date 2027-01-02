@@ -10,6 +10,7 @@ until you do. Press `ctrl+b` twice to send `ctrl+b` itself to the program in the
 | Keys | Action |
 |---|---|
 | `c` | New window, centered, half the size of the space for windows |
+| `S` | New window as with `c`, with its shell in a [sandbox](configuration.md#sandboxes) |
 | `\|` or `%` | Split the focused window, new window on the right |
 | `-` or `"` | Split the focused window, new window below |
 | `h` `j` `k` `l` or arrows | Move focus to the window in that direction |
@@ -171,6 +172,7 @@ and `?` up.
 | Click the name of another machine on the status bar | List your machines |
 | Click a link or a web address in the focused window | Open it, or copy it if it is a local file or you are on SSH |
 | Ctrl+click a link | The same, in any window, even if its program uses the mouse |
+| Click or ctrl+click a link in a window of a [sandbox](sandbox.md) | See the whole address first: `y` opens it, any other key does not |
 
 ## The status bar
 

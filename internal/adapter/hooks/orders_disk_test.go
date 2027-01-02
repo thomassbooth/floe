@@ -138,7 +138,7 @@ func TestTheUsersSettingsOutliveAnyOrderOfInstalls(t *testing.T) {
 				t.Fatal("unknown")
 			}
 			if name == harness.Claude { // without asking for its version
-				h.Install = func(path string) (Change, error) { return InstallClaude(path, Version{}) }
+				h.install = func(home Home, path string) (Change, error) { return InstallClaude(home, path, Version{}) }
 			}
 			event := "Stop"
 			own := func(v map[string]any) {

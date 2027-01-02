@@ -42,7 +42,7 @@ func TestAnAppliedJobOpensItsAgentsAndHandsOverItsTasks(t *testing.T) {
 		}
 	}
 	for _, w := range c.windows()[2:] {
-		if w.Leader != 1 || w.Label != "api" && w.Label != "button" {
+		if w.Leader != 1 || w.Label.ForUser() != "api" && w.Label.ForUser() != "button" {
 			t.Errorf("got %+v", w)
 		}
 	}
@@ -76,7 +76,7 @@ func TestALeaderIsOpenedAndTold(t *testing.T) {
 	h.rests(lead)
 	h.types(lead, 1, "You lead the job")
 	for _, w := range c.windows() {
-		if (w.Label == "api" || w.Label == "button") && w.Leader != lead {
+		if (w.Label.ForUser() == "api" || w.Label.ForUser() == "button") && w.Leader != lead {
 			t.Errorf("%s works for %d", w.Label, w.Leader)
 		}
 	}
@@ -233,7 +233,7 @@ func pageOf(t *testing.T, all []domain.WindowInfo, labels ...string) domain.Page
 	t.Helper()
 	var page domain.PageID
 	for _, label := range labels {
-		i := slices.IndexFunc(all, func(w domain.WindowInfo) bool { return w.Label == label })
+		i := slices.IndexFunc(all, func(w domain.WindowInfo) bool { return w.Label.ForUser() == label })
 		if i < 0 {
 			t.Fatalf("there is no window %q in %+v", label, all)
 		}

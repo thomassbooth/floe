@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // JobPlan is what applying a JobSpec comes to, worked out before anything is done.
@@ -42,6 +44,9 @@ type JobPlan struct {
 	Prove []string
 	// Recheck is set if all tasks are done, and the job's check runs again.
 	Recheck bool
+	// Sandbox is set if the job is in a sandbox once this is applied. floe then makes the
+	// worktrees of its tasks and tries its checks itself, in the sandbox.
+	Sandbox bool
 }
 
 // Equal reports whether both come to the same. The last task can be done at any time,
@@ -90,6 +95,9 @@ type Seats struct {
 	// Reviewers are how to start those of the tasks that have one, by the names of the
 	// tasks: each program as it was found, and its arguments.
 	Reviewers map[string][]string
+	// Sandbox is set if the job is in a sandbox, as Jobs.InSandbox said, and Inside if it
+	// is applied from inside one.
+	Sandbox, Inside bool
 }
 
 // Plan works out what it takes for from to apply a spec, and refuses what cannot be
@@ -384,6 +392,14 @@ func (js *Jobs) Apply(spec JobSpec, from Party, lead bool, seats Seats, trials m
 		}
 	}
 	job.apply(spec, plan, from, seats, trials, js, now)
+	for i := range job.Tasks {
+		if t := &job.Tasks[i]; slices.Contains(plan.Added, t.Name) {
+			t.Inside = seats.Inside
+		}
+	}
+	if seats.Sandbox || job.Sandbox {
+		js.box(job)
+	}
 	js.prune()
 	done, _ := js.Job(job.ID)
 	return done, nil
@@ -459,7 +475,7 @@ func (j *Job) hold(spec JobSpec, plan JobPlan, trials map[string]Trial) {
 func (j *Job) fill(ts TaskSpec, plan JobPlan, seats Seats, now time.Time) {
 	t := j.task(ts.Name)
 	if t.State == TaskStopped {
-		t.to(TaskWaiting, "", now)
+		t.to(TaskWaiting, heard.Text{}, now)
 	}
 	t.Prompt, t.Filed, t.Check, t.Retry = CleanAnswer(ts.Prompt), "", ts.Check, ts.Retry
 	t.Touches = slices.Clone(ts.Touches)
