@@ -52,11 +52,21 @@ var opencodeHarness = Harness{
 	uninstall:    opencodePlugins.uninstall,
 	status:       opencodePlugins.status,
 	Answers:      true,
+	Inside:       opencodeInside,
 	Installed: `OpenCode in a floe window now tells floe what it does and which session the
 window shows; outside floe the plugin does nothing. OpenCode 2 loads it at once,
 also where it already runs. Restart OpenCode 1, whose tui.json now names the
 plugin for its interface.
 `,
+}
+
+// opencodeInside has OpenCode 2 run a server of its own where the port of its background
+// server can be taken by the one outside, or in another sandbox. OpenCode 1 has neither.
+func opencodeInside(command []string) []string {
+	if !sharedPorts || givesOption(command[1:], "--standalone", "--server") {
+		return command
+	}
+	return withOptionIfKnown(command, "--standalone")
 }
 
 // Kilo Code is a fork of OpenCode 1.

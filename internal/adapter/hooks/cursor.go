@@ -19,7 +19,16 @@ var cursor = Harness{
 from its next start. Outside floe the hooks do nothing, and in Cursor's editor,
 which reads the same file, they say nothing.
 `,
-	Read: readCursor,
+	Read:   readCursor,
+	Inside: cursorInside,
+}
+
+// cursorInside has Cursor go without a sandbox of its own where that cannot work.
+func cursorInside(command []string) []string {
+	if !noNesting || givesOption(command[1:], "--sandbox") {
+		return command
+	}
+	return withOptions(command, "--sandbox", "disabled")
 }
 
 // The hooks for tools are left out: a subagent's have a conversation of their

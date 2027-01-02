@@ -404,6 +404,8 @@ never waits) and whether a folder is of the caller's project (`Inside`), off the
   pane's terminal and never by a shell: `--name`, `--socket` with the gate, `--env` for the variables that floe
   sets, and `--read` for floe's own binary, a file with its links followed and never a folder, as a folder of
   floe's could have a socket in it. The program gets no `FLOE`, so the server's own socket has no name inside.
+  The command of an agent first gets what it needs in there (`sandbox.Options.Fit`, which is `Harness.Inside` of
+  `hooks`). That runs nothing, as the caller can be in a sandbox: what has to be asked of the program is asked inside.
   If fsb is missing or lacks an option, `Start` fails with what to install, and the host starts nothing:
   `TestAProgramForASandboxDoesNotStartWithoutOne`.
 - **A run** (`sandbox.run`) is one sandbox with the windows in it. The folder says which: fsb is asked with

@@ -160,3 +160,18 @@ func codexAlone(command []string) []string {
 
 // codexHelpTimeout allows for macOS scanning a program that is new to it.
 const codexHelpTimeout = 10 * time.Second
+
+// codexInside has Codex go without a sandbox of its own where that cannot work, as every
+// command that it runs would fail. It still asks as it does outside. It also goes without the
+// background server, which all windows of a sandbox would share, so that nothing told floe
+// which of them a hook is from.
+func codexInside(command []string) []string {
+	args := command[1:]
+	if noNesting && !givesOption(args, "--sandbox", "-s", "--dangerously-bypass-approvals-and-sandbox", "--yolo", "--approve-for-me") {
+		command = withOptions(command, "--sandbox", "danger-full-access")
+	}
+	if !givesOption(args, codexNoDaemon, "--remote") {
+		command = withOptionIfKnown(command, codexNoDaemon)
+	}
+	return command
+}

@@ -39,6 +39,10 @@ type Harness struct {
 	// Alone returns the arguments that start the agent without what Shared is
 	// about, given those to start it with.
 	Alone func(command []string) []string
+	// Inside returns the arguments that start the agent in a sandbox of floe's, given those
+	// to start it with. It only adds options, and runs nothing: whoever asks for the command
+	// can be in a sandbox, and this is called outside of it.
+	Inside func(command []string) []string
 	// Between reports whether a process with these arguments stands between the
 	// agent and the shell of a hook that it runs.
 	Between func(args []string) bool
@@ -149,7 +153,8 @@ Outside floe the hooks do nothing.
 		ConversationEnv: "CODEX_THREAD_ID",
 		Unplaced: "Codex says so once its first turn is over, and never if it has full access to the disk or was started with options such as --sandbox. " +
 			"To have it known from the start, the user can type /title in Codex and add \"Thread ID\"",
-		Alone: codexAlone,
+		Alone:  codexAlone,
+		Inside: codexInside,
 	},
 	opencodeHarness,
 	kiloHarness,
