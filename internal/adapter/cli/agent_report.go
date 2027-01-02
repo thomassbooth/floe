@@ -127,7 +127,7 @@ func (a *App) reportFromHook(args []string, parseErr error, kind string) error {
 		now = time.Now()
 	}
 	harness, known := hooks.HarnessNamed(cmp.Or(kind, hooks.DefaultHarness))
-	pane, err := currentPane()
+	pane, err := a.window()
 	if err != nil || pane == 0 && harness.Shared == nil {
 		return errNotInside
 	}
@@ -176,7 +176,8 @@ func (a *App) observeHook(h hooks.Harness, data []byte, args []string, pane doma
 		return err
 	}
 	out := hookObservations(in, args)
-	if h.Shared != nil && len(from) > 0 && h.Shared(argsOf(from)) {
+	// In a sandbox the gate says which window it is.
+	if !a.opts.Gate && h.Shared != nil && len(from) > 0 && h.Shared(argsOf(from)) {
 		return a.observe(domain.ObserveAgent{Observations: seenFrom(out, 0, at, nil), Call: in.Call}, func(client Server) error {
 			// Its windows need not all be of floe, and the commands that the note
 			// names act on the wrong one if the conversation does not lead to it.

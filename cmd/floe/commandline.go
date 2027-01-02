@@ -15,6 +15,7 @@ import (
 // commandLine connects floe's commands to the server and the settings.
 func commandLine() *cli.App {
 	return cli.New(cli.Options{
+		Gate:        gatePath() != "",
 		Dial:        func() (cli.Server, error) { return dialCommands(giveUp) },
 		NotRunning:  socket.ErrNotRunning,
 		Went:        serverWent,
@@ -42,7 +43,23 @@ func serverWent(err error) bool {
 	return false
 }
 
+// gatePath is where floe's server is reached from inside a sandbox, or "" elsewhere. A sandbox
+// has the gate of its window in its environment, and not the server's own socket.
+func gatePath() string {
+	if os.Getenv(insideEnv) != "" {
+		return ""
+	}
+	return os.Getenv(gateEnv)
+}
+
 func dialCommands(missing whenNotRunning) (cli.Server, error) {
+	if path := gatePath(); path != "" {
+		conn, err := socket.DialGate(path)
+		if err != nil {
+			return nil, err
+		}
+		return remote.NewGateClient(conn), nil
+	}
 	client, err := dialServer(serverPlace(), missing)
 	if err != nil {
 		// A nil *remote.Client would be a Server that is not nil.

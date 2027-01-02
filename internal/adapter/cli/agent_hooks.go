@@ -185,7 +185,7 @@ func (a *App) agentStatus(args []string) error {
 		return err
 	}
 
-	here, err := currentPane()
+	here, err := a.window()
 	if err != nil {
 		return err
 	}
@@ -214,7 +214,10 @@ func (a *App) agentStatus(args []string) error {
 			}
 		}
 	}
-	if here == 0 && (conn == nil || conn.lost == nil) {
+	if here == gatedWindow {
+		here = 0
+		statusLine("this window", "in a sandbox that cannot reach floe")
+	} else if here == 0 && (conn == nil || conn.lost == nil) {
 		statusLine("this window", "none, not run inside floe")
 	}
 

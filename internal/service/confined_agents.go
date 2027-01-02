@@ -262,7 +262,6 @@ func (c *Confined) linesFrom(pane domain.PaneID, from, most int) (gate.Screen, e
 		out.Lines = append(out.Lines, rows...)
 		next += len(rows)
 	}
-	out.Lines = trimmed(out.Lines)
 	out.Seq = sequence(out)
 	return out, nil
 }

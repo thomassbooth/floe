@@ -37,8 +37,12 @@ func (a *App) askAgent(args []string) error {
 	if err != nil {
 		return err
 	}
+	text := rest[1]
+	if !a.opts.Gate { // the server says itself who asks from a sandbox
+		text = question(text, from, windows)
+	}
 	said, err := conn.prompt(win, domain.PromptAgent{
-		Text: question(rest[1], from, windows), Follow: true, Ask: true, Asker: from,
+		Text: text, Follow: true, Ask: true, Asker: from,
 	}, *startTimeout, *timeout)
 	if err != nil {
 		return err
@@ -49,7 +53,7 @@ func (a *App) askAgent(args []string) error {
 	}
 	lines, ok := screenText(conn.client, win.Pane, false)
 	if !ok {
-		return describe(&exitError{code: exitGone, err: errors.New("the window closed")}, win, "")
+		return conn.unread(win)
 	}
 	fmt.Fprintf(os.Stderr, "floe: %s did not hand over its answer, so this is the text on its screen; for what scrolled off it, run: floe agent read %s --scrollback\n",
 		cmp.Or(win.Agent.Kind, "the agent"), win.Target())

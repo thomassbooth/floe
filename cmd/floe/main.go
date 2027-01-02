@@ -22,6 +22,10 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) == 0 && gatePath() != "" {
+		// It would start a server in the sandbox.
+		return cli.ErrInSandbox("without a command")
+	}
 	if len(args) == 0 {
 		return runClient("", domain.AttachSession{})
 	}

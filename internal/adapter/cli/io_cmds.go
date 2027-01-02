@@ -174,7 +174,7 @@ func (c *serverConn) waitReady(win domain.WindowInfo) error {
 	for {
 		text, ok := screenText(c.client, win.Pane, false)
 		if !ok {
-			return &exitError{code: exitGone, err: fmt.Errorf("%s: the window closed", win.Target())}
+			return c.unread(win)
 		}
 		// Only a screen with something on it can be ready, so an empty
 		// one waits for a change however long it stays quiet.
@@ -198,6 +198,16 @@ func (c *serverConn) waitReady(win domain.WindowInfo) error {
 			}
 		}
 	}
+}
+
+// unread is why there is nothing to read of a window.
+func (c *serverConn) unread(win domain.WindowInfo) error {
+	if g, ok := c.client.(GateServer); ok {
+		if err := g.Unread(win.Pane); err != nil {
+			return fmt.Errorf("%s: %w", win.Target(), err)
+		}
+	}
+	return &exitError{code: exitGone, err: fmt.Errorf("%s: the window closed", win.Target())}
 }
 
 // target is the window -t names, else this one. Outside floe it must be
@@ -241,7 +251,7 @@ func (a *App) readWindow(name string, args []string, positional bool) error {
 		}
 		text, ok := screenText(c.client, win.Pane, *scrollback)
 		if !ok {
-			return &exitError{code: exitGone, err: fmt.Errorf("%s: the window closed", win.Target())}
+			return c.unread(win)
 		}
 		if *lines > 0 && len(text) > *lines {
 			text = text[len(text)-*lines:]
@@ -314,7 +324,7 @@ func (c *serverConn) waitFor(win domain.WindowInfo, matches func(string) bool, w
 	for {
 		text, ok := screenText(c.client, win.Pane, scrollback)
 		if !ok {
-			return "", &exitError{code: exitGone, err: fmt.Errorf("%s: the window closed", win.Target())}
+			return "", c.unread(win)
 		}
 		for i := len(text) - 1; i >= 0; i-- {
 			if matches(text[i]) {

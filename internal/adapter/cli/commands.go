@@ -137,12 +137,27 @@ func (a *App) Run(args []string) error {
 	if _, _, late := cutRemote(args[1:]); late && cmd.remote {
 		return usageErr(fmt.Errorf("--remote goes before the command: floe --remote HOST %s", name))
 	}
+	if a.opts.Gate && !slices.Contains(inSandbox, name) && !slices.ContainsFunc(args[1:], isHelp) {
+		return ErrInSandbox(name)
+	}
 	err := cmd.run(args[1:])
 	if errors.Is(err, flag.ErrHelp) {
 		cmd.printHelp(os.Stdout)
 		return nil
 	}
 	return err
+}
+
+// inSandbox are the commands of which a sandbox allows at least a part. Of any other it is
+// better said here, as some would act on what is in the sandbox instead, such as start a server.
+var inSandbox = []string{
+	"new-window", "split-right", "split-down", "rename-window", "kill-window", "close",
+	"send-keys", "run", "read", "wait-output", "agent", "task", "job", "keys", "msg", "help", "version",
+}
+
+// ErrInSandbox refuses a command of floe inside a sandbox.
+func ErrInSandbox(name string) error {
+	return fmt.Errorf("a sandbox does not allow floe %s: run it in a window that is not in one", name)
 }
 
 // cutRemote takes --remote HOST from the front of args. host is "" if args end
@@ -358,13 +373,20 @@ func (c *serverConn) events() <-chan domain.Event {
 
 // connectServer never starts a server.
 func (a *App) connectServer() (*serverConn, error) {
-	here, err := currentPane()
+	here, err := a.window()
 	if err != nil {
 		return nil, err
 	}
 	client, err := a.opts.Dial()
 	if err != nil {
 		return nil, err
+	}
+	if g, ok := client.(GateServer); ok {
+		if here, err = g.Own(); err != nil {
+			client.Close()
+			return nil, err
+		}
+		return &serverConn{client: client, here: here}, nil
 	}
 	conn := &serverConn{client: client, here: here}
 	h, in, shared := a.sharedAgent()

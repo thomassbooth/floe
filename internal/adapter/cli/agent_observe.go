@@ -128,7 +128,7 @@ func (a *App) newObserver(args []string, stdout, stderr io.Writer) (*observer, e
 	case *shared && *pid == 0:
 		return bad("--shared needs the --pid of the process that is shared")
 	}
-	pane, err := currentPane()
+	pane, err := a.window()
 	if err != nil {
 		return nil, usageErr(err)
 	}

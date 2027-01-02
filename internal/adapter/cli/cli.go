@@ -31,6 +31,15 @@ type Server interface {
 	Close()
 }
 
+// GateServer is a Server as it can be reached from inside a sandbox.
+type GateServer interface {
+	Server
+	// Own returns the window that this runs in.
+	Own() (domain.PaneID, error)
+	// Unread says why Grid last had nothing of a window, or nil if that has closed.
+	Unread(pane domain.PaneID) error
+}
+
 // Keybinds are the key bindings in effect and the file that sets them.
 type Keybinds struct {
 	Path     string
@@ -40,6 +49,9 @@ type Keybinds struct {
 
 // Options connect the commands to the rest of floe.
 type Options struct {
+	// Gate is set inside a sandbox, where a window's gate is all there is of floe. It knows
+	// which window that is, and nothing else here does. Dial returns a GateServer then.
+	Gate bool
 	// Dial never starts a server. Without one it fails with NotRunning.
 	Dial       func() (Server, error)
 	NotRunning error
