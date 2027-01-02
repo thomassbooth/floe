@@ -613,6 +613,13 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 			if n.AtPrompt && s.confined.atPrompt(n.Pane) {
 				s.markDirty(sess.ID())
 			}
+			// It need not have said a word to floe to be in a sandbox: what floe reads of it
+			// counts as from there, and the window shows it.
+			if n.Guest && s.server.SandboxOf(n.Pane).Kind == domain.SandboxNone {
+				s.confined.speaks(n.Pane)
+				s.confined.changed()
+				s.markDirty(sess.ID())
+			}
 			held := s.place.sighted(n)
 			s.reconcile.sighted(n)
 			s.agents.sighted(n)

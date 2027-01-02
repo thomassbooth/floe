@@ -14,10 +14,12 @@ import (
 // runsWorld is a Runs whose windows open in two projects, join and close in any order, while
 // fsb has each run up or not. It goes by the registry alone, so it needs no fsb.
 type runsWorld struct {
-	r       *Runs
-	home    string
-	next    domain.PaneID
-	open    []domain.PaneID
+	r    *Runs
+	home string
+	next domain.PaneID
+	open []domain.PaneID
+	// guests are windows outside of any run, in which a sandbox was started by hand.
+	guests  []domain.PaneID
 	dropped map[domain.PaneID]int
 	// began are the groups of the runs that had a gate made for them.
 	began map[domain.PaneID]bool
@@ -38,6 +40,12 @@ func newRunsWorld(home string) *runsWorld {
 // fsb begins or ends listening for a run.
 func (w *runsWorld) steps() []string {
 	steps := []string{"open a", "open b"}
+	if len(w.guests) == 0 && w.next < 3 {
+		steps = append(steps, "guest")
+	}
+	for _, pane := range w.guests {
+		steps = append(steps, fmt.Sprintf("from %d", pane), fmt.Sprintf("shut %d", pane))
+	}
 	for _, pane := range w.open {
 		steps = append(steps, fmt.Sprintf("close %d", pane))
 	}
@@ -63,6 +71,19 @@ func (w *runsWorld) do(step string) error {
 		}
 		w.began[in.group] = true
 		w.open = append(w.open, w.next)
+	case step == "guest":
+		w.next++
+		w.guests, w.began[w.next] = append(w.guests, w.next), true
+	case strings.HasPrefix(step, "from "):
+		// A window that the guest's sandbox opens is in a run of its own, with the guest's gate.
+		fmt.Sscanf(step, "from %d", &arg)
+		w.next++
+		if _, err := w.r.enter(w.next, arg, project{home: "g", root: "/g"}, false); err == nil {
+			w.open = append(w.open, w.next)
+		}
+	case strings.HasPrefix(step, "shut "):
+		fmt.Sscanf(step, "shut %d", &arg)
+		w.shut(arg)
 	case strings.HasPrefix(step, "inside "):
 		fmt.Sscanf(step, "inside %d", &arg)
 		w.next++
@@ -88,6 +109,15 @@ func (w *runsWorld) do(step string) error {
 		}
 	}
 	return w.holds()
+}
+
+// shut closes a guest's window. Its gate ends with it, as whoever owns the panes does for a
+// pane that Over says is in no run.
+func (w *runsWorld) shut(pane domain.PaneID) {
+	if !w.r.Over(pane) {
+		w.dropped[pane]++
+	}
+	w.guests = slices.DeleteFunc(w.guests, func(p domain.PaneID) bool { return p == pane })
 }
 
 // holds says which rule is broken, if any.
@@ -159,6 +189,12 @@ func TestWindowsJoinAndLeaveRunsInAnyOrder(t *testing.T) {
 			if err := w.do(fmt.Sprintf("close %d", pane)); err != nil {
 				t.Fatalf("after %q: %v", w.log, err)
 			}
+		}
+		for _, pane := range slices.Clone(w.guests) {
+			w.shut(pane)
+		}
+		if err := w.holds(); err != nil {
+			t.Fatalf("after %q: %v", w.log, err)
 		}
 		if len(w.dropped) != len(w.began) {
 			t.Fatalf("after %q %d runs had a gate, and %d of those were ended", w.log, len(w.began), len(w.dropped))

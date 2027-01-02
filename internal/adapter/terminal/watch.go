@@ -58,6 +58,8 @@ type sighting struct {
 	dir      string
 	path     string
 	atPrompt bool
+	// guest is set if the agent runs in a sandbox that was started by hand in the pane.
+	guest bool
 	// conversation is the one the agent's window shows, if it says.
 	conversation string
 	process      observed.Process
@@ -74,6 +76,9 @@ type proc struct {
 // paneLook is what the watcher remembers of a pane between looks, so it
 // asks the system and rereads the screen only when something changed.
 type paneLook struct {
+	// wrapped says whether the process wrappedFor runs in a sandbox that was started by hand.
+	wrapped    bool
+	wrappedFor int
 	// wake has the watcher look again.
 	wake func()
 	// named is what the kinds in procs were worked out with.
@@ -194,6 +199,7 @@ func (w *watcher) refresh() {
 				Dir:      s.dir,
 				Path:     s.path,
 				AtPrompt: s.atPrompt,
+				Guest:    s.guest,
 				Dialog:   s.dialog,
 
 				Conversation: s.conversation,
@@ -314,6 +320,10 @@ func (l *paneLook) look(p *pane) (title string, s sighting, ok bool) {
 			s.state = domain.AgentWorking
 		}
 	}
+	if agent != l.wrappedFor {
+		l.wrappedFor, l.wrapped = agent, p.wrapped(agent, now.pid)
+	}
+	s.guest = l.wrapped
 	s.branch, s.dir = l.place(p, now, agent)
 	if filepath.IsAbs(l.dir) {
 		s.path = l.dir

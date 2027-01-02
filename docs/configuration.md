@@ -116,7 +116,7 @@ open and floe says what to install. It never runs the window's program without a
   | Mark | The window |
   |---|---|
   | `▣` | was started in a sandbox by floe, so nothing in it ran outside of one |
-  | `▢` | has a sandbox that you started by hand in its shell, which is still yours once it ends |
+  | `▢` | has a sandbox that you started by hand in its shell, which is still yours once it ends. It shows once an agent is seen there or something in it reports to floe |
   | `!` | has an agent in no sandbox, though `sandbox` asks for one, or was to be in a sandbox and is in none |
 
   floe draws them itself, where no name or title of a window comes.

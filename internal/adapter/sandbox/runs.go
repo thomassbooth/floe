@@ -68,7 +68,10 @@ type run struct {
 	home, root string
 	gate       string
 	// owns is set if the gate was made for the run, and not for a window that is in none.
-	owns  bool
+	owns bool
+	// left is set once the window whose gate the run has without owning it is over. The
+	// gate then lasts as long as the run, which has no other way to floe.
+	left  bool
 	panes map[domain.PaneID]bool
 	// first is the pane whose fsb begins the run, which the others wait for. up is set once
 	// it was seen to be there, and dead if first ended before that.
@@ -342,14 +345,19 @@ func (r *Runs) awaitUp(in *run) error {
 	}
 }
 
-// Over takes a pane out of its run, and reports whether it was in one. A run that no pane is
-// left in is over, and so is the gate that was made for it.
+// Over takes a pane out of its run, and reports whether the pane's gate is a run's to end:
+// that of a pane in a run, and that of a window in which a sandbox was started by hand while
+// a run that was opened from it is up. A run that no pane is left in is over, and so is its gate.
 func (r *Runs) Over(pane domain.PaneID) bool {
 	r.mu.Lock()
 	group, ok := r.panes[pane]
 	if !ok {
+		on := r.runs[pane]
+		if on != nil {
+			on.left = true
+		}
 		r.mu.Unlock()
-		return false
+		return on != nil
 	}
 	delete(r.panes, pane)
 	in := r.runs[group]
@@ -368,7 +376,7 @@ func (r *Runs) Over(pane domain.PaneID) bool {
 		}
 	}
 	r.mu.Unlock()
-	if over && in.owns {
+	if over && (in.owns || in.left) {
 		r.opts.Drop(group)
 	}
 	return true

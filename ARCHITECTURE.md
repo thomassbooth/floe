@@ -430,6 +430,9 @@ never waits) and whether a folder is of the caller's project (`Inside`), off the
   project's root so that a folder swapped for a link leads nowhere. Its window gets the gate in `FSB_OPTIONS`
   only once `~/.fsb/options` allows it (`sandbox.Guests`), as fsb does not start at all with an option that is
   not allowed.
+  That gate lasts as long as the run: `Runs.Over` keeps it when the window it was typed in closes, and ends it
+  with the run's last window. An agent that the watcher sees below a hand-started fsb (`PaneNotice.Guest`, by the
+  command lines above its process) counts as a guest at once, whether or not it ever reports by the gate.
 - **Inside the pane** fsb is the first process and the program is another, which fsb puts in front of the
   terminal in a process group of its own. The pane takes that for its shell or program (`pane.own`), so `floe run`,
   the working folder and the prompt work as outside. What such a pane copies is dropped unless the setting allows it.

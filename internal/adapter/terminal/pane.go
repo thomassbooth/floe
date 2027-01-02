@@ -432,6 +432,33 @@ func (p *pane) startShell() bool {
 	return syscall.Kill(pid, syscall.SIGUSR1) == nil
 }
 
+// wrapped reports whether a process of the pane is, or was started by, a program that makes a
+// sandbox and that floe did not start itself: its own command line or that of one above it,
+// up to the pane's first process.
+func (p *pane) wrapped(pid, first int) bool {
+	if p.makesSandbox == nil || pid == 0 {
+		return false
+	}
+	p.mu.Lock()
+	boxed := p.boxed
+	p.mu.Unlock()
+	if boxed {
+		return false
+	}
+	if p.makesSandbox(process.Args(pid)) {
+		return true
+	}
+	for _, above := range process.Ancestors(pid) {
+		if p.makesSandbox(process.Args(above.PID)) {
+			return true
+		}
+		if above.PID == first {
+			break
+		}
+	}
+	return false
+}
+
 // holdsSandbox reports whether a sandbox that was started by hand runs in the pane's
 // terminal, in front or not. Which program printed something is not known, so all that is
 // printed while there is one counts as its.

@@ -404,3 +404,52 @@ func TestFloeStartsWithoutFsbAndSaysSo(t *testing.T) {
 	again.waitFor("No sandbox here")
 	again.waitFor(" ! 1 ")
 }
+
+// The windows that a sandbox started by hand opens are in a run of their own, which has the
+// gate of the window it was typed in. That gate lasts as long as they do.
+func TestWindowsOpenedFromASandboxByHandStillReachFloeOnceItsWindowCloses(t *testing.T) {
+	t.Parallel()
+	b := launchBoxed(t)
+	b.mustFloe("agent", "install", "claude", "--sandbox")
+	hand := strings.TrimSpace(b.mustFloe("split-right", "--no-focus", "-c", b.project))
+	b.runIn(hand, fmt.Sprintf(`%s --read %s -- /bin/sh`, b.fsb, binary))
+	b.mustFloe("wait-output", "-t", hand, "--regex", `^sh-[0-9.]+\$`, "--timeout", "30s")
+	b.mustFloe("send-keys", "-t", hand, "-l", binary+" split-right")
+	b.mustFloe("send-keys", "-t", hand, "enter")
+	b.waitFor(" ▣ 3 ")
+	b.mustFloe("kill-window", "-t", hand)
+	b.waitUntil("the window to close", func(s string) bool { return !strings.Contains(s, " 2 ") })
+	b.runIn("1:3", `"$FLOE_BIN" rename-window two; echo "af""ter=$?"`)
+	if line := b.shows("1:3", "after="); !strings.Contains(line, "after=0") {
+		t.Errorf("after the first window closed: %q\n%s", line, b.screen())
+	}
+	// And it ends with them.
+	gate := filepath.Join(b.runtime(), "floe", "gates")
+	b.mustFloe("kill-window", "-t", "1:3")
+	b.waitUntil("the gate to be gone", func(string) bool {
+		left, _ := os.ReadDir(gate)
+		return len(left) <= 1
+	})
+}
+
+// An agent that the user starts in a sandbox by hand is in one, whether or not it ever
+// reports to floe, and is not shown as one that the setting asks a sandbox for.
+func TestAnAgentInASandboxStartedByHandIsShownAsInOne(t *testing.T) {
+	t.Parallel()
+	b := launchBoxedWith(t, nil, "sandbox agents\n", "work")
+	b.waitFor("$")
+	agent := filepath.Join(b.project, "claude")
+	if err := os.Symlink("/bin/cat", agent); err != nil {
+		t.Fatal(err)
+	}
+	b.runIn("1:1", b.fsb+" "+agent)
+	b.waitFor(" ▢ 1 ")
+	if list := b.mustFloe("agent", "list", "--json"); !strings.Contains(list, `"sandbox": "guest"`) || strings.Contains(list, "bare") {
+		t.Errorf("the agent is listed as:\n%s", list)
+	}
+	// The same outside of a sandbox is what the mark for none is for.
+	b.send("\x04")
+	b.waitFor(" 1 sh ")
+	b.runIn("1:1", agent)
+	b.waitFor(" ! 1 ")
+}

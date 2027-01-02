@@ -262,3 +262,26 @@ func TestOnlyTheUsersOwnEnterAsksForAShellWithoutASandbox(t *testing.T) {
 		t.Errorf("after the user's enter it still waits: %v, and %d keys more were typed", waits(), after-before)
 	}
 }
+
+// An agent that is seen in a sandbox which the user started by hand is in one without having
+// said a word to floe: it is shown so, what floe reads of it counts as from there, and that is
+// over once the shell is back.
+func TestAnAgentSeenInASandboxByHandCountsAsInOne(t *testing.T) {
+	t.Parallel()
+	h := startWith(t, newFakeHost(), Options{Sandbox: fakeSandbox{}})
+	h.svc.SetSandboxing(domain.SandboxingAgents, false)
+	user := h.open()
+	pane := user.must(domain.ListWindows{}).Windows[0].Pane
+	mark := func() domain.SandboxMark { return user.must(domain.ListWindows{}).Windows[0].Mark }
+	h.host.notify(domain.PaneNotice{Pane: pane, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentIdle})
+	eventually(t, func() bool { return mark() == domain.MarkBare })
+	h.host.notify(domain.PaneNotice{Pane: pane, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentIdle, Guest: true})
+	eventually(t, func() bool { return mark() == domain.MarkGuest })
+	h.look(func(s *Service) {
+		if s.confined.source(pane) == heard.Nowhere {
+			t.Error("what it says counts as from outside of any sandbox")
+		}
+	})
+	h.host.notify(domain.PaneNotice{Pane: pane, Kind: domain.NoticeAgent, AtPrompt: true})
+	eventually(t, func() bool { return mark() == domain.MarkNone })
+}

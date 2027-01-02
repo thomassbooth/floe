@@ -45,6 +45,8 @@ type PaneNotice struct {
 	Dir      string
 	Path     string
 	AtPrompt bool
+	// Guest is set if the agent runs in a sandbox that was started by hand in the pane.
+	Guest bool
 	// Dialog is what the agent's window asks, if floe can read it.
 	Dialog *Dialog
 	// Conversation is the harness's ID for the one the agent's window shows, or
