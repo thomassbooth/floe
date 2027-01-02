@@ -56,7 +56,7 @@ func TestAnAgentInASandboxReachesFloeByItsGate(t *testing.T) {
 		"msg focus-window -t 1":  "a sandbox does not allow floe focus-window",
 		"read -t 1:2":            "no such window",
 		"read":                   "was started by hand in the user's own shell",
-		"split-right -- sleep 9": "floe cannot open windows from inside a sandbox yet",
+		"split-right -- sleep 9": "floe starts sandboxes with fsb, which is not installed",
 	} {
 		if out := run(command); !strings.Contains(out, says) {
 			t.Errorf("floe %s says %q, not %q", command, out, says)

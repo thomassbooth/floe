@@ -1,0 +1,201 @@
+package e2e
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// fsbEnv names the fsb that these tests start sandboxes with. Without it they are skipped:
+// the one on the PATH is the user's own, which no test is to run.
+const fsbEnv = "FLOE_TEST_FSB"
+
+// withoutFsb is a PATH without the folders that have an fsb.
+func withoutFsb(path string) string {
+	var kept []string
+	for _, dir := range filepath.SplitList(path) {
+		if _, err := os.Stat(filepath.Join(dir, "fsb")); err != nil {
+			kept = append(kept, dir)
+		}
+	}
+	return strings.Join(kept, string(filepath.ListSeparator))
+}
+
+// boxed is a floe that starts sandboxes with a real fsb, in a home of its own.
+type boxed struct {
+	*term
+	fsb, home string
+	// project is the folder that the sandboxes work in, and secret a file outside of it.
+	project, secret string
+}
+
+func launchBoxed(t *testing.T) *boxed {
+	t.Helper()
+	fsb := os.Getenv(fsbEnv)
+	if info, err := os.Stat(fsb); fsb == "" || err != nil || info.IsDir() {
+		t.Skipf("no fsb to start sandboxes with: set %s to the path of one that is built", fsbEnv)
+	}
+	// fsb keeps a socket for each run under the home, and a socket's path is short.
+	home, err := os.MkdirTemp("/tmp", "fh")
+	if err != nil {
+		home, err = os.MkdirTemp("", "fh")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	if home, err = filepath.EvalSymlinks(home); err != nil {
+		t.Fatal(err)
+	}
+	b := &boxed{fsb: fsb, home: home, project: filepath.Join(home, "work"), secret: filepath.Join(home, "secret")}
+	if err := os.MkdirAll(filepath.Join(b.project, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b.secret, []byte("the user's own\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	config := t.TempDir()
+	writeConfig(t, config, "animations off\nsandbox-program "+fsb+"\n")
+	b.term = launchWith(t, options{w: 100, h: 30, config: config, animate: true, env: []string{"HOME=" + home}})
+	b.waitFor("$")
+	return b
+}
+
+// open opens a sandboxed window in the project beside the first, in the background, and
+// returns its target.
+func (b *boxed) open(args ...string) string {
+	b.t.Helper()
+	return strings.TrimSpace(b.mustFloe(append([]string{"split-right", "--sandbox", "--no-focus", "-c", b.project}, args...)...))
+}
+
+// shows waits for a window to show text, which is not in the line that was typed.
+func (b *boxed) shows(target, text string) string {
+	b.t.Helper()
+	return b.mustFloe("wait-output", "-t", target, "--match", text, "--timeout", "30s")
+}
+
+// runIn types a line into the shell of a window once it is at its prompt.
+func (b *boxed) runIn(target, line string) {
+	b.t.Helper()
+	b.mustFloe("wait-output", "-t", target, "--regex", `\$\s*$`, "--timeout", "30s")
+	b.mustFloe("run", "-t", target, line)
+}
+
+func TestASandboxedShellWindowWorksAsAnyOther(t *testing.T) {
+	t.Parallel()
+	b := launchBoxed(t)
+	target := b.open()
+	// Right after it opens, before fsb has handed the terminal on.
+	b.mustFloe("resize-left", "-t", target, "6")
+	b.waitFor(" ▣ 2 ")
+	if !b.hasFocus(1) {
+		t.Error("the window took the focus")
+	}
+	top := regexp.MustCompile(`┬─ ▣ 2 [^╮]*╮`).FindString(b.screen())
+	main := filepath.Join(b.runtime(), "floe", "default.sock")
+	if _, err := os.Stat(main); err != nil {
+		t.Fatal(err)
+	}
+	b.runIn(target, `cd sub; echo "ga""te=${FLOE_GATE:+yes} main=[$FLOE] size=$(stty size)"`)
+	line := b.shows(target, "gate=yes main=[] size=")
+	if want := fmt.Sprintf("size=27 %d", len([]rune(top))-2); !strings.Contains(line, want) || top == "" {
+		t.Errorf("inside it says %q, want the size of %q: %s", line, top, want)
+	}
+	// floe knows which folder its shell is in: a window split off it starts there.
+	b.mustFloe("focus-window", "-t", target)
+	b.prefix("-")
+	b.waitFor(" 3 ")
+	b.runIn("1:3", `cd ..; echo "i""n=$(basename "$(pwd)")"`)
+	if line := b.shows("1:3", "in="); !strings.Contains(line, "in="+filepath.Base(b.project)) {
+		t.Errorf("a window split off it with the key is in %q", line)
+	}
+	// The server's own socket is not for it, whoever names it.
+	b.runIn(target, fmt.Sprintf(`FLOE=%s FLOE_GATE= "$FLOE_BIN" ls; echo "rea""ched=$?"; cat %s; echo "sec""ret=$?"`, main, b.secret))
+	if line := b.shows(target, "reached="); !regexp.MustCompile(`reached=[1-9]`).MatchString(line) {
+		t.Errorf("the sandbox reached the server's own socket: %q", line)
+	}
+	if line := b.shows(target, "secret="); !regexp.MustCompile(`secret=[1-9]`).MatchString(line) {
+		t.Errorf("the sandbox read a file outside its project: %q", line)
+	}
+}
+
+func TestAnAgentStartedInASandboxReportsByItsHooks(t *testing.T) {
+	t.Parallel()
+	b := launchBoxed(t)
+	hook := func(event string) string {
+		return fmt.Sprintf(`printf '%%s' '{"session_id":"s1","hook_event_name":%s}' | "$FLOE_BIN" agent report --hook --kind claude`, event)
+	}
+	script := hook(`"SessionStart","source":"startup"`) + "\n" + hook(`"UserPromptSubmit","prompt":"fix the login"`) + "\nsleep 600\n"
+	if err := os.WriteFile(filepath.Join(b.project, "agent.sh"), []byte(script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := b.floe("", "agent", "start", "--sandbox", "--no-focus", "--session", "1", "--dir", b.project, "--", "/bin/sh", "agent.sh")
+	if r.code != 0 {
+		t.Fatalf("agent start: %s", r.stderr)
+	}
+	target := strings.TrimSpace(r.stdout)
+	b.waitStatusOf(target, "claude  working")
+	if out := b.mustFloe("agent", "list", "--json"); !strings.Contains(out, `"sandbox": "sandboxed"`) {
+		t.Errorf("the list does not say that it is in a sandbox: %s", out)
+	}
+}
+
+func TestAWindowOpenedFromInsideASandboxIsInsideIt(t *testing.T) {
+	t.Parallel()
+	b := launchBoxed(t)
+	first := b.open()
+	b.runIn(first, fmt.Sprintf(`"$FLOE_BIN" split-right -- /bin/sh -c 'cat %s; echo "sec""ret=$? main=[$FLOE]"; sleep 600'`, b.secret))
+	b.waitFor(" ▣ 3 ")
+	if line := b.shows("1:3", "secret="); !regexp.MustCompile(`secret=[1-9] main=\[\]`).MatchString(line) {
+		t.Errorf("what the sandbox opened is not in it: %q", line)
+	}
+	if !b.hasFocus(1) {
+		t.Error("a window that a sandbox opened took the focus")
+	}
+}
+
+func TestASandboxStartedByHandIsAGuest(t *testing.T) {
+	t.Parallel()
+	b := launchBoxed(t)
+	if r := b.floe("", "agent", "install", "claude", "--sandbox"); r.code != 0 || !strings.Contains(r.stdout, "may --socket ") {
+		t.Fatalf("install: %q %q", r.stdout, r.stderr)
+	}
+	if out := b.mustFloe("agent", "status"); strings.Contains(out, "may --") {
+		t.Errorf("status still asks for lines in fsb's options: %s", out)
+	}
+	// A window that opens now offers its gate to an fsb that is started in it.
+	hand := strings.TrimSpace(b.mustFloe("split-right", "--no-focus", "-c", b.project))
+	b.runIn(hand, fmt.Sprintf(`%s --read %s -- /bin/sh`, b.fsb, binary))
+	b.mustFloe("wait-output", "-t", hand, "--regex", `^sh-[0-9.]+\$`, "--timeout", "30s")
+	b.mustFloe("send-keys", "-t", hand, "-l", binary+" agent report working --kind mine; "+binary+" split-right -- /bin/sh -c 'sleep 600'")
+	b.mustFloe("send-keys", "-t", hand, "enter")
+	b.waitStatusOf(hand, "mine")
+	b.waitFor(" ▢ 2 ")
+	b.waitFor(" ▣ 3 ")
+
+	// One that floe started in a sandbox is not to reach the user's own shell behind the guest.
+	inside := b.open()
+	for _, command := range []string{"run -t 1:2 'echo no'", "read -t 1:2", "send-keys -t 1:2 x", "kill-window -t 1:2"} {
+		b.runIn(inside, fmt.Sprintf(`"$FLOE_BIN" %s; echo "r""c=$?"; clear`, command))
+		// The screen is cleared after each, so wait for it to be gone again.
+		b.mustFloe("wait-output", "-t", inside, "--regex", `^\S*\$\s*$`, "--timeout", "30s")
+	}
+	if screen := b.mustFloe("read", "-t", hand); strings.Contains(screen, "echo no") || !strings.Contains(screen, "FSB_OPTIONS") {
+		t.Errorf("the guest's window was typed into or closed: %s", screen)
+	}
+}
+
+func TestClosingASandboxedWindowEndsItsSandbox(t *testing.T) {
+	t.Parallel()
+	b := launchBoxed(t)
+	nap := fmt.Sprint(900000000 + os.Getpid())
+	running := func() bool { return exec.Command("pgrep", "-f", "sleep "+nap).Run() == nil }
+	target := b.open("--", "/bin/sh", "-c", `trap "" HUP; sleep `+nap)
+	b.waitUntil("the program to run", func(string) bool { return running() })
+	b.mustFloe("kill-window", "-t", target)
+	b.waitUntil("fsb and the program to be gone", func(string) bool { return !running() })
+}

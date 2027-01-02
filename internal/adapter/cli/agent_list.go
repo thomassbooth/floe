@@ -45,6 +45,14 @@ type agentJSON struct {
 	Subagents   []subagentJSON `json:"subagents,omitempty"`
 	// Question is there only while floe can answer it.
 	Question *questionJSON `json:"question,omitempty"`
+	// Sandbox is sandboxed for a window that floe started in a sandbox, guest for one with a
+	// sandbox that was started by hand, and bare for an agent that is in none though the
+	// setting sandbox asks for one. It is left out of any other.
+	Sandbox string `json:"sandbox,omitempty"`
+}
+
+var sandboxWords = map[domain.SandboxMark]string{
+	domain.MarkSandboxed: "sandboxed", domain.MarkGuest: "guest", domain.MarkBare: "bare",
 }
 
 type subagentJSON struct {
@@ -79,6 +87,7 @@ func toJSON(w domain.WindowInfo) agentJSON {
 		Dir:         w.Agent.Path.ForUser(),
 		Branch:      w.Agent.Branch.ForUser(),
 		Description: w.Agent.About.ForUser(),
+		Sandbox:     sandboxWords[w.Mark],
 
 		Question: toQuestionJSON(w.Agent.Question.ForUser()),
 	}

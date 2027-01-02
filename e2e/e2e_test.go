@@ -61,7 +61,8 @@ func TestMain(m *testing.M) {
 	if err := putClaude(filepath.Join(dir, "bin"), ""); err != nil {
 		panic(err)
 	}
-	os.Setenv("PATH", filepath.Join(dir, "bin")+":"+os.Getenv("PATH"))
+	// Without the user's own fsb, which no test is to run.
+	os.Setenv("PATH", filepath.Join(dir, "bin")+":"+withoutFsb(os.Getenv("PATH")))
 	stops = filepath.Join(dir, "stops")
 	home = filepath.Join(dir, "home")
 	if err := os.Mkdir(home, 0o755); err != nil {

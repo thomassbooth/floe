@@ -1,0 +1,149 @@
+package service
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/gate"
+	"github.com/thomassbooth/floe/internal/observed"
+)
+
+// opened is the program of the window that a command opens, or why it did not open.
+func (h *harness) opened(c *testClient, create domain.CreateWindow) (domain.Program, domain.PaneID, error) {
+	h.t.Helper()
+	create.Background = true
+	r := result(h.t, c.c.Request(domain.Scripted{Command: create}))
+	if r.Err != nil {
+		return domain.Program{}, 0, r.Err
+	}
+	pane := r.Windows[0].Pane
+	h.host.mu.Lock()
+	defer h.host.mu.Unlock()
+	return h.host.programs[pane], pane, nil
+}
+
+func TestTheSettingSaysWhichWindowsStartInASandbox(t *testing.T) {
+	t.Parallel()
+	agent, on, off := domain.CreateWindow{Agent: true}, domain.CreateWindow{Sandbox: domain.SandboxOn}, domain.CreateWindow{Agent: true, Sandbox: domain.SandboxOff}
+	for _, c := range []struct {
+		set    domain.Sandboxing
+		create domain.CreateWindow
+		want   bool
+	}{
+		{domain.SandboxingOff, domain.CreateWindow{}, false}, {domain.SandboxingOff, agent, false}, {domain.SandboxingOff, on, true},
+		{domain.SandboxingAgents, domain.CreateWindow{}, false}, {domain.SandboxingAgents, agent, true}, {domain.SandboxingAgents, off, false},
+		{domain.SandboxingAll, domain.CreateWindow{}, true}, {domain.SandboxingAll, agent, true}, {domain.SandboxingAll, off, false},
+	} {
+		h := startWith(t, newFakeHost(), Options{Sandbox: fakeSandbox{}})
+		user := h.open()
+		h.svc.SetSandboxing(c.set, false)
+		prog, pane, err := h.opened(user, c.create)
+		if err != nil || prog.Sandbox != c.want {
+			t.Errorf("with the setting %d, %+v starts in a sandbox: %v, %v", c.set, c.create, prog.Sandbox, err)
+		}
+		var mark domain.SandboxMark
+		h.look(func(s *Service) {
+			w, _ := s.server.WindowOfPane(pane)
+			mark = w.Mark
+		})
+		if (mark == domain.MarkSandboxed) != c.want {
+			t.Errorf("with the setting %d, %+v is marked %d", c.set, c.create, mark)
+		}
+	}
+}
+
+// Never in a plain window instead: that would be a program outside which its user takes to be inside.
+func TestAWindowForASandboxDoesNotOpenWithoutOne(t *testing.T) {
+	t.Parallel()
+	for name, sandbox := range map[string]Sandbox{"none": nil, "not installed": fakeSandbox{ready: errors.New("install fsb")}} {
+		h := startWith(t, newFakeHost(), Options{Sandbox: sandbox})
+		user := h.open()
+		before := len(user.must(domain.ListWindows{}).Windows)
+		if _, _, err := h.opened(user, domain.CreateWindow{Sandbox: domain.SandboxOn}); err == nil {
+			t.Errorf("with a sandbox that is %s, the window opened", name)
+		} else if name == "not installed" && !strings.Contains(err.Error(), "install fsb") {
+			t.Errorf("it does not say what to install: %v", err)
+		}
+		h.svc.SetSandboxing(domain.SandboxingAll, false)
+		if r := result(t, user.c.Request(domain.NewWindow{})); r.Err == nil {
+			t.Errorf("with a sandbox that is %s and the setting all, the key opened a window", name)
+		}
+		if after := len(user.must(domain.ListWindows{}).Windows); after != before {
+			t.Errorf("with a sandbox that is %s there are %d windows, not %d", name, after, before)
+		}
+	}
+}
+
+// Two runs, each of a window that the user opened in a sandbox, a third window that joined the
+// first, and one in no sandbox.
+func TestWhoeverSpeaksAtAGateIsAWindowOfItsRun(t *testing.T) {
+	t.Parallel()
+	h := startWith(t, newFakeHost(), Options{Sandbox: fakeSandbox{}})
+	user := h.open()
+	_, first, _ := h.opened(user, domain.CreateWindow{Sandbox: domain.SandboxOn})
+	_, joined, _ := h.opened(user, domain.CreateWindow{Sandbox: domain.SandboxOn})
+	_, other, _ := h.opened(user, domain.CreateWindow{Sandbox: domain.SandboxOn})
+	_, plain, _ := h.opened(user, domain.CreateWindow{})
+	h.svc.Sandboxed(first, first, "floe-a")
+	h.svc.Sandboxed(joined, first, "floe-a")
+	h.svc.Sandboxed(other, other, "floe-b")
+	speak := func(seen, named domain.PaneID) domain.PaneID {
+		c := h.svc.Confine(first, seen, func(kind string) observed.Origin { return observed.Origin{Harness: kind} })
+		t.Cleanup(c.Close)
+		in := &inmate{t: t, h: h, pane: first, c: c}
+		if named != 0 {
+			in.allowed(gate.FromWindow{Window: int(named)})
+		}
+		return domain.PaneID(in.itself().ID)
+	}
+	for _, c := range []struct {
+		name        string
+		seen, named domain.PaneID
+		want        domain.PaneID
+	}{
+		{"nobody in particular", 0, 0, first},
+		{"one that the system saw in the window that joined", joined, 0, joined},
+		{"one that names the window that joined", 0, joined, joined},
+		{"one that was seen in one window and names another", joined, first, joined},
+		{"one that names a window of another run", 0, other, first},
+		{"one that names a window in no sandbox", 0, plain, first},
+		{"one that names the user's first window", 0, 1, first},
+		{"one that was seen in another run", other, 0, first},
+	} {
+		if got := speak(c.seen, c.named); got != c.want {
+			t.Errorf("%s speaks as window %d, want %d", c.name, got, c.want)
+		}
+	}
+	// And sees no window of the other run, whatever it names.
+	c := h.svc.Confine(first, 0, func(kind string) observed.Origin { return observed.Origin{Harness: kind} })
+	t.Cleanup(c.Close)
+	in := &inmate{t: t, h: h, pane: first, c: c}
+	in.allowed(gate.FromWindow{Window: int(other)})
+	in.refused(gate.ReadWindow{Window: int(other)}, gate.None)
+	in.refused(gate.ReadWindow{Window: int(plain)}, gate.None)
+}
+
+func TestASandboxSetsTheClipboardOnlyIfTheSettingAllowsIt(t *testing.T) {
+	t.Parallel()
+	h := startWith(t, newFakeHost(), Options{Sandbox: fakeSandbox{}})
+	user := h.open()
+	_, boxed, _ := h.opened(user, domain.CreateWindow{Sandbox: domain.SandboxOn})
+	copied := func(pane domain.PaneID, text string) bool {
+		h.host.notify(domain.PaneNotice{Pane: pane, Kind: domain.NoticeClipboard, Text: text})
+		h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeClipboard, Text: "after " + text})
+		for {
+			if ev, ok := user.next().(domain.ClipboardSet); ok {
+				return ev.Text == text
+			}
+		}
+	}
+	if copied(boxed, "from inside") {
+		t.Error("a program in a sandbox set the clipboard")
+	}
+	h.svc.SetSandboxing(domain.SandboxingOff, true)
+	if !copied(boxed, "allowed") {
+		t.Error("with the setting on, a program in a sandbox could not set the clipboard")
+	}
+}
