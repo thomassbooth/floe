@@ -28,14 +28,11 @@ const killGrace = time.Second
 
 // pinned keeps what the owner of a checkout can set from changing what git says of it:
 // objects that stand in for others or are fetched when asked for, caches of what is on
-// disk, and how names are compared.
-var pinned = []string{
-	"GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0",
-	"GIT_CONFIG_COUNT=4", "GIT_CONFIG_KEY_0=core.fsmonitor", "GIT_CONFIG_VALUE_0=false",
-	"GIT_CONFIG_KEY_1=core.untrackedCache", "GIT_CONFIG_VALUE_1=false",
-	"GIT_CONFIG_KEY_2=core.ignorecase", "GIT_CONFIG_VALUE_2=false",
-	"GIT_CONFIG_KEY_3=core.precomposeUnicode", "GIT_CONFIG_VALUE_3=false",
-}
+// disk, and how names are compared. With guard, as the checkout can hold repositories of
+// its owner's, and no hook, as floe runs git in a submodule too, whose config is its own.
+var pinned = append([]string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0"},
+	counted(append(slices.Clone(guard), unhooked,
+		setting{"core.untrackedCache", "false"}, setting{"core.ignorecase", "false"}, setting{"core.precomposeUnicode", "false"})...)...)
 
 // checkout is a folder that floe reads as the root of a git checkout. Git is never asked
 // where the files are, as whoever works there can have it name another folder.
@@ -101,8 +98,7 @@ func (c checkout) gitWith(ctx context.Context, input io.Reader, third *os.File, 
 	if third != nil {
 		cmd.ExtraFiles = []*os.File{third}
 	}
-	cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "GIT_") })
-	cmd.Env = append(cmd.Env, pinned...)
+	cmd.Env = append(withoutGit(), pinned...)
 	cmd.Env = append(cmd.Env, "GIT_WORK_TREE="+c.root, "GIT_CEILING_DIRECTORIES="+filepath.Dir(c.root))
 	cmd.Env = append(cmd.Env, c.store...)
 	cmd.Env = append(cmd.Env, env...)

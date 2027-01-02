@@ -1362,6 +1362,16 @@ actor it goes through the agents that something may have to be decided about, ea
   own with a `WaitDelay`, so that the limit holds whatever it started. Each answer also says what is checked out
   (`TreeResult.Branch`), and the domain takes only the task's own branch for its work, as that is what gets merged: a
   commit left on the branch while another is checked out would pass otherwise.
+- Git that floe runs never goes into a repository inside the folder it is asked about (`worktree/guard.go`). An agent,
+  or a sandbox, can make one in its checkout and stage it with `git add`, and a plain `git status` outside then obeys
+  that repository's own config: the program that its `core.fsmonitor` names runs as the user. So every git of
+  `adapter/worktree` is set to watch no files through a program, to take a repository inside for a folder that it does
+  not look into (`diff.ignoreSubmodules`, `submodule.recurse`), and, where the server runs it, to run no hook, as floe
+  lists a submodule by running git in it. `worktree.EnsureGuarded` is how a worktree is made for a repository that a
+  sandbox works in: from the root of a checkout only, with no hook and nothing of git's from the environment, and
+  only where floe keeps worktrees, as the sandbox can write the repository's list of them. Git still obeys that
+  repository's own config there, a filter for one, so it is for a repository whose config the sandbox cannot change.
+  The branch that a window shows is read from `HEAD` by floe itself (`terminal/git.go`), with no git at all.
 - A task may merge the work that it builds on. When floe finds a task done after a listing, it keeps the commit that
   its branch was at (`Task.Tip`, from `TreeResult.Head`), which no agent can make up. For that, a task that is held to
   nothing is listed too if one that is limited comes after it (`Jobs.awaited`), and then nothing that the listing says

@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -32,7 +33,34 @@ type Result struct {
 // Ensure returns the worktree with branch checked out in the repository
 // holding from, making one if needed, and the branch from from's HEAD if it
 // does not exist yet. A worktree deleted by hand is made again where it was.
-func Ensure(from, branch string) (Result, error) {
+func Ensure(from, branch string) (Result, error) { return trees{}.ensure(from, branch) }
+
+// EnsureGuarded is Ensure for a repository that a sandbox works in, run by someone outside
+// of it. from has to be the root of a checkout, and git looks at no repository above it. It
+// gets nothing of git's from the environment and runs no hook. The worktree is the
+// repository's main one or is where floe puts them, beside the repository: what the
+// repository lists elsewhere is refused, as the sandbox can write that list.
+//
+// Git still obeys the repository's own config, as when it checks files out through a
+// filter. So from has to be a repository whose config the sandbox cannot change, which is
+// for the caller to know: never one that the sandbox made itself.
+func EnsureGuarded(from, branch string) (Result, error) {
+	return trees{guarded: true}.ensure(from, branch)
+}
+
+// trees says how git is run to find, make and remove worktrees.
+type trees struct {
+	// guarded is set for a repository that a sandbox works in.
+	guarded bool
+}
+
+func (t trees) ensure(from, branch string) (Result, error) {
+	git := t.git
+	if t.guarded {
+		if _, err := os.Lstat(filepath.Join(from, ".git")); err != nil {
+			return Result{}, fmt.Errorf("%s is not the root of a git checkout: it holds no .git", from)
+		}
+	}
 	if _, err := git(from, "check-ref-format", "--branch", branch); err != nil {
 		return Result{}, fmt.Errorf("%q is not a branch name git allows", branch)
 	}
@@ -47,6 +75,9 @@ func Ensure(from, branch string) (Result, error) {
 	for i, e := range list {
 		if e.Branch != branch {
 			continue
+		}
+		if t.guarded && i > 0 && filepath.Clean(e.Path) != Dir(list[0].Path, branch) {
+			return Result{}, fmt.Errorf("branch %s is checked out in %s, which is not where floe keeps the worktrees of %s: pick another branch", branch, e.Path, list[0].Path)
 		}
 		// The main worktree need not hold a .git, but the others must.
 		if _, err := os.Stat(filepath.Join(e.Path, ".git")); i > 0 && errors.Is(err, fs.ErrNotExist) {
@@ -122,10 +153,20 @@ func parseList(out string) []Entry {
 	return list
 }
 
-func git(dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+// git runs git in dir with guard, as the checkout can hold repositories of an agent's own.
+func (t trees) git(dir string, args ...string) (string, error) {
+	settings := slices.Clone(guard)
+	if t.guarded {
+		settings = append(settings, unhooked)
+	}
+	cmd := exec.Command("git", slices.Concat([]string{"-C", dir}, flags(settings...), args)...)
+	if t.guarded {
+		cmd.Env = append(withoutGit(), "GIT_TERMINAL_PROMPT=0", "GIT_CEILING_DIRECTORIES="+filepath.Dir(filepath.Clean(dir)))
+	}
 	return output(cmd, args[0])
 }
+
+func git(dir string, args ...string) (string, error) { return trees{}.git(dir, args...) }
 
 // output returns what a git command prints, or an error that begins with its name.
 func output(cmd *exec.Cmd, name string) (string, error) {
@@ -146,7 +187,15 @@ func output(cmd *exec.Cmd, name string) (string, error) {
 
 // Undo removes a worktree that Ensure made, and its branch if that was new too. One
 // that was there before is left alone, and so is work in it that is not committed.
-func Undo(from, branch string, made Result) error {
+func Undo(from, branch string, made Result) error { return trees{}.undo(from, branch, made) }
+
+// UndoGuarded is Undo for what EnsureGuarded made.
+func UndoGuarded(from, branch string, made Result) error {
+	return trees{guarded: true}.undo(from, branch, made)
+}
+
+func (t trees) undo(from, branch string, made Result) error {
+	git := t.git
 	if !made.Created {
 		return nil
 	}
