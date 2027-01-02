@@ -147,6 +147,7 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 		PaneOver:     boxes.over,
 		Sandbox:      boxes.start,
 		MakesSandbox: boxes.makes,
+		HeldHead:     func(dir string) (string, bool) { return sandbox.HeadOf(sandboxProgram(), dir) },
 		Unboxed:      func(why string) []string { return []string{exe, "unboxed", shell, why} },
 	})
 	defer host.Close()

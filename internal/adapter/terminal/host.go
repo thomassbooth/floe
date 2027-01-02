@@ -47,6 +47,10 @@ type Options struct {
 	// sandbox. What runs beside one that the user typed in a pane sets the clipboard only if
 	// AllowClipboard said so.
 	MakesSandbox func(args []string) bool
+	// HeldHead, when set, returns the HEAD file of the repository that is held for a folder
+	// that a sandbox works in: the one that whoever makes sandboxes vouches for. Without
+	// it a window in a sandbox shows no branch.
+	HeldHead func(dir string) (string, bool)
 	// Unboxed, when set, returns the command line of a program that says why a pane is in
 	// no sandbox, and becomes the user's shell only once the user asks it to. A pane that
 	// was to start in a sandbox and can get none runs it in place of its program, unless
@@ -140,7 +144,7 @@ func (h *Host) Close() {
 // reported on Exited.
 func (h *Host) Spawn(id domain.PaneID, size domain.Size, dir string, like domain.PaneID, prog domain.Program) {
 	p := newPane(clampSize(size), prog.Title(h.shellName), dir, prog, h.notifier(id), h.watcher.wake)
-	p.copies, p.makesSandbox = &h.copies, h.opts.MakesSandbox
+	p.copies, p.makesSandbox, p.held = &h.copies, h.opts.MakesSandbox, h.opts.HeldHead
 	h.add(id, p)
 	go h.run(id, p, dir, like, prog)
 }

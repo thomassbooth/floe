@@ -70,6 +70,9 @@ type pane struct {
 	// makesSandbox, when set, says whether a command line is that of a program that makes a
 	// sandbox, as one that the user typed in the pane.
 	makesSandbox func(args []string) bool
+	// held, when set, returns the HEAD file of the repository that is held for a folder of
+	// a sandbox, if there is one.
+	held func(dir string) (string, bool)
 	// waiting is set while the pane shows why it is in no sandbox, until the user asks for a
 	// shell there. Nothing that is typed or pasted reaches its terminal until then.
 	waiting atomic.Bool

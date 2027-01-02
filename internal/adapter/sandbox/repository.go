@@ -141,3 +141,17 @@ func ProjectOf(program, dir string) (root string, repository, ran, ok bool) {
 	info, err := os.Stat(l.home)
 	return l.root, slices.Contains(l.writes, filepath.Join(l.main, ".git")), err == nil && info.IsDir(), true
 }
+
+// HeadOf returns the HEAD file of the checkout that dir is in, if RepositoryOf vouches for
+// the root that fsb works at for it.
+func HeadOf(program, dir string) (string, bool) {
+	root, _, _, ok := ProjectOf(program, dir)
+	if !ok {
+		return "", false
+	}
+	r, err := RepositoryOf(program, root)
+	if err != nil {
+		return "", false
+	}
+	return filepath.Join(r.GitDir, "HEAD"), true
+}

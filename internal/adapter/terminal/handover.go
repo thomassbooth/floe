@@ -160,7 +160,7 @@ func (h *Host) Adopt(held domain.HeldPane) domain.Size {
 // takeUp goes on with a pane that was made from one that was let go of.
 func (h *Host) takeUp(id domain.PaneID, p *pane, pid int, terminal *tty) {
 	p.pid, p.pty, p.adopted = pid, terminal, true
-	p.copies, p.makesSandbox = &h.copies, h.opts.MakesSandbox
+	p.copies, p.makesSandbox, p.held = &h.copies, h.opts.MakesSandbox, h.opts.HeldHead
 	h.add(id, p)
 	h.reaper.watch(pid, p.exited)
 	if p.ending {

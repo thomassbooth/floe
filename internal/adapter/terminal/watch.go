@@ -109,6 +109,12 @@ type paneLook struct {
 	// headDir is the dir head (the git HEAD file) was found for.
 	headDir string
 	head    string
+	// held is the HEAD file for a pane in a sandbox, asked for heldDir at heldAt, and
+	// holding gets the answer.
+	held    string
+	holding chan heldFor
+	heldDir string
+	heldAt  time.Time
 	// shown and sent are the title and sighting last told.
 	shown string
 	sent  sighting
@@ -360,17 +366,69 @@ func (l *paneLook) place(p *pane, seen paneSnapshot, pid int) (branch, dir strin
 	// Until it is found, the agent was most likely started in the shell's
 	// directory.
 	l.dir = cmp.Or(p.agentSays(), l.procDir, seen.oscDir, seen.startDir)
+	if seen.boxed || l.wrapped {
+		// What is in a sandbox can write a .git that leads to any repository of the
+		// user's, so the branch is that of the repository held for the folder or none.
+		if head := l.heldHead(p, now); head != "" {
+			if branch, ok := branchIn(head, true); ok {
+				return branch, ""
+			}
+		}
+		return "", dirName(l.dir)
+	}
 	if l.dir != l.headDir || l.head == "" {
 		l.head, _ = headFile(l.dir)
 		l.headDir = l.dir
 	}
 	if l.head != "" {
-		if branch, ok := branchIn(l.head); ok {
+		if branch, ok := branchIn(l.head, false); ok {
 			return branch, ""
 		}
 	}
 	return "", dirName(l.dir)
 }
+
+// heldHead is the HEAD file of the repository that is held for where an agent in a sandbox
+// works, or "" while that is not known or there is none. Asking takes programs to run, so
+// it never holds up the watcher, and is asked again only for another folder or after
+// heldInterval.
+func (l *paneLook) heldHead(p *pane, now time.Time) string {
+	select {
+	case found := <-l.holding:
+		l.holding = nil
+		if found.dir == l.heldDir {
+			l.held = found.head
+		}
+	default:
+	}
+	if l.dir != l.heldDir {
+		l.held = ""
+	}
+	if p.held == nil || l.dir == "" || l.holding != nil || l.dir == l.heldDir && (l.held != "" || now.Sub(l.heldAt) < heldInterval) {
+		return l.held
+	}
+	found, dir, held, wake := make(chan heldFor, 1), l.dir, p.held, l.wake
+	l.holding, l.heldDir, l.heldAt = found, dir, now
+	go func() {
+		head := ""
+		defer func() {
+			if v := recover(); v != nil {
+				logPanic("asking which repository is held for a sandbox", v)
+			}
+			found <- heldFor{dir: dir, head: head}
+			wake()
+		}()
+		head, _ = held(dir)
+	}()
+	return l.held
+}
+
+// heldFor is the answer to which HEAD file is held for a folder.
+type heldFor struct{ dir, head string }
+
+// heldInterval is how long the watcher leaves it at the answer that no repository is held
+// for a folder.
+const heldInterval = 30 * time.Second
 
 // lookUpDir keeps the last answer if there is no new one, and never has two
 // lookups run at once.

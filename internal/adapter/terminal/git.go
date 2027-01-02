@@ -47,8 +47,10 @@ func headFile(dir string) (string, bool) {
 
 // readSmall reads the beginning of a file of git's. Whatever a program can put in its place,
 // such as a pipe or a link to a device, neither holds up the watcher nor fills the memory.
-func readSmall(path string) ([]byte, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+func readSmall(path string) ([]byte, error) { return readSmallFile(path, 0) }
+
+func readSmallFile(path string, how int) ([]byte, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|how, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -60,9 +62,14 @@ func readSmall(path string) ([]byte, error) {
 }
 
 // branchIn returns the branch a HEAD file names, or for a detached HEAD the
-// short commit.
-func branchIn(head string) (string, bool) {
-	raw, err := readSmall(head)
+// short commit. With unlinked it reads no file that a link stands in for, as one that a
+// sandbox can replace may lead to the HEAD of another repository.
+func branchIn(head string, unlinked bool) (string, bool) {
+	how := 0
+	if unlinked {
+		how = syscall.O_NOFOLLOW
+	}
+	raw, err := readSmallFile(head, how)
 	if err != nil {
 		return "", false
 	}
