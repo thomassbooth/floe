@@ -203,6 +203,13 @@ floe job apply export.yaml --outside  # outside, whatever the setting says
 
 In a project where programs have run in a sandbox, a new job that would run outside is refused until you add
 `--outside`: its agents and checks would reach all that you can, and its file may have been written in there.
+floe asks that for the job's folder, for the folder of its file and for all folders above them, so it makes no
+difference where you apply the file from.
+
+For a job in a sandbox, the git that floe runs outside, to make worktrees and to tell what a task changed, runs no
+hook and none of the filters or merge drivers of the repository's config, fetches nothing that is missing, and takes
+no folder for a repository that has no `.git`. A worktree is so checked out as git holds the files: what Git LFS
+keeps is a pointer there. This needs git 2.45 or later. With an older one floe does not run git there, and says so.
 
 ### When floe restarts
 

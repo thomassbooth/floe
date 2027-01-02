@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -141,7 +142,7 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() 
 	if err != nil {
 		return err
 	}
-	if err := needsOutside(cmd, plan, where, home); err != nil {
+	if err := needsOutside(cmd, plan, source.folders(where), home); err != nil {
 		return err
 	}
 	if err := findPrograms(&cmd, plan, where); err != nil {
@@ -357,18 +358,47 @@ func madeWorktree(branch string, tree worktree.Result) {
 	fmt.Fprintln(os.Stderr, madeText(domain.MadeTree{Branch: branch, Path: tree.Path, NewBranch: tree.NewBranch}))
 }
 
-// needsOutside refuses to begin a job outside any sandbox in a project where programs have
-// run in one, unless the user asks for just that: what ran in there can have written the
-// job's file, and outside its agents and checks reach all that the user can.
-func needsOutside(cmd domain.ApplyJob, plan domain.JobPlan, dir string, home func(dir string) (string, bool)) error {
+// needsOutside refuses to begin a job outside any sandbox where programs have run in one,
+// unless the user asks for just that: what ran in there can have written the job's file,
+// and outside its agents and checks reach all that the user can. dirs are the folders that
+// such a program could have written the job from, nearest first.
+func needsOutside(cmd domain.ApplyJob, plan domain.JobPlan, dirs []string, home func(dir string) (string, bool)) error {
 	if plan.Sandbox || cmd.Outside || plan.Job != 0 || home == nil {
 		return nil
 	}
-	kept, ok := home(dir)
-	if !ok {
-		return nil
+	for _, dir := range dirs {
+		if kept, ok := home(dir); ok {
+			return fmt.Errorf("job apply: nothing was started. Programs have run in a sandbox in %s, which keeps its files in %s, and this job would run outside it, where its agents and checks reach all that you can. To have the job in the sandbox, put sandbox: true in its file. To run it outside all the same, read the file and add --outside", dir, kept)
+		}
 	}
-	return fmt.Errorf("job apply: nothing was started. Programs have run in a sandbox in this project, which keeps its files in %s, and this job would run outside it, where its agents and checks reach all that you can. To have the job in the sandbox, put sandbox: true in its file. To run it outside all the same, read the file and add --outside", kept)
+	return nil
+}
+
+// folders returns the folder of a job, that of its file, by its name and by where that
+// leads, and the folders above each: a sandbox of any of them can have written the file,
+// whichever folder the job is applied from.
+func (s jobSource) folders(where string) []string {
+	starts := []string{where}
+	if s.file != "" {
+		if named, err := filepath.Abs(s.file); err == nil {
+			starts = append(starts, filepath.Dir(named))
+			if real, err := filepath.EvalSymlinks(named); err == nil {
+				starts = append(starts, filepath.Dir(real))
+			}
+		}
+	}
+	var all []string
+	for _, dir := range starts {
+		for dir = filepath.Clean(dir); ; dir = filepath.Dir(dir) {
+			if !slices.Contains(all, dir) {
+				all = append(all, dir)
+			}
+			if dir == filepath.Dir(dir) {
+				break
+			}
+		}
+	}
+	return all
 }
 
 // applyInside applies a job from inside a sandbox, where the server runs the checks before

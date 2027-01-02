@@ -91,9 +91,10 @@ What it can do to you through the screen is limited too:
   windows of one sandbox keeps what you type in one of them out of another's reach. It is no wall between two agents.
 - **Limits hold back a flood, they do not prevent a mess.** One sandbox has at most 32 windows open and 16 jobs, and asks only
   [so much and so fast](gate.md#limits). There is no limit on memory or CPU.
-- **Git outside still goes by your repository's own config.** floe runs it without hooks, and it goes into no repository that an
-  agent made inside. fsb keeps that config as it is, and what it names. What a hook or a filter runs in turn,
-  such as a script of the project, is not kept.
+- **Your own git still goes by your repository's config.** fsb keeps that config as it is, and what it names. What a hook or
+  a filter runs in turn, such as a script of the project, is not kept, so your git can run what an agent changed.
+  The git that floe runs for a [job in a sandbox](jobs.md#jobs-in-a-sandbox) runs no hook, filter or merge driver,
+  and goes into no repository that an agent made inside.
 - **With `sandbox agents`, an agent that you type yourself is not in one.** Its window shows `!`.
 
 ## What stays true
