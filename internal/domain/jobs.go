@@ -986,7 +986,7 @@ func (js *Jobs) NewRun() CheckID { return js.newCheck() }
 
 // BaseRequest asks for the commit that a task is about to begin from.
 func (js *Jobs) BaseRequest(t Task) TreeRequest {
-	return TreeRequest{ID: js.newCheck(), Kind: TreeHead, Dir: t.Dir, Repo: js.repo(t)}
+	return TreeRequest{ID: js.newCheck(), Kind: TreeHead, Dir: t.Dir, Repo: js.repo(t), Sandbox: t.Sandbox}
 }
 
 // Ground takes what git says of the worktree of a task that is about to be handed to its

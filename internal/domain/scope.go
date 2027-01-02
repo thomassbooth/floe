@@ -66,9 +66,11 @@ type TreeRequest struct {
 	Branch    string
 	Made      string
 	NewBranch bool
-	// Sandbox has a TreeScratch make a checkout that a program in the sandbox of the
-	// repository can work in: a worktree of it at no branch, as one that only reads the
-	// repository's objects from elsewhere is of another project there, and cannot read them.
+	// Sandbox is set for a folder that a sandbox can write, in which git is to run nothing
+	// that the folder names. It also has a TreeScratch make a checkout that a program in
+	// the sandbox of the repository can work in: a worktree of it at no branch, as one that
+	// only reads the repository's objects from elsewhere is of another project there, and
+	// cannot read them.
 	Sandbox bool
 	// Into is the folder of an earlier such checkout to make this one in, in place of a
 	// new one: the reviewer that stays sits there, and its sandbox reaches no other folder.
@@ -516,7 +518,7 @@ func (t Task) scopeRequest(out outside) (TreeRequest, bool) {
 	if t.State != TaskChecking || !t.Scoping {
 		return TreeRequest{}, false
 	}
-	r := TreeRequest{ID: t.CheckID, Kind: TreeChanges, Dir: t.Dir, Commit: t.Base, Repo: out.repo(t), Uncommitted: t.reviewed()}
+	r := TreeRequest{ID: t.CheckID, Kind: TreeChanges, Dir: t.Dir, Commit: t.Base, Repo: out.repo(t), Uncommitted: t.reviewed(), Sandbox: t.Sandbox}
 	// Only a task with a reviewer is looked at without a commit that it began from.
 	if t.Base == "" {
 		r.Kind = TreeHead

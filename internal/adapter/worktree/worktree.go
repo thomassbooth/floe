@@ -41,9 +41,8 @@ func Ensure(from, branch string) (Result, error) { return trees{}.ensure(from, b
 // repository's main one or is where floe puts them, beside the repository: what the
 // repository lists elsewhere is refused, as the sandbox can write that list.
 //
-// Git still obeys the repository's own config, as when it checks files out through a
-// filter. So from has to be a repository whose config the sandbox cannot change, which is
-// for the caller to know: never one that the sandbox made itself.
+// Git runs none of the programs that the repository's config names, such as a filter, so
+// files that one would have changed are checked out as git holds them.
 func EnsureGuarded(from, branch string) (Result, error) {
 	return trees{guarded: true}.ensure(from, branch)
 }
@@ -154,14 +153,23 @@ func parseList(out string) []Entry {
 }
 
 // git runs git in dir with guard, as the checkout can hold repositories of an agent's own.
+// For a repository that a sandbox works in it runs no hook and none of the programs that
+// the config names for files, and fetches nothing.
 func (t trees) git(dir string, args ...string) (string, error) {
 	settings := slices.Clone(guard)
 	if t.guarded {
-		settings = append(settings, unhooked)
+		if err := fit(); err != nil {
+			return "", err
+		}
+		quiet, err := silenced(dir)
+		if err != nil {
+			return "", err
+		}
+		settings = append(strict(), quiet...)
 	}
 	cmd := exec.Command("git", slices.Concat([]string{"-C", dir}, flags(settings...), args)...)
 	if t.guarded {
-		cmd.Env = append(withoutGit(), "GIT_TERMINAL_PROMPT=0", "GIT_CEILING_DIRECTORIES="+filepath.Dir(filepath.Clean(dir)))
+		cmd.Env = append(withoutGit(), "GIT_TERMINAL_PROMPT=0", noFetch, "GIT_CEILING_DIRECTORIES="+filepath.Dir(filepath.Clean(dir)))
 	}
 	return output(cmd, args[0])
 }

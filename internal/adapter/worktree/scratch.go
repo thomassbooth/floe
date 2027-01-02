@@ -125,7 +125,7 @@ func (s scratches) scratch(ctx context.Context, r domain.TreeRequest) domain.Tre
 		if r.Since == "" {
 			return nil
 		}
-		names, err := plainGit(ctx, dir, "diff", "--name-only", "--no-renames", "--ignore-submodules=dirty", "-z", r.Since, commit)
+		names, err := plainGit(ctx, dir, "diff", "--name-only", "--no-renames", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", "-z", r.Since, commit)
 		if err != nil {
 			return err
 		}
@@ -232,9 +232,9 @@ func removeAll(dir string) error {
 // plainGit runs git in a folder of floe's own, with nothing of git's from the server's
 // environment, no hook and guard, and without fetching what a filter such as Git LFS's would.
 func plainGit(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append(flags(append(slices.Clone(guard), unhooked)...), args...)...)
+	cmd := exec.CommandContext(ctx, "git", append(flags(strict()...), args...)...)
 	cmd.Dir = dir
-	cmd.Env = append(withoutGit(), "GIT_TERMINAL_PROMPT=0", "GIT_LFS_SKIP_SMUDGE=1", "GIT_CEILING_DIRECTORIES="+filepath.Dir(dir))
+	cmd.Env = append(withoutGit(), "GIT_TERMINAL_PROMPT=0", "GIT_LFS_SKIP_SMUDGE=1", noFetch, "GIT_CEILING_DIRECTORIES="+filepath.Dir(dir))
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = killGrace

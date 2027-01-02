@@ -30,9 +30,10 @@ const killGrace = time.Second
 // objects that stand in for others or are fetched when asked for, caches of what is on
 // disk, and how names are compared. With guard, as the checkout can hold repositories of
 // its owner's, and no hook, as floe runs git in a submodule too, whose config is its own.
-var pinned = append([]string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0"},
-	counted(append(slices.Clone(guard), unhooked,
-		setting{"core.untrackedCache", "false"}, setting{"core.ignorecase", "false"}, setting{"core.precomposeUnicode", "false"})...)...)
+var pinned = append([]string{"GIT_NO_REPLACE_OBJECTS=1", noFetch, "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0"}, counted(pinnedSettings...)...)
+
+var pinnedSettings = append(slices.Clone(guard), unhooked,
+	setting{"core.untrackedCache", "false"}, setting{"core.ignorecase", "false"}, setting{"core.precomposeUnicode", "false"})
 
 // checkout is a folder that floe reads as the root of a git checkout. Git is never asked
 // where the files are, as whoever works there can have it name another folder.
@@ -99,6 +100,14 @@ func (c checkout) gitWith(ctx context.Context, input io.Reader, third *os.File, 
 		cmd.ExtraFiles = []*os.File{third}
 	}
 	cmd.Env = append(withoutGit(), pinned...)
+	// For a checkout that a sandbox can write there is more to pin, which goes last and so counts.
+	quiet, err := more(ctx, c.root)
+	if err != nil {
+		return "", err
+	}
+	if len(quiet) > 0 {
+		cmd.Env = append(cmd.Env, counted(append(slices.Clone(pinnedSettings), quiet...)...)...)
+	}
 	cmd.Env = append(cmd.Env, "GIT_WORK_TREE="+c.root, "GIT_CEILING_DIRECTORIES="+filepath.Dir(c.root))
 	cmd.Env = append(cmd.Env, c.store...)
 	cmd.Env = append(cmd.Env, env...)

@@ -115,6 +115,9 @@ func (g *Git) Close() {
 
 func (g *Git) answer(ctx context.Context, r domain.TreeRequest) domain.TreeResult {
 	out := domain.TreeResult{ID: r.ID}
+	if r.Sandbox {
+		ctx = forSandbox(ctx)
+	}
 	switch r.Kind {
 	case domain.TreeScratch:
 		return g.scratches.scratch(ctx, r)
