@@ -193,13 +193,15 @@ func gateWindow(w domain.WindowInfo, caller domain.PaneID) gate.Window {
 	}
 }
 
+// gateAgent leaves out the branch: floe reads that from files which the sandbox can write, and
+// make lead to others that it cannot read.
 func gateAgent(a domain.Agent) *gate.Agent {
 	if !a.Active() {
 		return nil
 	}
 	out := &gate.Agent{
 		Kind: a.Kind, State: a.State.String(), Status: a.Status(), Failed: a.Failed, Resets: a.Resets, Since: a.Since,
-		Message: a.Message, Dir: a.Path, Branch: a.Branch, About: a.About, Question: toQuestion(a.Question),
+		Message: a.Message, Dir: a.Path, About: a.About, Question: toQuestion(a.Question),
 	}
 	if a.Failure != domain.FailureUnknown {
 		out.Failure = a.Failure.String()

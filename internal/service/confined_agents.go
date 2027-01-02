@@ -112,6 +112,11 @@ func (c *Confined) report(r gate.Report) Step {
 // window that they are in, whatever they say.
 func (s *Service) observeConfined(c *Confined, cmd domain.ObserveAgent) (domain.Result, error) {
 	cmd.Pane = c.pane
+	// floe would look there for the git branch, which could be any folder of the user's.
+	cmd.Dir = ""
+	for i := range cmd.Observations {
+		cmd.Observations[i].Who.Sandbox = paneWindow(s.confined.group(c.pane))
+	}
 	s.confined.spoke[c.pane] = true
 	s.life.life.Trim(paneWindow(c.pane), maxConfinedOver)
 	var res domain.Result
@@ -141,7 +146,7 @@ func (c *Confined) listWindows(r gate.ListWindows) Step {
 	list := func(s *Service) (gate.WindowList, error) {
 		out := gate.WindowList{Windows: []gate.Window{}}
 		for _, w := range s.confined.windows(c.pane) {
-			out.Windows = append(out.Windows, gateWindow(w, c.pane))
+			out.Windows = append(out.Windows, gateWindow(s.withoutOthers(w), c.pane))
 		}
 		out.Seq = sequence(out.Windows)
 		return out, nil

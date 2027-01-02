@@ -207,7 +207,7 @@ func fromGateAgent(a *gate.Agent) domain.Agent {
 	}
 	out := domain.Agent{
 		Kind: a.Kind, State: agentState(a.State), Failed: a.Failed, Resets: a.Resets, Since: a.Since, Message: a.Message,
-		Path: a.Dir, Branch: a.Branch, About: a.About, Question: fromGateQuestion(a.Question),
+		Path: a.Dir, About: a.About, Question: fromGateQuestion(a.Question),
 	}
 	out.Failure = failureOf(a.Failure)
 	// Which is as much as its status tells besides the state.

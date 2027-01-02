@@ -96,7 +96,7 @@ func (l *Lifecycle) Trim(window string, most int) {
 	}
 	l.forget(gone)
 	for _, r := range over[:len(over)-most] {
-		delete(l.whose.closed, conversation{harness: r.harness, id: r.conversation})
+		delete(l.whose.closed, conversation{harness: r.harness, id: r.conversation, sandbox: r.sandbox})
 		delete(l.whose.gone, r.seat.process)
 	}
 }

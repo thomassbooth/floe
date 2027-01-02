@@ -106,7 +106,6 @@ type Agent struct {
 	// Message is what a blocked agent asks, or why one failed.
 	Message   string     `json:"message,omitempty"`
 	Dir       string     `json:"dir,omitempty"`
-	Branch    string     `json:"branch,omitempty"`
 	About     string     `json:"about,omitempty"`
 	Subagents []Subagent `json:"subagents,omitempty"`
 	Question  *Question  `json:"question,omitempty"`

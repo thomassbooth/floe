@@ -346,8 +346,12 @@ The way of a request:
 - **What it may do** (`service.Confined`). A window is *born* in a sandbox if floe started its program in one.
   Any other that speaks by its gate is a *guest*: a sandbox started by hand, with the user's shell below it, in
   which nothing from a sandbox is ever typed. Windows opened from one another are a *group*, which is what a
-  sandbox sees. An answer to a question from a sandbox is not left to a leader outside, and no conversation
-  from a sandbox is resumed outside of it after a restart (`persistence.go`).
+  sandbox sees. The folder that one says it works in is not looked into, it is told no git branch, as that is read
+  from files that it can make lead anywhere, and a task that it gives has no folder. What it says of an agent is
+  kept apart from agents that are not in the same sandbox, whatever process or conversation it names
+  (`observed.Origin.Sandbox`), and in a guest's window it is told of no agent but those in the sandbox. An
+  answer to a question from a sandbox is not left to a leader outside, and no conversation from a sandbox is
+  resumed outside of it after a restart (`persistence.go`).
 - **What floe says of a task.** Floe types news of tasks into other agents, and no word of it may be from a
   sandbox that they are not in. A task notes which sandbox its report comes from (`Task.Sandbox`), and `Jobs.heardBy`
   leaves the report out for anyone else, and after a restart for everyone. Why a turn in a sandbox failed is never

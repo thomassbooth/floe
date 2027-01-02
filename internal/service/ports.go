@@ -161,6 +161,8 @@ type Sandbox interface {
 	// Inside returns the program to start, which is the one that makes or joins the sandbox
 	// of the windows that group stands for, with prog in it. An empty prog is a shell. It
 	// fails if that cannot be, or if dir is not a folder that the sandbox works in, and never
-	// returns what would run prog outside. It can take a while, so the actor never calls it.
+	// returns what would run prog outside. Whoever asks can name any dir and is told why it
+	// failed, so that has to be the same for every folder outside, there or not, and for a link
+	// that leads to one. It can take a while, so the actor never calls it.
 	Inside(group domain.PaneID, dir string, prog domain.Program) (domain.Program, error)
 }

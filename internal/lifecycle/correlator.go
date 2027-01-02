@@ -49,10 +49,10 @@ func seatOf(o observed.Origin) seat {
 	return seat{process: o.Process}
 }
 
-type conversation struct{ harness, id string }
+type conversation struct{ harness, id, sandbox string }
 
 func conversationOf(o observed.Origin) conversation {
-	return conversation{harness: o.Harness, id: o.Conversation}
+	return conversation{harness: o.Harness, id: o.Conversation, sandbox: o.Sandbox}
 }
 
 // childKey has the lead whose process a child shares, however deep it is.
@@ -68,6 +68,8 @@ type run struct {
 	conversation string
 	window       string
 	harness      string
+	// sandbox is the one that it was last told of from, or "".
+	sandbox string
 	// child is set for one in its parent's process.
 	child childKey
 	// parent is whose child it is, as far as is known by now. The agent's
@@ -97,6 +99,12 @@ func (r *run) precedes(o observed.Observation) bool {
 
 // looksNew reports whether r may yet turn out to be an earlier agent.
 func (r *run) looksNew() bool { return r.conversation == "" && r.id.Number == 1 && !r.worked }
+
+// outOfReach reports whether who is in a sandbox that r is not in. One that was only seen may
+// be in it.
+func (r *run) outOfReach(who observed.Origin) bool {
+	return who.Sandbox != "" && r.sandbox != who.Sandbox && r.reported()
+}
 
 // reported reports whether the agent, or the end of its process, tells of it.
 func (r *run) reported() bool {
@@ -242,6 +250,9 @@ func (c *correlator) bySeat(o observed.Observation) (match, error) {
 	_, ended := o.What.(observed.Ended)
 	ended = ended && who.Child == ""
 	if r := c.runs[c.seats[seatOf(who)]]; r != nil {
+		if r.outOfReach(who) {
+			return match{}, ErrUnknown
+		}
 		if r.seat != seatOf(who) && !(who.Shared && r.over) {
 			if ended && !who.Shared {
 				c.exited(who.Process, o.At)
@@ -330,7 +341,7 @@ func (c *correlator) resumes(who observed.Origin) agent.ID {
 func (c *correlator) in(who observed.Origin) []*run {
 	var out []*run
 	for _, r := range c.live {
-		if who.Window != "" && r.window == who.Window && r.on(who.Harness) && r.inside == (agent.Place{}) {
+		if who.Window != "" && r.window == who.Window && r.on(who.Harness) && r.inside == (agent.Place{}) && !r.outOfReach(who) {
 			out = append(out, r)
 		}
 	}
@@ -345,7 +356,7 @@ func (c *correlator) above(who observed.Origin) *run {
 	}
 	for _, p := range who.Outer {
 		r := c.runs[c.seats[seat{process: p}]]
-		if r != nil && r.seat.process == p && r.window == who.Window && r.on(who.Harness) {
+		if r != nil && r.seat.process == p && r.window == who.Window && r.on(who.Harness) && !r.outOfReach(who) {
 			return r
 		}
 	}
@@ -440,6 +451,10 @@ func (c *correlator) learn(r *run, who observed.Origin) {
 	if who.Process.Known() {
 		r.seat = seatOf(who)
 		c.seats[r.seat] = r.id.Agent
+		r.sandbox = "" // unless it says so from inside
+	}
+	if who.Sandbox != "" {
+		r.sandbox = who.Sandbox
 	}
 	if r.window == "" {
 		r.window = who.Window

@@ -238,8 +238,13 @@ func (s *jobService) give(c domain.GiveTask) (domain.Task, error) {
 			return domain.Task{}, err
 		}
 	}
-	// Its folder is where a check that it takes over from an older one is to run.
-	t, err := s.jobs.Give(domain.Task{Name: c.Name, Prompt: c.Prompt, Agent: partyOf(w), Dir: w.Agent.Path}, giver, c.After, s.now())
+	// Its folder is where a check that it takes over from an older one is to run. From a
+	// sandbox it could be that of a job outside, whose worktree git would then look into.
+	dir := w.Agent.Path
+	if s.jobs.SandboxOf(c.From) != 0 {
+		dir = ""
+	}
+	t, err := s.jobs.Give(domain.Task{Name: c.Name, Prompt: c.Prompt, Agent: partyOf(w), Dir: dir}, giver, c.After, s.now())
 	if err == nil && !giver.IsUser() {
 		s.server.Assign(c.Pane, giver.Pane)
 	}

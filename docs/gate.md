@@ -60,7 +60,7 @@ the window that it comes from. Fields in *italics* can be left out.
 
 | `do` | Fields | Reply |
 |---|---|---|
-| `observe` | `agent`: what the agent is called, `events`: [what happened](#events), in order, *`dir`*: the folder that it works in now, *`call`*: [the tool call](#calls-and-questions) that begins with these, *`question`*: [all that is asked](#calls-and-questions) with these, if the sender can pass on an answer | `noted`, and `pass_answer` once someone answers |
+| `observe` | `agent`: what the agent is called, `events`: [what happened](#events), in order, *`dir`*: the folder that it works in now, which the server does not look into, *`call`*: [the tool call](#calls-and-questions) that begins with these, *`question`*: [all that is asked](#calls-and-questions) with these, if the sender can pass on an answer | `noted`, and `pass_answer` once someone answers |
 | `report` | `state`: `idle`, `working`, `blocked` or `none`, *`agent`*: what it is called, *`message`*: what a blocked one asks | `done` |
 | `describe` | `text`: a sentence on what the agent is doing, or `""` | `done` |
 | `answered` | `answer`: the ID that `pass_answer` had, `how`: `accepted`, `refused` or `gone`, *`why`* | `done` |
@@ -220,7 +220,7 @@ in the sandbox, as it makes the worktrees.
 
 Each of the `windows` has an `id`, its `session`, `number` and `page`, and can have a `name`, `yours` for
 the one that the request came from, and an `agent`. That has its `state` and `status`, and
-can have `kind`, `failed`, `failure`, `resets`, `since`, `message`, `dir`, `branch`, `about`,
+can have `kind`, `failed`, `failure`, `resets`, `since`, `message`, `dir`, `about`,
 `question` and `subagents`, of which each has `id`, `kind`, `about`, `state`, `failed`, `since` and
 `message`. The words are those of `floe agent list --json`.
 

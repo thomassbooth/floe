@@ -118,6 +118,17 @@ func (s *confinedService) leads(leader, pane domain.PaneID) bool {
 	})
 }
 
+// withoutOthers is a window as those in its sandbox may know it. One that floe did not open
+// there is the user's own, with the sandbox in it: it can have an agent or a program of the
+// user's in front, which the sandbox could not see otherwise.
+func (s *Service) withoutOthers(w domain.WindowInfo) domain.WindowInfo {
+	_, born := s.confined.born[w.Pane]
+	if !born && s.life.life.Origin(s.agents.lead(w.Pane)).Sandbox != paneWindow(w.Pane) {
+		w.Agent, w.Label = domain.Agent{}, ""
+	}
+	return w
+}
+
 // has reports whether all agents of a job that still have a window are in the sandbox of
 // caller, in windows that floe opened there.
 func (s *confinedService) has(caller domain.PaneID, t domain.Task) bool {

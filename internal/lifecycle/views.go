@@ -99,7 +99,7 @@ func (l *Lifecycle) Origin(id agent.ID) observed.Origin {
 	}
 	return observed.Origin{
 		Process: r.seat.process, Shared: r.seat.conversation != "", Conversation: cmp.Or(r.seat.conversation, r.conversation),
-		Window: r.window, Harness: r.harness,
+		Window: r.window, Harness: r.harness, Sandbox: r.sandbox,
 	}
 }
 

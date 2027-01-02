@@ -253,3 +253,32 @@ func TestAGateIsStillAGateAfterAnUpgrade(t *testing.T) {
 		return errors.Is(err, os.ErrNotExist)
 	})
 }
+
+func TestAGateDoesNotReadFoldersOutsideForTheSandbox(t *testing.T) {
+	t.Parallel()
+	private := t.TempDir()
+	if err := os.Mkdir(filepath.Join(private, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(private, ".git", "HEAD"), []byte("ref: refs/heads/secret-merger\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tm := launchWith(t, options{w: 120, h: 30, sidebar: true})
+	tm.waitPrompts(1)
+	path := tm.gatePath()
+	tm.typeLine(playerProgram(t, "claude") + " " + plainPlayer)
+	tm.waitFor("ready")
+
+	i := intrude(t, path)
+	i.ask(wire.Observe{Agent: "claude", Dir: private, Events: []wire.Event{{What: wire.Began, Conversation: "c1"}, {What: wire.PromptTaken, Conversation: "c1"}}})
+	list := ""
+	tm.waitUntil("floe to have looked where the agent works", func(string) bool {
+		list = tm.mustFloe("agent", "list", "--json")
+		return strings.Contains(list, `"dir"`)
+	})
+	tm.staysFor(time.Second, "the branch to stay unread", func() bool {
+		told := fmt.Sprintf("%+v", i.ask(wire.ListWindows{}))
+		list = tm.mustFloe("agent", "list", "--json")
+		return !strings.Contains(told+list+tm.screen(), "secret-merger")
+	})
+}

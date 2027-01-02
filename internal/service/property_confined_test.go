@@ -225,7 +225,7 @@ func TestPropertyAnAgentLooksTheSameByAGate(t *testing.T) {
 		// Of these a sandbox is not told, or only by the status.
 		a, b := got.Agent, want.Agent
 		for _, x := range []*domain.Agent{&a, &b} {
-			x.Unseen, x.AsksLeader, x.Hushed, x.Checked, x.Reviewed, x.Prompt, x.Dir = false, false, false, false, false, "", ""
+			x.Unseen, x.AsksLeader, x.Hushed, x.Checked, x.Reviewed, x.Prompt, x.Dir, x.Branch = false, false, false, false, false, "", "", ""
 			if x.Question != nil {
 				x.Question = &domain.Question{ID: x.Question.ID, Kind: x.Question.Kind, Items: x.Question.Items}
 			}

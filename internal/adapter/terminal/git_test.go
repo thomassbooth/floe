@@ -3,7 +3,9 @@ package terminal
 import (
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, path, content string) {
@@ -91,5 +93,38 @@ func TestTheBranchADirectoryIsOn(t *testing.T) {
 				t.Errorf("branch = %q, %v; want %q, %v", got, ok, c.want, c.ok)
 			}
 		})
+	}
+}
+
+func TestWhatIsNoFileOfGitsIsLeftAlone(t *testing.T) {
+	t.Parallel()
+	pipe := filepath.Join(t.TempDir(), "pipe")
+	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Somebody has this one open and writes nothing.
+	held := filepath.Join(t.TempDir(), "held")
+	if err := syscall.Mkfifo(held, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := os.OpenFile(held, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	for _, path := range []string{pipe, held, "/dev/zero", t.TempDir()} {
+		done := make(chan bool, 1)
+		go func() {
+			_, ok := branchIn(path)
+			done <- ok
+		}()
+		select {
+		case ok := <-done:
+			if ok {
+				t.Errorf("%s names a branch", path)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("reading %s does not end", path)
+		}
 	}
 }

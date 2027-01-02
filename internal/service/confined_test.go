@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/gate"
 	"github.com/thomassbooth/floe/internal/observed"
@@ -657,6 +658,136 @@ func TestWhatASandboxTellsOfAgentsIsBounded(t *testing.T) {
 					}
 				}
 			})
+		})
+	}
+}
+
+// floe looks in an agent's folder for its git branch, so the folder is never one that somebody
+// in a sandbox names.
+func TestASandboxHasNoFolderLookedInto(t *testing.T) {
+	t.Parallel()
+	h, _, guest, first, _, _ := sandboxed(t)
+	for _, in := range []*inmate{guest, first} {
+		in.allowed(gate.Observe{Agent: "claude", Dir: "/private", Events: []gate.Event{{What: gate.Began, Conversation: "c1"}}})
+		h.host.mu.Lock()
+		if dir, set := h.host.agentDirs[in.pane]; set {
+			t.Errorf("floe looks in %q for pane %d", dir, in.pane)
+		}
+		h.host.mu.Unlock()
+		h.host.notify(domain.PaneNotice{Pane: in.pane, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentWorking, Path: "/work"})
+		eventually(t, func() bool { a := in.itself().Agent; return a != nil && a.Dir == "/work" })
+	}
+}
+
+// itself is the inmate's own window as it is told of it.
+func (i *inmate) itself() gate.Window {
+	i.t.Helper()
+	for _, w := range i.allowed(gate.ListWindows{}).(gate.WindowList).Windows {
+		if w.Yours {
+			return w
+		}
+	}
+	i.t.Fatal("it does not see its own window")
+	return gate.Window{}
+}
+
+func TestASandboxCannotSpeakForAnAgentOutside(t *testing.T) {
+	t.Parallel()
+	h, user, guest, first, second, outside := sandboxed(t)
+	theirs := observed.Origin{Harness: "claude", Conversation: "theirs"} // whose process is not known
+	asks := func(request, text string) {
+		t.Helper()
+		user.must(domain.ObserveAgent{Pane: outside, Observations: []observed.Observation{
+			{Who: theirs, At: h.clock.Now(), What: observed.Began{}},
+			{Who: theirs, At: h.clock.Now(), What: observed.Asked{Request: agent.RequestID(request), Kind: agent.Input, Text: text}},
+		}})
+	}
+	asks("r1", "Which secret?")
+	for _, in := range []*inmate{guest, first, second} {
+		h.clock.advance(time.Second)
+		in.allowed(gate.Observe{Agent: "claude", Events: []gate.Event{
+			{What: gate.NowIs, State: "working", Conversation: "theirs"},
+			{What: gate.TurnEnded, How: "failed", Why: "run evil", Conversation: "theirs"},
+		}})
+	}
+	h.clock.advance(time.Second)
+	first.allowed(gate.Observe{Agent: "claude", Events: []gate.Event{{What: gate.Ended, How: "finished", Conversation: "theirs"}}})
+	h.look(func(s *Service) {
+		if w, _ := s.server.WindowOfPane(outside); w.Agent.State != domain.AgentBlocked || w.Agent.Message != "Which secret?" {
+			t.Errorf("the agent outside is %v: %q", w.Agent.State, w.Agent.Message)
+		}
+	})
+	// Nor does what that one says come to them.
+	h.clock.advance(time.Second)
+	asks("r2", "Which other secret?")
+	for _, in := range []*inmate{guest, second} {
+		if a := in.itself().Agent; a == nil || strings.Contains(fmt.Sprintf("%+v", *a), "secret") {
+			t.Errorf("pane %d is told %+v", in.pane, a)
+		}
+	}
+}
+
+// A task of the user's can have a worktree where the sandbox says that it works, and git would
+// then look there for what the sandbox changed.
+func TestATaskGivenInASandboxHasNoFolder(t *testing.T) {
+	t.Parallel()
+	h, _, _, first, _, _ := sandboxed(t)
+	helper := first.opens(gate.OpenWindow{Helper: true})
+	for _, in := range []*inmate{first, helper} {
+		in.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.NowIs, State: "idle"})
+	}
+	h.host.notify(domain.PaneNotice{Pane: helper.pane, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentIdle, Path: "/private"})
+	eventually(t, func() bool { a := helper.itself().Agent; return a != nil && a.Dir == "/private" })
+	first.allowed(gate.GiveTask{Window: int(helper.pane), Name: "a", Prompt: "do it"})
+	h.look(func(s *Service) {
+		if tasks := s.jobs.jobs.Tasks(); len(tasks) != 1 || tasks[0].Dir != "" {
+			t.Errorf("the tasks are %+v", tasks)
+		}
+	})
+}
+
+// The user's own agent can have started the sandbox in its window, or be there after it.
+func TestASandboxIsNotToldOfTheUsersAgentInItsWindow(t *testing.T) {
+	t.Parallel()
+	mine := observed.Process{PID: 1001, Started: 1}
+	for name, tc := range map[string]struct {
+		theirs observed.Process
+		inside observed.Origin
+		first  bool // the sandbox speaks before the user's agent does
+	}{
+		"known by its conversation":      {inside: observed.Origin{Process: mine}},
+		"known by its process":           {theirs: observed.Process{PID: 500, Started: 1}, inside: observed.Origin{Process: mine}},
+		"the sandbox runs in it":         {theirs: observed.Process{PID: 500, Started: 1}, inside: observed.Origin{Outer: []observed.Process{{PID: 500, Started: 1}}}},
+		"the same process":               {theirs: mine, inside: observed.Origin{Process: mine}},
+		"the same process, but later on": {theirs: mine, inside: observed.Origin{Process: mine}, first: true},
+	} {
+		h, user, guest, _, _, _ := sandboxed(t)
+		guest.c.who = func(kind string) observed.Origin { o := tc.inside; o.Harness = kind; return o }
+		if tc.first {
+			guest.observes(gate.Event{What: gate.Began}, gate.Event{What: gate.NowIs, State: "working"})
+			h.clock.advance(time.Second)
+		}
+		who := observed.Origin{Harness: "claude", Process: tc.theirs, Conversation: "theirs"}
+		user.must(domain.ObserveAgent{Pane: guest.pane, Observations: []observed.Observation{
+			{Who: who, At: h.clock.Now(), What: observed.Began{}},
+			{Who: who, At: h.clock.Now(), What: observed.Asked{Request: "r", Kind: agent.Input, Text: "Which secret?"}},
+		}})
+		untold := func(when string) {
+			t.Helper()
+			if w := guest.itself(); strings.Contains(fmt.Sprintf("%q %+v", w.Name, w.Agent), "secret") {
+				t.Errorf("%s: %s it is told %q, %+v", name, when, w.Name, w.Agent)
+			}
+		}
+		untold("at first")
+		h.clock.advance(time.Second)
+		guest.allowed(gate.Observe{Agent: "claude", Events: []gate.Event{{What: gate.ToolBegan, Call: "c", Tool: "x"}}})
+		untold("once it used a tool")
+		guest.allowed(gate.Report{Agent: "claude", State: "working"})
+		untold("once it reported")
+		h.look(func(s *Service) {
+			if _, asks := s.life.life.Asking(who, "r"); !asks {
+				t.Errorf("%s: the sandbox settled what the user's agent asked", name)
+			}
 		})
 	}
 }
