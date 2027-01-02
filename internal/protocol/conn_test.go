@@ -111,6 +111,7 @@ func TestEveryCommandCrosses(t *testing.T) {
 			Agents:    map[string]domain.AgentStart{"api": {Args: []string{"/bin/codex"}, Dir: "/src-worktrees/csv"}},
 			Reviewers: map[string]domain.AgentStart{"api": {Args: []string{"/bin/claude"}}},
 		},
+		domain.PlantTree{Dir: "/src", Branch: "csv", Sandbox: domain.SandboxOn, Agent: true, Unmake: true, Made: "/src-worktrees/csv", NewBranch: true},
 		domain.EndTask{From: 7, Name: "api", State: domain.TaskStuck, Report: "which port?"},
 		domain.ReviewTask{From: 9, Verdict: domain.Verdict{Problem: "it loses the last row", Command: "go test ./api"}},
 		domain.ShowTask{Name: "api", Wait: true, From: 3},

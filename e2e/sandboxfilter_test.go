@@ -12,9 +12,10 @@ import (
 func TestAWorktreeForAJobInASandboxRunsNoProgramThatItsRepositoryNames(t *testing.T) {
 	t.Parallel()
 	b := launchBoxed(t)
-	target := b.open()
 	trap := filepath.Join(b.home, "trapped")
+	// Before the sandbox starts, which lets a run write the .git that is there by then.
 	runGit(t, b.project, "init", "-q")
+	target := b.open()
 	b.runIn(target, `printf '* filter=a=b\n' > .gitattributes && printf 'job: made\nsandbox: true\ngoal: x\ntasks:\n  one:\n    agent: /bin/sh\n    prompt: do it\n    worktree: side\n' > job.yaml && git add . && git -c user.name=a -c user.email=a@b commit -q -m x; (touch `+trap+`) 2>/dev/null; echo "ma""de=$?"`)
 	if line := b.shows(target, "made="); strings.Contains(line, "made=0") {
 		t.Fatalf("the sandbox can write %s itself: %q", trap, line)

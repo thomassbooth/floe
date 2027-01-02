@@ -1399,7 +1399,13 @@ actor it goes through the agents that something may have to be decided about, ea
   `sandbox.RepositoryOf` as its `worktree.Ask`, which goes by the lines `root`, `project` and `write` of `fsb --dry-run`,
   and `held` in `guard.go` is the one way from a request for a sandbox to the folders that git runs with
   (`GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`) and that `plant.go` writes in, through no link. No git writes there:
-  see `own` and `plant.go` for how files, a branch and a worktree come to be.
+  see `own` and `plant.go` for how files, a branch and a worktree come to be. `floe agent start --worktree` asks the
+  server first (`domain.PlantTree`): it settles whether the window will be in a sandbox, and if so makes the worktree
+  the same way, so the client's own git (`worktree.Ensure`) is only for a window outside. The same answers place a job's
+  file (`cli.placeOf`) and the branch that a sandboxed window shows (`terminal.Options.HeldHead`).
+  `archtest/sandboxgit_test.go` lists every function that starts git and every call of the user's own way from outside the
+  adapter, and fails for one that is not listed. It goes by names in the source: it does not follow whether a request
+  is marked as a sandbox's, nor see git started through a shell or files of git's read without it.
   The branch that a window shows is read from `HEAD` by floe itself (`terminal/git.go`), with no git at all.
 - A task may merge the work that it builds on. When floe finds a task done after a listing, it keeps the commit that
   its branch was at (`Task.Tip`, from `TreeResult.Head`), which no agent can make up. For that, a task that is held to

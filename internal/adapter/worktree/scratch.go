@@ -243,6 +243,9 @@ func removeAll(dir string) error {
 // plainGit runs git in a folder of floe's own, with nothing of git's from the server's
 // environment, no hook and guard, and without fetching what a filter such as Git LFS's would.
 func plainGit(ctx context.Context, dir string, args ...string) (string, error) {
+	if sandboxed(ctx) {
+		return "", errors.New("floe runs this git for no sandbox: it goes by the .git that it finds")
+	}
 	settings := append(slices.Clone(guard), unhooked)
 	env := append(withoutGit(), "GIT_TERMINAL_PROMPT=0", "GIT_LFS_SKIP_SMUDGE=1", "GIT_CEILING_DIRECTORIES="+filepath.Dir(dir))
 	cmd := exec.CommandContext(ctx, "git", append(flags(settings...), args...)...)
