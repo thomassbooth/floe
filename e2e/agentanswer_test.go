@@ -33,7 +33,7 @@ func (a *asking) question() *questionSeen {
 		State    string
 		Question *questionSeen
 	}
-	if err := json.Unmarshal([]byte(a.mustFloe("agent", "list", "--json")), &list); err != nil {
+	if err := json.Unmarshal([]byte(a.mustFloe("agent", "list", "--json", "--sandbox-text")), &list); err != nil {
 		a.t.Fatal(err)
 	}
 	if len(list) != 1 {

@@ -17,7 +17,7 @@ what they are doing, start them, prompt them and wait for them, from a
 script or from another agent.
 
 Commands:
-  list [--all] [--json]
+  list [--all] [--json] [--sandbox-text]
         list the agents: their window, its name, the kind of agent, its
         status, for how long, and what a blocked one is asking or why a
         failed one failed. One that rests while floe checks its task is
@@ -29,7 +29,12 @@ Commands:
         last turn failed has the status failed until its next turn, and in
         --json the state idle, as it can take a prompt, with failed true.
         One is quiet when its screen has stopped changing and floe cannot
-        tell from it whether it is done or waiting for an answer
+        tell from it whether it is done or waiting for an answer.
+        With any window in a sandbox, or that should be, SANDBOX says which:
+        sandboxed by floe, guest for a sandbox started by hand, or bare. An
+        agent outside is not told what those in a sandbox say, such as
+        their names, messages and directories, as hostile code can have
+        written it. --sandbox-text shows that too
   start [--session S] [--dir D] [--name N] [--worktree BRANCH]
         [--no-focus] [--helper] [--prompt TEXT [--wait]] [--timeout D]
         [--] COMMAND [ARGS...]
@@ -87,7 +92,7 @@ Commands:
   read [TARGET] [--lines N] [--scrollback]
         print the text on the window's screen, with its history too with
         --scrollback; --lines prints only the last N lines
-  events [--steps] [--json]
+  events [--steps] [--json] [--sandbox-text]
         print every agent's status, then each change to it, until
         interrupted. --json prints a JSON object per line, as list does,
         and also when an agent's directory, branch, description or
@@ -104,7 +109,9 @@ Commands:
         Any of these in brackets can be unknown, and a turn_ended can
         come again to say how. In --json the word is the "event", which
         the other lines do not have. Only hooks and "observe" tell of all
-        this: a screen shows little more than turns
+        this: a screen shows little more than turns. An agent outside of a
+        sandbox is not told the steps of those in one, and of the rest what
+        list leaves out, unless with --sandbox-text
   describe TEXT
         say in a sentence what the agent in this window is doing. It
         shows in the list of agents, zoomed out and in list --json, where

@@ -126,13 +126,14 @@ func realFsb(t *testing.T) string {
 func TestAProgramStartsThroughFsbWithItsGateAlone(t *testing.T) {
 	t.Parallel()
 	tr := newTrial(t, realFsb(t))
+	tr.opts.Fit = func(command []string) []string { return append(command, "--fitted") }
 	work := tr.folder(t, "work")
 	start, err := tr.Start(3, work, domain.Program{Sandbox: true, Args: []string{"claude", "--resume"}}, tr.env())
 	if err != nil {
 		t.Fatal(err)
 	}
 	run := tr.told[3]
-	want := []string{tr.program, "--own-terminal", "--name", run, "--socket", "/gates/GGG", "--env", "FLOE_GATE", "--env", "FLOE_BIN", "--env", "FLOE_PANE", "--read", "/opt/floe/bin/floe", "--", "claude", "--resume"}
+	want := []string{tr.program, "--own-terminal", "--name", run, "--socket", "/gates/GGG", "--env", "FLOE_GATE", "--env", "FLOE_BIN", "--env", "FLOE_PANE", "--read", "/opt/floe/bin/floe", "--", "claude", "--resume", "--fitted"}
 	if !slices.Equal(start.Args, want) || !strings.HasPrefix(run, "floe-") || start.Dir != work {
 		t.Errorf("it starts %q in %s, want %q", start.Args, start.Dir, want)
 	}

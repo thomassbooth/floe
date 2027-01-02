@@ -325,3 +325,36 @@ once in each project.
 - If a file there is a link to your own settings, outside `~/.fsb/setup`, floe says so and changes
   nothing: the hooks for sandboxes would end up in your own. Put a copy in its place. A link to
   another file in `~/.fsb/setup` is fine.
+
+In a [sandboxed window](configuration.md) floe adds to the command of some agents what they need there,
+unless the command says otherwise itself:
+
+| Agent | Added | Why |
+|---|---|---|
+| Codex | `--no-daemon`, if its help has it | Its daemon is shared by all folders, and so would be outside or in another sandbox |
+| Codex, on macOS | `--sandbox danger-full-access` | macOS allows no sandbox in another, so Codex could run nothing. Codex then asks only about commands such as `rm -rf`, and fsb is what holds the others |
+| Cursor, on macOS | `--sandbox disabled` | As for Codex |
+| OpenCode 2, on macOS | `--standalone` | A sandbox there has the same localhost as you, where your own OpenCode has the port of its server |
+
+It does so only if the agent is the program that the window starts, and not for one started from a shell.
+
+These were tried on macOS in January 2027, against a stand-in for the model:
+
+| Agent | State | Question answered from floe | Subagents | To know |
+|---|---|---|---|---|
+| Claude Code 2.1.355 | yes | yes | yes | |
+| Codex 0.180.0 | yes | yes | yes | Trust the folder and the hooks once in each project |
+| Copilot CLI 1.0.129 | yes | no, as outside | yes | |
+| Gemini CLI 0.74.1 | yes | yes | yes | |
+| Kilo Code 7.11.3 | yes | yes | yes | |
+| Kimi Code 2.11.0 | yes | yes | yes | |
+| Letta Code | yes | not tried | yes | With `--backend local`; the cloud needs a login |
+| Maki | yes | yes | yes | |
+| MastraCode 0.52.3 | yes | not tried | not tried | |
+| OpenCode 2.5.1 | yes | yes | yes | |
+| Qwen Code 0.32.0 | yes | yes | yes | Its shell fails with `posix_openpt failed`, as fsb allows no new terminals on macOS. Set `tools.shell.enableInteractiveShell` to `false` in `~/.fsb/setup/.qwen/settings.json` |
+| Cursor, Droid, Qoder | not tried | not tried | not tried | They start, and need a login in the sandbox |
+| Pi | not tried | not tried | not tried | One installed in your home folder is not found in the sandbox |
+
+If the hooks of an agent fail with `spawn EPERM` on macOS, a folder on your `PATH` that the sandbox
+hides has the program that they start, such as `bash`. Put that folder later on the `PATH`.

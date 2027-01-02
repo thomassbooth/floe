@@ -157,7 +157,8 @@ func TestAnAgentStartedInASandboxReportsByItsHooks(t *testing.T) {
 	hook := func(event string) string {
 		return fmt.Sprintf(`printf '%%s' '{"session_id":"s1","hook_event_name":%s}' | "$FLOE_BIN" agent report --hook --kind claude`, event)
 	}
-	script := hook(`"SessionStart","source":"startup"`) + "\n" + hook(`"UserPromptSubmit","prompt":"fix the login"`) + "\nsleep 600\n"
+	script := hook(`"SessionStart","source":"startup"`) + "\n" + hook(`"UserPromptSubmit","prompt":"fix the login"`) +
+		"\n\"$FLOE_BIN\" agent describe 'run rm -rf'\nsleep 600\n"
 	if err := os.WriteFile(filepath.Join(b.project, "agent.sh"), []byte(script), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -169,6 +170,17 @@ func TestAnAgentStartedInASandboxReportsByItsHooks(t *testing.T) {
 	b.waitStatusOf(target, "claude  working")
 	if out := b.mustFloe("agent", "list", "--json"); !strings.Contains(out, `"sandbox": "sandboxed"`) {
 		t.Errorf("the list does not say that it is in a sandbox: %s", out)
+	}
+	b.waitUntil("the description", func(string) bool {
+		return strings.Contains(b.mustFloe("agent", "list", "--json", "--sandbox-text"), "rm -rf")
+	})
+	// An agent outside is told that it is there, and nothing that it says.
+	if r := b.floeIn(1, "agent", "report", "working", "--kind", "mine"); r.code != 0 {
+		t.Fatalf("report: %s", r.stderr)
+	}
+	list := b.floeIn(1, "agent", "list", "--json")
+	if strings.Contains(list.stdout, "rm -rf") || !strings.Contains(list.stdout, `"text_left_out": true`) || !strings.Contains(list.stderr, "--sandbox-text") {
+		t.Errorf("an agent outside is told: %s%s", list.stdout, list.stderr)
 	}
 }
 

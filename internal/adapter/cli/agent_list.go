@@ -49,6 +49,8 @@ type agentJSON struct {
 	// sandbox that was started by hand, and bare for an agent that is in none though the
 	// setting sandbox asks for one. It is left out of any other.
 	Sandbox string `json:"sandbox,omitempty"`
+	// TextLeftOut is set where an agent outside is not told what is from a sandbox.
+	TextLeftOut bool `json:"text_left_out,omitempty"`
 }
 
 var sandboxWords = map[domain.SandboxMark]string{
@@ -126,6 +128,7 @@ func (a *App) listAgents(args []string) error {
 	flags := newFlags("agent list")
 	all := flags.Bool("all", false, "list every window")
 	asJSON := flags.Bool("json", false, "print JSON")
+	sandboxText := flags.Bool(sandboxTextFlag, false, sandboxTextHelp)
 	rest, err := parseArgs(flags, args)
 	if err != nil {
 		return err
@@ -148,29 +151,55 @@ func (a *App) listAgents(args []string) error {
 			shown = append(shown, w)
 		}
 	}
-	if *asJSON {
-		out := make([]agentJSON, len(shown))
-		for i, w := range shown {
-			out[i] = toJSON(w)
+	return listTo(os.Stdout, os.Stderr, shown, *asJSON, !*sandboxText && a.forAgentOutside(conn, windows, startedByAgent), time.Now())
+}
+
+// listTo prints windows, with outsider for an agent outside of their sandboxes.
+func listTo(w, notes io.Writer, windows []domain.WindowInfo, asJSON, outsider bool, now time.Time) error {
+	out := make([]agentJSON, len(windows))
+	shown := slices.Clone(windows)
+	anyLeft := false
+	for i := range shown {
+		left := false
+		if outsider {
+			shown[i], left = withoutSandboxText(shown[i])
+			anyLeft = anyLeft || left
 		}
-		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
-		return enc.Encode(out)
+		out[i] = toJSON(shown[i])
+		out[i].TextLeftOut = left
 	}
-	return printAgents(os.Stdout, shown, time.Now())
+	if anyLeft {
+		fmt.Fprintln(notes, leftOutNote)
+	}
+	if !asJSON {
+		return printAgents(w, shown, now)
+	}
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(out)
 }
 
 func printAgents(w io.Writer, windows []domain.WindowInfo, now time.Time) error {
 	var table strings.Builder
 	tw := tabwriter.NewWriter(&table, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "TARGET\tNAME\tKIND\tSTATUS\tFOR\tMESSAGE")
+	// Only where a window has something to say there. What is in it is floe's own word, and
+	// it is before all that a program could have written in the row but its name.
+	marked := slices.ContainsFunc(windows, func(w domain.WindowInfo) bool { return w.Mark != domain.MarkNone })
+	box := func(mark string) string {
+		if !marked {
+			return ""
+		}
+		return "\t" + mark
+	}
+	fmt.Fprintf(tw, "TARGET%s\tNAME\tKIND\tSTATUS\tFOR\tMESSAGE\n", box("SANDBOX"))
 	for _, win := range windows {
 		a := win.Agent
 		kind, status, since := "-", "-", "-"
 		if a.Active() {
-			kind, status, since = a.Kind, a.Status(), ago(now.Sub(a.Since))
+			kind, status, since = orDash(a.Kind), a.Status(), ago(now.Sub(a.Since))
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", win.Target(), orDash(win.Label.ForUser()), kind, status, since, a.Message.ForUser())
+		fmt.Fprintf(tw, "%s%s\t%s\t%s\t%s\t%s\t%s\n", win.Target(), box(orDash(sandboxWords[win.Mark])),
+			orDash(win.Label.ForUser()), kind, status, since, a.Message.ForUser())
 	}
 	if err := tw.Flush(); err != nil {
 		return err
@@ -214,6 +243,7 @@ func (a *App) agentEvents(args []string) error {
 	flags := newFlags("agent events")
 	asJSON := flags.Bool("json", false, "print JSON lines")
 	steps := flags.Bool("steps", false, "print what each agent does too")
+	sandboxText := flags.Bool(sandboxTextFlag, false, sandboxTextHelp)
 	rest, err := parseArgs(flags, args)
 	if err != nil {
 		return err
@@ -240,9 +270,25 @@ func (a *App) agentEvents(args []string) error {
 	signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(interrupted)
 
+	outsider := !*sandboxText && a.forAgentOutside(conn, windows, startedByAgent)
+	noted := false
+	note := func() {
+		if !noted {
+			noted = true
+			fmt.Fprintln(os.Stderr, leftOutNote)
+		}
+	}
 	emit := func(w domain.WindowInfo) error {
+		left := false
+		if outsider {
+			if w, left = withoutSandboxText(w); left {
+				note()
+			}
+		}
 		if *asJSON {
-			return json.NewEncoder(os.Stdout).Encode(eventJSON{Time: time.Now(), agentJSON: toJSON(w)})
+			out := toJSON(w)
+			out.TextLeftOut = left
+			return json.NewEncoder(os.Stdout).Encode(eventJSON{Time: time.Now(), agentJSON: out})
 		}
 		_, err := fmt.Println(eventLine(w, time.Now()))
 		return err
@@ -269,6 +315,17 @@ func (a *App) agentEvents(args []string) error {
 					}
 				}
 			case domain.AgentStep:
+				if outsider && ev.What != domain.StepsLost {
+					// Nearly all of a step is in the agent's own words.
+					now, _, err := conn.windows()
+					if err != nil {
+						return err
+					}
+					if !knownOutside(ev.Pane, now) {
+						note()
+						continue
+					}
+				}
 				if err := printStep(os.Stdout, ev, *asJSON, time.Now()); err != nil {
 					return err
 				}

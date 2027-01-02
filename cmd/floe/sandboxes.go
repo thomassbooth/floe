@@ -64,7 +64,7 @@ func newSandboxes(gates *windowGates, shell, exe string) *sandboxes {
 			}
 			return ""
 		},
-		Self: self, Shell: shell, Home: home,
+		Self: self, Shell: shell, Home: home, Fit: cli.InsideSandbox,
 		Gate: gates.pathFor,
 		Drop: gates.close,
 		Dir: func(pane domain.PaneID) (string, bool) {

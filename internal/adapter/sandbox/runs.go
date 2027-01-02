@@ -25,6 +25,9 @@ type Options struct {
 	Self string
 	// Shell is what a window without a program runs.
 	Shell string
+	// Fit, when set, changes the command of a program to what it needs in a sandbox. It runs
+	// outside of one, on what someone inside may have asked for, so it starts nothing.
+	Fit func(command []string) []string
 	// Home is the user's home folder, where fsb keeps its own files.
 	Home string
 	// Gate returns the path of the gate of a pane, with links followed, and makes it if there
@@ -290,6 +293,8 @@ func (r *Runs) Start(pane domain.PaneID, dir string, prog domain.Program, env []
 	command := prog.Args
 	if len(command) == 0 {
 		command = []string{r.opts.Shell, "-l"}
+	} else if r.opts.Fit != nil {
+		command = r.opts.Fit(command)
 	}
 	if start.Dir != dir {
 		command = append([]string{"/bin/sh", "-c", `cd -- "$1" && shift && exec "$@"`, "sh", dir}, command...)

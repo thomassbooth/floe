@@ -35,3 +35,7 @@ func SpeakerOf(peer, server int) func(kind string) observed.Origin {
 		return who
 	}
 }
+
+// InsideSandbox changes the command of a program that is to start in a sandbox of floe's to
+// what it needs there, if it is an agent that needs anything.
+func InsideSandbox(command []string) []string { return hooks.InsideSandbox(command) }
