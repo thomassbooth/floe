@@ -92,7 +92,7 @@ terminal shows up in every other one attached.
 floe can start the program of a window in a sandbox of [fsb](https://github.com/thomassbooth/fsb), which has to be
 installed: the program then sees its project and little else of your machine, and of floe only
 the one window it is in and those it opens. Without `fsb`, or with one that is too old, such a window does not
-open and floe says what to install. It never opens the window without a sandbox instead.
+open and floe says what to install. It never runs the window's program without a sandbox instead.
 
 - `ctrl+b` `S`, and `--sandbox` on `floe new-window`, `split-right`, `split-down` and `agent start`, start one
   window in a sandbox. `--no-sandbox` starts one outside, whatever `sandbox` says.
@@ -100,8 +100,14 @@ open and floe says what to install. It never opens the window without a sandbox 
   the windows that a program in a sandbox opens with floe's commands. Those open in the background, in the
   same sandbox, and cannot be opened outside of it.
 - After a restart of floe a sandboxed window opens again in a sandbox, at the root of its project and not in
-  the folder its shell was in: a program inside does not get to say where its sandbox is. If that folder is
-  gone, or a window has none, the window does not open: floe makes no sandbox of another folder in its place.
+  the folder its shell was in: a program inside does not get to say where its sandbox is. floe makes no
+  sandbox of another folder in its place.
+- Where floe can make no sandbox for a window, it opens the window all the same and runs nothing in it: the
+  window says why, and becomes a shell without a sandbox only when you press enter by itself there. That is
+  so in a folder that fsb takes for no project, such as your home folder, in one that is gone, and for the
+  window that floe starts with when `fsb` is missing. Such a window shows `!`, its program never runs outside
+  of a sandbox, and floe tries a sandbox again when it opens the window anew. A session's first window is in
+  the folder that you started floe in. A window that a program in a sandbox asks for is never opened this way.
 - A window shows which it is before its number, in the sidebar at the end of the agent's line, and in the
   answer overlay:
 
@@ -109,7 +115,7 @@ open and floe says what to install. It never opens the window without a sandbox 
   |---|---|
   | `▣` | was started in a sandbox by floe, so nothing in it ran outside of one |
   | `▢` | has a sandbox that you started by hand in its shell, which is still yours once it ends |
-  | `!` | has an agent in no sandbox, though `sandbox` asks for one |
+  | `!` | has an agent in no sandbox, though `sandbox` asks for one, or was to be in a sandbox and is in none |
 
   floe draws them itself, where no name or title of a window comes.
 - A sandboxed window comes back in a sandbox when floe restarts, with its conversation if it had an agent.

@@ -367,3 +367,32 @@ func TestAWindowThatCanGetNoSandboxSaysSoAndWaitsForTheUser(t *testing.T) {
 		t.Errorf("the windows do not show that they are in no sandbox:\n%s", screen)
 	}
 }
+
+// Without fsb floe still starts, with a window that says what is missing. Another window is
+// not opened in its place: that is refused, with the same words.
+func TestFloeStartsWithoutFsbAndSaysSo(t *testing.T) {
+	t.Parallel()
+	b := launchBoxedWith(t, nil, "sandbox-program /nonexistent/fsb\nsandbox all\n", "work")
+	b.waitFor("No sandbox here: floe.conf names /nonexistent/fsb")
+	b.waitFor(" ! 1 ")
+	for _, args := range [][]string{{"split-right", "--no-focus", "-c", b.project}, {"split-right", "--no-focus", "--sandbox", "-c", b.project}} {
+		if r := b.floe("", args...); r.code == 0 || !strings.Contains(r.stderr, "/nonexistent/fsb") {
+			t.Errorf("floe %v: %+v", args, r)
+		}
+	}
+	b.prefix("%")
+	b.waitFor("✗")
+	if strings.Contains(b.screen(), " 2 ") {
+		t.Errorf("a second window opened:\n%s", b.screen())
+	}
+	// Only the user's own word opens a shell, and then the window still says what it is.
+	b.mustFloe("send-keys", "-t", "1:1", "enter")
+	b.runIn("1:1", `echo "ma""in=[${FLOE:+set}]"`)
+	b.shows("1:1", "main=[set]")
+	b.waitFor(" ! 1 ")
+	// That word was for the shell that was there. floe asks again when it opens the window anew.
+	b.killServer()
+	again := launchBoxedWith(t, b, "", "")
+	again.waitFor("No sandbox here")
+	again.waitFor(" ! 1 ")
+}

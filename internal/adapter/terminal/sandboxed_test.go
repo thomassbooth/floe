@@ -260,3 +260,28 @@ func TestAPaneThatGetsNoSandboxRunsWhatSaysSoInPlaceOfItsProgram(t *testing.T) {
 		t.Error("the program ran")
 	}
 }
+
+// The conversation was to go on in the sandbox. In a window that got none it is not typed,
+// also not into the shell that the user asks for there.
+func TestAConversationIsNotResumedInAPaneThatGotNoSandbox(t *testing.T) {
+	t.Parallel()
+	h := NewHost(Options{
+		Shell: "/bin/sh",
+		Sandbox: func(domain.PaneID, string, domain.Program, []string) (Sandboxed, error) {
+			return Sandboxed{}, errors.New("install fsb")
+		},
+		Unboxed: func(string) []string { return []string{"/bin/cat"} },
+	})
+	t.Cleanup(h.Close)
+	c := domain.Conversation{Kind: "claude", ID: "3f2a-11"}
+	h.Spawn(1, domain.Size{W: 80, H: 5}, t.TempDir(), 0, domain.Program{Sandbox: true})
+	h.Resume(1, c)
+	// One outside, to know when the other would have been typed into.
+	h.Spawn(2, domain.Size{W: 80, H: 5}, "", 0, domain.Program{Args: []string{"/bin/cat"}})
+	h.Resume(2, c)
+	waitForText(t, h, 2, "claude --resume 3f2a-11")
+	time.Sleep(200 * time.Millisecond)
+	if g, _, _ := h.View(1, domain.Live); strings.Contains(gridText(g), "claude") {
+		t.Errorf("the pane was typed into:\n%s", gridText(g))
+	}
+}

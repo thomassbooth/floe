@@ -407,6 +407,8 @@ func (p *pane) unbox() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.boxed, p.root, p.shell, p.args = false, "", true, nil
+	// A conversation that was to go on in the sandbox is not resumed in a shell outside.
+	p.typedInto = true
 }
 
 // holdsSandbox reports whether a sandbox that was started by hand runs in the pane's

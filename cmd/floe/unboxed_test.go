@@ -16,9 +16,9 @@ func TestOnlyEnterByItselfAsksForAShellWithoutASandbox(t *testing.T) {
 			t.Errorf("after %q a shell is asked for: %v", typed, got)
 		}
 	}
-	// Neither starts a shell.
+	// Neither starts a shell. The one named is not there, or a mistake would take the test's place.
 	var out strings.Builder
-	if err := runUnboxed([]string{"/bin/sh", "why"}, strings.NewReader("ls\n"), &out); err != nil || !strings.Contains(out.String(), "No sandbox here: why.") {
+	if err := runUnboxed([]string{"/nonexistent/shell", "why"}, strings.NewReader("ls\n"), &out); err != nil || !strings.Contains(out.String(), "No sandbox here: why.") {
 		t.Errorf("it says %q: %v", out.String(), err)
 	}
 	if err := runUnboxed(nil, strings.NewReader("\n"), &out); err == nil {

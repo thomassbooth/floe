@@ -112,7 +112,7 @@ shell is at its prompt, so the shell never runs it as a command.
 With `--json`, `list` and `events` also say where each agent works and what
 it has started: `dir`, its directory's absolute path, `branch`, its git
 branch, `sandbox`, which is `sandboxed` in a window that floe started in a [sandbox](configuration.md#sandboxes),
-`guest` with one that was started by hand and `bare` for an agent in none though the setting asks for one,
+`guest` with one that was started by hand and `bare` for an agent in none though the setting asks for one, or a window that could get none,
 `description`, what it says it is doing, and `subagents`, oldest
 first, those running and those that finished in the last minute. Each has a
 `state` and `since`, and where known an `id`, `kind`, `description` and the

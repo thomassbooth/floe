@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -72,13 +73,25 @@ func runUnboxed(args []string, in io.Reader, out io.Writer) error {
 		return errors.New("floe starts this itself, in a window that could get no sandbox")
 	}
 	shell, why := args[0], args[1]
-	width := 80
-	if f, ok := out.(*os.File); ok {
-		if size, err := unix.IoctlGetWinsize(int(f.Fd()), unix.TIOCGWINSZ); err == nil && size.Col > 0 {
-			width = int(size.Col)
+	say := func() {
+		width := 80
+		if f, ok := out.(*os.File); ok {
+			if size, err := unix.IoctlGetWinsize(int(f.Fd()), unix.TIOCGWINSZ); err == nil && size.Col > 0 {
+				width = int(size.Col)
+			}
 		}
+		fmt.Fprint(out, unboxedWords(why, width))
 	}
-	fmt.Fprint(out, unboxedWords(why, width))
+	say()
+	// The words are fitted to the window again when its size changes.
+	resized := make(chan os.Signal, 1)
+	signal.Notify(resized, syscall.SIGWINCH)
+	go func() {
+		for range resized {
+			fmt.Fprint(out, "\x1b[H\x1b[2J")
+			say()
+		}
+	}()
 	if !asksForShell(in) {
 		return nil
 	}
