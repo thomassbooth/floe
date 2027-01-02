@@ -210,7 +210,9 @@ For a job in a sandbox, the git that floe runs outside, to make worktrees and to
 hook and none of the filters or merge drivers of the repository's config, fetches nothing that is missing, and takes
 no folder for a repository that has no `.git`. floe does not list what to switch off: it has the files written, and
 commits merged and compared, by git in an empty repository of its own that reads the objects of yours and no config
-but its own. A worktree is so checked out as git holds the files, in full also where you have a sparse checkout: what
+but its own. Nor does any git write into your repository for such a job, as that runs hooks, since git 2.54 also those
+that a config names: floe writes the worktree and a new branch itself, and only asks git. A repository that keeps its
+branches as `reftable` gets no worktree for a sandbox. A worktree is so checked out as git holds the files, in full also where you have a sparse checkout: what
 Git LFS keeps is a pointer there. This needs git 2.45 or later. With an older one floe does not run git there, and says so.
 
 ### When floe restarts

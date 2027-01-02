@@ -111,6 +111,8 @@ After changing `go.mod`, or which libraries floe imports, run `make licenses`.
   That binary has the tag `hastyretry`, by which floe waits a sixtieth of the time
   before it tries a task again, and `slowmotion`, by which windows glide ten times
   as long.
+- The test of hooks that git's config names needs a git of 2.54 or later: the one on the `PATH`, or else the one that
+  `FLOE_TEST_GIT` names. Without either it is skipped, and says so.
 - Tests that start a sandbox need an `fsb` that is built, named by `FLOE_TEST_FSB`, and are skipped without it.
   They never use the one on the `PATH`, which is the user's own: `launchBoxed` in `e2e/sandboxwindow_test.go`.
 - Start each end-to-end test with `t.Parallel()`, or the suite takes minutes
