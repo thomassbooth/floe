@@ -138,3 +138,36 @@ func TestFsbsOptionsKeepWhatTheUserWrote(t *testing.T) {
 		}
 	}
 }
+
+// A folder is in a root only if every name of its path from there is below the root, however
+// the two are written: nothing that is named past the root by dots or beside it by its start
+// counts as inside.
+func TestAFolderIsInsideARootOnlyBelowIt(t *testing.T) {
+	t.Parallel()
+	parts := []string{"a", "ab", "..", ".", "", "a b"}
+	var paths []string
+	for _, x := range parts {
+		for _, y := range parts {
+			for _, z := range parts {
+				paths = append(paths, "/"+x+"/"+y+"/"+z, "/"+x+"/"+y, "/"+x)
+			}
+		}
+	}
+	slices.Sort(paths)
+	paths = slices.Compact(paths)
+	failed := 0
+	for _, root := range paths {
+		for _, dir := range paths {
+			rel, err := filepath.Rel(root, dir)
+			want := err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
+			if got := inFolder(root, dir); got != want {
+				if failed++; failed <= 5 {
+					t.Errorf("%q in %q: %v, and the way from one to the other is %q", dir, root, got, rel)
+				}
+			}
+		}
+	}
+	if failed > 0 {
+		t.Errorf("%d of %d pairs", failed, len(paths)*len(paths))
+	}
+}

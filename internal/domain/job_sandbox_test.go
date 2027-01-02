@@ -2,9 +2,11 @@ package domain
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/thomassbooth/floe/internal/heard"
 )
@@ -218,5 +220,161 @@ func TestTasksFromASandboxDoNotCrowdOutTheUsers(t *testing.T) {
 	}
 	if mine != 20 || theirs > maxInsideTasks {
 		t.Errorf("%d of the user's 20 tasks are kept, and %d from the sandbox, of which %d may be", mine, theirs, maxInsideTasks)
+	}
+}
+
+// The receipt and the proof say of each check that ran in a sandbox that it did.
+func TestAReceiptSaysWhichChecksRanInASandbox(t *testing.T) {
+	at := taskT0
+	inside, outside := CheckRun{Ended: at, Exited: true, Sandbox: true}, CheckRun{Ended: at, Exited: true}
+	if got := inside.Verdict(); got != "passed, in a sandbox" {
+		t.Errorf("a run in a sandbox reads %q", got)
+	}
+	if got := (CheckRun{Ended: at, Exited: true, Code: 2, Sandbox: true}).Verdict(); got != "failed with exit code 2, in a sandbox" {
+		t.Errorf("one that failed there reads %q", got)
+	}
+	if got := outside.Verdict(); got != "passed" {
+		t.Errorf("a run outside reads %q", got)
+	}
+	job := func(run CheckRun) Job {
+		return Job{ID: 1, Name: "x", Goal: "y", Begun: at, Sandbox: run.Sandbox,
+			Criteria: []Criterion{{CriterionSpec: CriterionSpec{Name: "works", Check: "make test"}, State: CheckOver, Run: run}},
+			Tasks:    []Task{{ID: 1, Job: 1, Name: "api", State: TaskDone, Check: "go test", Run: run, Since: at, Given: at, Begun: at}}}
+	}
+	text := func(lines []ReceiptLine) string {
+		var b strings.Builder
+		for _, l := range lines {
+			fmt.Fprintln(&b, l.Text)
+		}
+		return b.String()
+	}
+	for name, said := range map[string]func(Job) []ReceiptLine{
+		"the receipt": func(j Job) []ReceiptLine { return j.Receipt(time.UTC) },
+		"the proof":   func(j Job) []ReceiptLine { return j.Proof() },
+	} {
+		if got := text(said(job(inside))); strings.Count(got, "in a sandbox") < 2 {
+			t.Errorf("%s of a job in a sandbox says it of %d checks:\n%s", name, strings.Count(got, "in a sandbox"), got)
+		}
+		if got := text(said(job(outside))); strings.Contains(got, "sandbox") {
+			t.Errorf("%s of a job outside:\n%s", name, got)
+		}
+	}
+}
+
+// playBoxed runs steps on the job x, which is applied now inside a sandbox and now outside,
+// and says which rule of jobs in a sandbox the last one broke, or "".
+func playBoxed(t *testing.T, steps []jobStep) string {
+	js := newJobsAt(t)
+	pane, ever := PaneID(100), false
+	apply := func(n int) (Job, error) {
+		spec := fileOf(n / 16)
+		spec.Leader, spec.Sandbox = nil, n%2 == 1
+		how := JobSandbox{Inside: n/2%4 == 0, Outside: n/2%4 == 1, Set: n/8%2 == 1}
+		boxed, err := js.InSandbox(spec, how)
+		if err != nil {
+			return Job{}, err
+		}
+		plan, err := js.Plan(spec, Party{}, false)
+		if err != nil {
+			return Job{}, err
+		}
+		seats := Seats{Dir: "/src", Tasks: map[string]Seat{}, Reviewers: map[string][]string{}, Sandbox: boxed, Inside: how.Inside}
+		for _, name := range plan.Opens() {
+			pane++
+			seats.Tasks[name] = Seat{Agent: Party{Pane: pane, Name: heard.Outside(name), Session: "work", Window: WindowID(pane)}, Dir: "/src"}
+		}
+		return js.Apply(spec, Party{}, false, seats, js.trials, js.tick())
+	}
+	for _, s := range steps {
+		var was Job
+		if j := js.Jobs.named("x"); j != nil {
+			was = j.copy()
+		}
+		// Also the tasks that were given by hand, which are of no job with a name.
+		before := js.Tasks()
+		var task Task
+		if len(before) > 0 {
+			task = before[s.N%len(before)]
+		}
+		switch s.Kind {
+		case "apply":
+			if j, err := apply(s.N); err == nil && ever && !j.Sandbox {
+				return "a job that was in a sandbox is outside under the same name"
+			}
+		case "drop job":
+			_, _ = js.DropJob("x", Party{})
+		case "restart":
+			// What floe saves of the names, and takes again when it starts.
+			js.KeepSandboxed(js.Sandboxed())
+		case "give":
+			if task.ID == 0 {
+				continue
+			}
+			_, _ = js.Give(Task{Name: []string{task.Name, "more", "yet more"}[s.N/4%3], Prompt: "in other words", Agent: task.Agent, Dir: "/src", Check: "go test", Inside: s.N/2%2 == 0}, Party{}, nil, js.tick())
+		case "begin":
+			if next, ok := js.Next(task.Agent.Pane); ok {
+				js.Begin(next.ID, js.tick())
+			}
+		case "say":
+			if task.State == TaskWorking {
+				js.Finish(task.Agent.Pane, task.Name, TaskDone, heard.Outside("so"), js.tick())
+			}
+		case "check":
+			if c, _ := js.ToCheck(); len(c) > 0 {
+				js.Checked(CheckEnd{ID: c[0].ID, Ran: true, Failure: []CheckFailure{{}, red}[s.N%2]}, js.tick())
+			}
+		}
+		now := js.Jobs.named("x")
+		if now != nil {
+			ever = ever || now.Sandbox
+			if was.ID == now.ID && was.Sandbox != now.Sandbox {
+				return fmt.Sprintf("%s changed whether the job is in a sandbox", s.Kind)
+			}
+		}
+		for _, old := range before {
+			if t, ok := js.Task(old.ID); ok && (old.Sandbox && !t.Sandbox || old.Inside && !t.Inside) {
+				return fmt.Sprintf("%s took the task %q out of its sandbox", s.Kind, old.Name)
+			}
+		}
+		checks, _ := js.ToCheck()
+		for _, c := range checks {
+			j, _ := js.Job(c.Job)
+			inside := j.Sandbox
+			for _, task := range j.Tasks {
+				if task.CheckID == c.ID {
+					inside = inside || task.Sandbox || task.Inside
+				}
+			}
+			if inside && !c.Sandbox {
+				return fmt.Sprintf("after %s the check %q of the job is for outside", s.Kind, c.Command)
+			}
+		}
+	}
+	return ""
+}
+
+// Whatever is done to a job, it stays in a sandbox once it was in one, also under its name
+// after it is dropped and after floe starts again, its tasks stay there, and no check of a
+// job or task in a sandbox is handed out to run outside.
+func TestPropertyWhatIsInASandboxStaysThere(t *testing.T) {
+	t.Parallel()
+	kinds := []string{"apply", "apply", "apply", "drop job", "restart", "give", "give", "begin", "begin", "begin", "say", "say", "say", "check", "check"}
+	for seed := range uint64(1500) {
+		r := rand.New(rand.NewPCG(seed, 11))
+		steps := []jobStep{{"apply", r.IntN(1 << 22)}}
+		for range r.IntN(30) {
+			steps = append(steps, jobStep{kinds[r.IntN(len(kinds))], r.IntN(1 << 22)})
+		}
+		if playBoxed(t, steps) == "" {
+			continue
+		}
+		for i := 0; i < len(steps); {
+			if less := slices.Delete(slices.Clone(steps), i, i+1); len(less) > 0 && playBoxed(t, less) != "" {
+				steps, i = less, 0
+			} else {
+				i++
+			}
+		}
+		t.Fatalf("seed %d: %+v: %s", seed, steps, playBoxed(t, steps))
 	}
 }

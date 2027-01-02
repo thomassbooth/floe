@@ -288,3 +288,84 @@ func TestPropertyKeysAreTheSameByAGate(t *testing.T) {
 		}
 	}
 }
+
+// A job's file says the same job by a gate as it does outside, but that it is in a sandbox,
+// which is not for the file to say there.
+func TestPropertyAJobFileMeansTheSameByAGate(t *testing.T) {
+	t.Parallel()
+	for seed := range uint64(600) {
+		f := gateWords{rand.New(rand.NewPCG(seed, 4))}
+		want := filled[domain.JobSpec](f)
+		// A file has no empty name or entry in a list, and the gate takes none.
+		noEmpty(reflect.ValueOf(&want).Elem())
+		for i := range want.Criteria {
+			want.Criteria[i].Before = []domain.Before{0, domain.BeforeFails, domain.BeforePasses}[f.r.IntN(3)]
+		}
+		for i := range want.Tasks {
+			// The gate takes no other words for a branch, which is for another test.
+			want.Tasks[i].Worktree = []string{"", "side", "fix/é"}[f.r.IntN(3)]
+			// Without retry: N, a file has no number of times.
+			if !want.Tasks[i].Retry.Set {
+				want.Tasks[i].Retry.Times = 0
+			}
+		}
+		lead := seed%2 == 0
+		near, far := net.Pipe()
+		client := remote.NewGateClient(near)
+		arrived := make(chan gate.Request, 1)
+		go func() {
+			defer close(arrived)
+			// Closed whatever comes, or the client waits for an answer without end.
+			defer far.Close()
+			lines := gate.Lines(far, gate.MaxRequest)
+			if !lines.Scan() {
+				return
+			}
+			id, r, err := gate.DecodeRequest(lines.Bytes())
+			if err != nil {
+				t.Errorf("seed %d: the gate refuses %s: %v", seed, lines.Bytes(), err)
+				return
+			}
+			arrived <- r
+			// Not the answer that it waits for, so that it asks no more.
+			line, _ := gate.EncodeReply(id, gate.Done{})
+			_, _ = far.Write(line)
+		}()
+		_, err := client.Apply(want, "/src", lead, nil)
+		client.Close()
+		r, sent := <-arrived
+		if !sent {
+			t.Fatalf("seed %d: nothing arrives, as %v, of\n%+v", seed, err, want)
+		}
+		got, ok := r.(gate.ApplyJob)
+		if !ok || !got.Plan || got.Lead != lead || got.Dir != "/src" {
+			t.Fatalf("seed %d: it arrives as %+v", seed, r)
+		}
+		want.Sandbox = true
+		if back := specOf(got.Job); !reflect.DeepEqual(back, want) {
+			t.Fatalf("seed %d: it arrives as\n%+v\nand was\n%+v", seed, back, want)
+		}
+	}
+}
+
+// noEmpty gives every name and every string in a list of v some text.
+func noEmpty(v reflect.Value) {
+	switch v.Kind() {
+	case reflect.Struct:
+		for i := range v.NumField() {
+			if f := v.Field(i); v.Type().Field(i).Name == "Name" && f.String() == "" {
+				f.SetString("x")
+			} else {
+				noEmpty(f)
+			}
+		}
+	case reflect.Slice:
+		for i := range v.Len() {
+			if e := v.Index(i); e.Kind() == reflect.String && e.String() == "" {
+				e.SetString("x")
+			} else {
+				noEmpty(e)
+			}
+		}
+	}
+}

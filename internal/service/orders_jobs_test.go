@@ -186,13 +186,17 @@ func pick[K cmp.Ordered, V any](rng *rand.Rand, m map[K]V) K {
 	return keys[rng.IntN(len(keys))]
 }
 
+// onceBoxed is the name of a job that was in a sandbox before all that happens here, which
+// floe has to know whenever it ends, starts or is upgraded.
+const onceBoxed = "once-boxed"
+
 func newJobWorld(seed uint64) *jobWorld {
 	w := &jobWorld{
 		rng: rand.New(rand.NewPCG(seed, 7)), clock: &clock{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}, pids: 100,
 		head: "c0", claims: map[string]int{}, passed: map[string]int{}, doneAt: map[domain.TaskID]int{},
 		wrong: map[string]bool{}, seen: map[string]int{}, most: 1,
 	}
-	w.start(snapshot{sessions: []domain.SavedSession{{
+	w.start(snapshot{boxed: []string{onceBoxed}, sessions: []domain.SavedSession{{
 		Name: "work", Area: domain.Rect{W: 200, H: 60}, Windows: []domain.SavedWindow{{ID: 1, Frame: domain.Rect{W: 100, H: 60}}},
 	}}})
 	w.appears(w.lead, "lead", false)
@@ -442,6 +446,7 @@ func (w *jobWorld) job() (jobSeen, bool) {
 
 // look holds what floe says of the job against what happened.
 func (w *jobWorld) look() {
+	w.expect(slices.Contains(w.svc.jobs.jobs.Sandboxed(), onceBoxed), "floe no longer knows that a job was in a sandbox")
 	j, ok := w.job()
 	if !ok {
 		return
