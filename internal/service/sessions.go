@@ -82,12 +82,6 @@ func (s *sessionService) remove(sess *domain.Session) {
 	_ = s.server.RemoveSession(sess.ID())
 }
 
-func (s *sessionService) killAll() {
-	for _, sess := range s.server.Sessions() {
-		s.kill(sess)
-	}
-}
-
 // restored counts as a creation: a session saved before its first window
 // waits for an area like a new one.
 func (s *sessionService) restored() {

@@ -63,7 +63,9 @@ func TestServiceDetachesWithErrorWhenFirstPaneCannotStart(t *testing.T) {
 	}
 }
 
-func TestServiceCancelDetachesClientsAndKillsPanes(t *testing.T) {
+// Once a shell has gone, nobody can tell which programs were started in it. So whoever
+// closes the host has to find those first, with all windows still open.
+func TestServiceCancelDetachesClientsAndLeavesPanesToTheHost(t *testing.T) {
 	t.Parallel()
 	h := start(t, newFakeHost())
 	c := h.open()
@@ -73,7 +75,7 @@ func TestServiceCancelDetachesClientsAndKillsPanes(t *testing.T) {
 	if err := h.stopped(); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run returned %v", err)
 	}
-	if h.host.running(1) {
-		t.Fatal("pane should be killed")
+	if !h.host.running(1) {
+		t.Fatal("the pane was closed before the host looked for what runs there")
 	}
 }

@@ -63,9 +63,9 @@ func (s *Service) Run(ctx context.Context) error {
 	for !s.lifecycle.done() {
 		select {
 		case <-ctx.Done():
-			// Save before the shells stop, so their directories are known.
+			// The panes are left running for whoever closes the host, which has to find
+			// the programs in them before the shells go.
 			s.persist.final()
-			s.sessions.killAll()
 			s.clients.detachAll(nil)
 			return ctx.Err()
 		case <-s.persist.due():
