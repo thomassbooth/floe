@@ -100,7 +100,8 @@ open and floe says what to install. It never opens the window without a sandbox 
   the windows that a program in a sandbox opens with floe's commands. Those open in the background, in the
   same sandbox, and cannot be opened outside of it.
 - After a restart of floe a sandboxed window opens again in a sandbox, at the root of its project and not in
-  the folder its shell was in: a program inside does not get to say where its sandbox is.
+  the folder its shell was in: a program inside does not get to say where its sandbox is. If that folder is
+  gone, or a window has none, the window does not open: floe makes no sandbox of another folder in its place.
 - A window shows which it is before its number, in the sidebar at the end of the agent's line, and in the
   answer overlay:
 
@@ -113,7 +114,8 @@ open and floe says what to install. It never opens the window without a sandbox 
   floe draws them itself, where no name or title of a window comes.
 - A sandboxed window comes back in a sandbox when floe restarts, with its conversation if it had an agent.
 - Programs in a sandbox do not set your clipboard unless `sandbox-clipboard` is `on`: what is copied is pasted
-  somewhere later, such as into a shell outside. While an `fsb` that you typed runs in a window, nothing in
+  somewhere later, such as into a shell outside. While an `fsb` that you typed runs in a window, or is the
+  window's own program, nothing in
   that window sets it either, as floe cannot tell which program there asked.
 - For an `fsb` that you type yourself, floe puts the window's gate in `FSB_OPTIONS`, once `~/.fsb/options`
   allows that. `floe agent install NAME --sandbox` adds the lines, and `floe agent status` says which are

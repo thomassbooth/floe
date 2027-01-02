@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -42,7 +43,7 @@ func TestAProgramInASandboxSetsTheClipboardOnlyIfAllowed(t *testing.T) {
 		h := NewHost(Options{Shell: "/bin/sh", Sandbox: copies})
 		t.Cleanup(h.Close)
 		h.AllowClipboard(allowed)
-		h.Spawn(1, domain.Size{W: 40, H: 5}, "", 0, domain.Program{Sandbox: true})
+		h.Spawn(1, domain.Size{W: 40, H: 5}, t.TempDir(), 0, domain.Program{Sandbox: true})
 		kinds := noticesUntilBell(t, h)
 		if got := strings.Count(strings.Join(kindNames(kinds), " "), "clipboard"); (got == 1) != allowed {
 			t.Errorf("allowed %v: it reported %v", allowed, kindNames(kinds))
@@ -81,7 +82,7 @@ func TestAProgramForASandboxDoesNotStartWithoutOne(t *testing.T) {
 		h := NewHost(Options{Shell: "/bin/sh", Sandbox: sandbox})
 		t.Cleanup(h.Close)
 		for _, prog := range []domain.Program{{Sandbox: true}, {Sandbox: true, Args: []string{"/usr/bin/touch", marker}}} {
-			h.Spawn(1, domain.Size{W: 20, H: 5}, "", 0, prog)
+			h.Spawn(1, domain.Size{W: 20, H: 5}, filepath.Dir(marker), 0, prog)
 			select {
 			case exit := <-h.Exited():
 				if exit.Err == nil {
@@ -149,21 +150,57 @@ func TestAProgramInASandboxDoesNotPickTheFolderOfItsWindow(t *testing.T) {
 func TestWhatRunsBesideASandboxStartedByHandSetsTheClipboardOnlyIfAllowed(t *testing.T) {
 	t.Parallel()
 	const copy = `printf '\033]52;c;aGVsbG8gbXV4\007\007'; wait`
+	// The one in the background is there once it is no longer a copy of the shell.
+	const beside = `/bin/sleep 30 & until pgrep -P $$ -x sleep > /dev/null; do :; done; `
 	for _, c := range []struct {
 		name, script string
 		allowed      bool
 		want         int
 	}{
-		{"beside one", "/bin/sleep 30 & " + copy, false, 0},
-		{"beside one, allowed", "/bin/sleep 30 & " + copy, true, 1},
+		{"beside one", beside + copy, false, 0},
+		{"beside one, allowed", beside + copy, true, 1},
 		{"with none", copy, false, 1},
+		{"as the window's own program", ": own; " + copy, false, 0},
 	} {
-		h := NewHost(Options{Shell: "/bin/sh", MakesSandbox: func(args []string) bool { return len(args) > 0 && args[0] == "/bin/sleep" }})
+		h := NewHost(Options{Shell: "/bin/sh", MakesSandbox: func(args []string) bool {
+			return len(args) > 0 && args[0] == "/bin/sleep" || len(args) > 2 && strings.HasPrefix(args[2], ": own")
+		}})
 		t.Cleanup(h.Close)
 		h.AllowClipboard(c.allowed)
 		h.Spawn(1, domain.Size{W: 40, H: 5}, "", 0, domain.Program{Args: []string{"/bin/sh", "-c", c.script}})
 		if got := strings.Count(strings.Join(kindNames(noticesUntilBell(t, h)), " "), "clipboard"); got != c.want {
 			t.Errorf("%s: the clipboard was set %d times, want %d", c.name, got, c.want)
 		}
+	}
+}
+
+// The folder says what a sandbox lets its program write. Without one that is there, such as
+// after the project was moved, none is made in another, least of all where floe itself runs.
+func TestAProgramForASandboxDoesNotStartWithoutItsFolder(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	file := filepath.Join(base, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var asked atomic.Int32
+	h := NewHost(Options{Shell: "/bin/sh", Sandbox: func(domain.PaneID, string, domain.Program, []string) (Sandboxed, error) {
+		asked.Add(1)
+		return Sandboxed{Args: []string{"/bin/sleep", "30"}}, nil
+	}})
+	t.Cleanup(h.Close)
+	for name, dir := range map[string]string{"no folder": "", "a folder that is gone": filepath.Join(base, "gone"), "a file": file} {
+		h.Spawn(1, domain.Size{W: 20, H: 5}, dir, 0, domain.Program{Sandbox: true})
+		select {
+		case exit := <-h.Exited():
+			if !errors.Is(exit.Err, ErrNoFolder) {
+				t.Errorf("with %s it ended with %v", name, exit.Err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("with %s a sandbox was started", name)
+		}
+	}
+	if asked.Load() != 0 {
+		t.Errorf("a sandbox was asked for %d times", asked.Load())
 	}
 }

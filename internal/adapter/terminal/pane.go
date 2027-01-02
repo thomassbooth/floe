@@ -406,7 +406,13 @@ func (p *pane) snapshot() paneSnapshot {
 // terminal, in front or not. Which program printed something is not known, so all that is
 // printed while there is one counts as its.
 func (p *pane) holdsSandbox() bool {
-	if p.makesSandbox == nil || p.pid == 0 {
+	switch {
+	case p.makesSandbox == nil:
+		return false
+	case p.makesSandbox(p.args):
+		// The window's own program, which may have ended by the time its last words are read.
+		return true
+	case p.pid == 0:
 		return false
 	}
 	sessions, err := process.BySession()
@@ -415,7 +421,7 @@ func (p *pane) holdsSandbox() bool {
 		return true
 	}
 	for _, pid := range sessions[p.pid] {
-		if pid != p.pid && p.makesSandbox(process.Args(pid)) {
+		if p.makesSandbox(process.Args(pid)) {
 			return true
 		}
 	}

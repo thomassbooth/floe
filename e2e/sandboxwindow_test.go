@@ -270,3 +270,45 @@ func TestASandboxStartedByHandDoesNotSetTheClipboard(t *testing.T) {
 	b.runIn(hand, copies)
 	b.waitCopied("planted")
 }
+
+// The folder says what a sandbox lets its program write, so one whose project is gone is not
+// started in another, such as the folder that the server runs in.
+func TestASandboxedWindowWhoseProjectIsGoneDoesNotComeBack(t *testing.T) {
+	t.Parallel()
+	b := launchBoxed(t)
+	target := b.open()
+	b.waitFor(" ▣ 2 ")
+	b.runIn(target, `echo "rea""dy"`)
+	b.shows(target, "ready")
+	b.killServer()
+	if err := os.Rename(b.project, b.project+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrote := filepath.Join(here, "wrote-"+filepath.Base(b.home))
+	t.Cleanup(func() { os.Remove(wrote) })
+
+	again := launchBoxedIn(t, b)
+	again.waitFor("is not there")
+	again.floe("", "run", "-t", "1:2", "echo x > "+filepath.Base(wrote))
+	again.runIn("1:1", `echo "ou""tside"`)
+	again.shows("1:1", "outside")
+	if _, err := os.Stat(wrote); err == nil {
+		t.Errorf("the sandbox of a project that is gone came back in %s and wrote there", here)
+	}
+}
+
+func TestAnFsbThatIsAWindowsOwnProgramDoesNotSetTheClipboard(t *testing.T) {
+	t.Parallel()
+	b := launchBoxed(t)
+	hand := strings.TrimSpace(b.mustFloe("split-right", "--no-focus", "-c", b.project, "--", b.fsb, "--", "/bin/sh", "-c",
+		`printf "\033]52;c;cGxhbnRlZA==\007"; echo "in""side=[$FLOE]"; sleep 1; echo "do""ne"; sleep 60`))
+	b.shows(hand, "inside=[]")
+	b.shows(hand, "done")
+	if got := b.copied(); got != "" {
+		t.Errorf("with sandbox-clipboard off, a program in a sandbox put %q on the clipboard", got)
+	}
+}

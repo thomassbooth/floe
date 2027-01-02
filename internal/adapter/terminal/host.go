@@ -62,6 +62,10 @@ type Sandboxed struct {
 // has no way to make one.
 var ErrNoSandbox = errors.New("this floe has no way to start a sandbox")
 
+// ErrNoFolder is why a program that is to be in a sandbox does not start without a folder
+// that is there.
+var ErrNoFolder = errors.New("the folder of this window's sandbox is not there, so it was not started")
+
 // Host keeps the running panes and passes on what happens in them. Its lock
 // and a pane's are never held together.
 type Host struct {
@@ -218,11 +222,12 @@ func (h *Host) sandboxed(id domain.PaneID, p *pane, plain *exec.Cmd, prog domain
 	if h.opts.Sandbox == nil {
 		return nil, ErrNoSandbox
 	}
-	dir := plain.Dir
-	if dir == "" {
-		dir, _ = os.Getwd()
+	// The folder says what the sandbox lets its program write, so there is none in place of
+	// one that is not named or no longer there, such as the folder that floe runs in.
+	if plain.Dir == "" {
+		return nil, ErrNoFolder
 	}
-	start, err := h.opts.Sandbox(id, dir, prog, plain.Env)
+	start, err := h.opts.Sandbox(id, plain.Dir, prog, plain.Env)
 	if err != nil {
 		return nil, err
 	}
