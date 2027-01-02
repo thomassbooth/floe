@@ -82,16 +82,18 @@ Commands:
         says which agents can be answered, and what is left to the window.
         Permission is for the user to give: from an agent's window this
         and send-keys are refused, with 1
-  wait TARGET [--until STATE] [--timeout D]
+  wait TARGET [--until STATE] [--timeout D] [--sandbox-text]
         wait until the agent is idle, working, blocked or quiet; done,
         which is not working (the default); or exit, which is its window
         closed or the agent gone. A wait for done exits with 4 if the
         agent is blocked, and 6 if it is quiet, so may not be done. If it exits first, a wait for anything else
         exits with 3. A wait for idle or done exits with 5 if the
-        agent's last turn failed
+        agent's last turn failed. What a blocked agent in a sandbox asks is
+        left out for an agent outside, unless with --sandbox-text
   read [TARGET] [--lines N] [--scrollback]
         print the text on the window's screen, with its history too with
-        --scrollback; --lines prints only the last N lines
+        --scrollback; --lines prints only the last N lines. For a window
+        of a sandbox it warns an agent outside of it on stderr
   events [--steps] [--json] [--sandbox-text]
         print every agent's status, then each change to it, until
         interrupted. --json prints a JSON object per line, as list does,

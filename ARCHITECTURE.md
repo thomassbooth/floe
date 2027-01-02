@@ -373,6 +373,11 @@ The way of a request:
   `service` marks what it puts in the domain by `confinedService.source`, but a report or a description that came by
   floe's own socket is from outside, whatever else speaks in that window. `agent`, `lifecycle` and
   `observed` have plain strings, as they only keep apart what each sandbox says.
+- **What an agent outside asks for** leaves that out as well (`cli/outsider.go` and `outsider_jobs.go`). That is done by the
+  commands, as the server cannot tell an agent from the user who types them: whoever has an agent among the processes above it is
+  one. `floe agent read` prints a screen all the same, and warns. So this keeps text out of an agent's way, and is no lock.
+- **What the user clicks** in a window with a sandbox is shown before it is followed (`ui/linkquestion.go`), and the outer terminal
+  is not given such a link, as it would open it without asking.
 - **How much there is of it.** The actor goes through a window's agents at each thing that they say, so the limits on
   requests do not do alone: one in a sandbox could make up agents until every window waits. `Lifecycle.Bound` has only
   so many agents, calls and questions go on at once in a sandbox, `Lifecycle.Trim` forgets those that ended first, and long texts are cut.
@@ -381,7 +386,8 @@ The way of a request:
   A call or a question that is long is left out instead (`heldWhole`), as half of it could pass for another. There is
   a limit on the keys of a request, as the actor types them all at once, and on the prompts and tasks that are open, as
   it goes through those each time too. What takes long to work out, such as whether a call is what a dialog asks or where a prompt is in a text, is kept. None of
-  these limits holds for an agent outside.
+  these limits holds for an agent outside. Of the observations that make no sense the log gets a few lines a minute for
+  each window (`lifeService.log`), as it is cut only when a server starts.
 - **Starting programs** is behind the port `service.Sandbox`, which says whether a program can be started in the
   sandbox of a group. Without one, windows cannot be opened from inside. See [Windows in a sandbox](#windows-in-a-sandbox).
 - **Jobs.** A job is all inside one sandbox or all outside, and `domain.Jobs.InSandbox` is the one place that

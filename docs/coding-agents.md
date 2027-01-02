@@ -303,6 +303,8 @@ Scripts can start, prompt and answer agents as well: see
 
 ## In the sandbox fsb
 
+This is about installing. [Agents in a sandbox](sandbox.md) has how to use them.
+
 An agent that runs in [fsb](https://github.com/thomassbooth/fsb) has a home folder of its
 own for each project, without your hooks. Install them for those apart from your own:
 

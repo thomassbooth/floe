@@ -130,7 +130,8 @@ open and floe says what to install. It never runs the window's program without a
   allows that. `floe agent install NAME --sandbox` adds the lines, and `floe agent status` says which are
   missing. Until then `fsb` works in a window as it does anywhere, without floe.
 
-What a program in a sandbox can ask of floe, and what it cannot, is in [gate.md](gate.md).
+[Agents in a sandbox](sandbox.md) says how to start one, what it can and cannot do, and what it does not protect
+you from. The requests that a program in there can make are in [gate.md](gate.md).
 
 ## Custom themes
 

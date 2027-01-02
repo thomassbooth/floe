@@ -77,7 +77,7 @@ Commands:
         reviewer's word for them. It refuses a finding that names a path
         which the agent may not change: that does not count, its command is
         not run, the agent hears nothing and no try is taken
-  list [--json]
+  list [--json] [--sandbox-text]
         list the tasks: who does each, how far it is and for how long, the
         tasks it comes after and who gave it. One is waiting, working,
         checking while its check runs, check queued while that waits for
@@ -89,10 +89,10 @@ Commands:
         is done. One of a job with a name is retrying while floe waits to ask its
         agent to go on after a turn that failed: type to the agent to have it
         go on now, or drop the task to have floe leave it alone
-  show TASK [--json]
+  show TASK [--json] [--sandbox-text]
         print a task: its prompt, its report once it is done or stuck, and
         how its review stands if it has one, with the last finding that counted
-  wait TASK [--timeout D]
+  wait TASK [--timeout D] [--sandbox-text]
         wait until a task is done and print its report. Exits with 4 if it
         is stuck, or an agent that you lead asks you something, and 5 if
         it stopped or its job is paused, with why or the question on
@@ -100,6 +100,10 @@ Commands:
   drop TASK
         forget a task. Its agent is not told, and goes on if it had begun
   help  show this help
+
+TASK is a name, or a number such as '#7'. An agent outside of a sandbox is
+not told what one in there can have written, such as names, prompts and
+reports, unless with --sandbox-text: hostile code can be behind it.
 
 An agent that comes to rest with its task open is reminded of it once. If it
 rests again, its task has stopped. What comes after a task that is stuck or

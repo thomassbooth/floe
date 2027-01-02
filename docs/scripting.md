@@ -112,8 +112,10 @@ shell is at its prompt, so the shell never runs it as a command.
 Where a window is in a [sandbox](configuration.md#sandboxes), `list` has a column `SANDBOX`. What an agent in one
 says can be written by hostile code, so floe does not tell it to an agent outside that runs `list` or `events`: the name,
 message, description, directory, branch, question and subagents' words are left out, a note on stderr says so, and in
-`--json` that entry has `text_left_out`. `--sandbox-text` shows them all the same. At your own prompt you always see
-them. This keeps such text out of an agent's way and is no lock: `floe agent read` shows the screen of any window.
+`--json` that entry has `text_left_out`. The same goes for what an agent asks when `floe agent wait` or `prompt` ends with 4, and for
+[tasks and jobs](#jobs-and-tasks). `--sandbox-text` shows them all the same. At your own prompt you always see
+them. This keeps such text out of an agent's way and is no lock: `floe agent read` and `wait-output` show the text of any window, and
+`floe agent ask` the answer, and only say on stderr that it is from a sandbox.
 
 With `--json`, `list` and `events` also say where each agent works and what
 it has started: `dir`, its directory's absolute path, `branch`, its git
@@ -316,6 +318,11 @@ and the `question`, `options` and `answer` of each part, and `answers_lost` how 
 agent had said that it was stuck: `gave again`, `dropped` or `applied`, which is the job's file, with the tasks that this `added` and `changed`, and why the task was `stuck`, in
 its agent's words, since `stuck_at`. `dropped` are the
 tasks of the job that were dropped, each with its `status` then, its failed `tries` and the same counts of breaches, and `dropped_lost` how many earlier ones are no longer kept.
+
+For an agent outside, `floe task` `list`, `show` and `wait` and `floe job` `list`, `show`, `wait` and `proof` leave out what a
+program in a [sandbox](sandbox.md) can have written: names, prompts, reports, what checks printed and all that the file of a job in
+a sandbox says. What floe knows itself stays, such as states, exit codes and commits. Such a task or job goes by its number, as in `#7`, which every
+command takes in place of a name. `floe job output` is refused for one. `--sandbox-text` shows it all.
 
 A task was once called a job. `floe job give`, `done` and `stuck` still work, and `show`,
 `wait` and `drop` also take the name of a task. If a job and a task go by the same name, that

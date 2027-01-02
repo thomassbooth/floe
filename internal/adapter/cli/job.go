@@ -67,7 +67,7 @@ Commands:
         leader can pause or resume a job, and not one that is over
   resume JOB
         have a paused job go on, from how its tasks are by now
-  list [--json]
+  list [--json] [--sandbox-text]
         list the jobs: who leads each, how many of its tasks are done, what
         most needs someone in it, and its goal if it has one. It is checking
         while the job's check runs, check queued while that waits for others
@@ -76,7 +76,7 @@ Commands:
         One that is paused says by whom.
         While floe checks a task or has it reviewed, its agent shows as at
         work everywhere
-  show JOB [--json]
+  show JOB [--json] [--sandbox-text]
         print a job: its goal, its leader and its receipt, and then its
         tasks. The receipt is what floe itself knows of how the job went,
         always in the same form: each criterion with what its check did
@@ -98,7 +98,7 @@ Commands:
         report, once the job has had more tasks than it began with.
         floe goes by the window that a command is run from: "Set by the
         user" is what was applied from a window without an agent
-  proof JOB [--markdown]
+  proof JOB [--markdown] [--sandbox-text]
         print the proof of a job, the short form of its receipt to show when
         the job is over: how much of what it is held to floe saw itself, and
         then each criterion and task. "shown" is what has a check that floe
@@ -113,6 +113,7 @@ Commands:
         leader's report, in which nothing that someone wrote in the job can
         act as Markdown
   output JOB [CRITERION] [--before] [--task TASK [--finding N]]
+        [--sandbox-text]
         print all that a check printed when it last ran: the job's own
         check, that of CRITERION, or that of TASK. --before is the run
         before any of the work, of a criterion that says what it does then.
@@ -123,7 +124,7 @@ Commands:
         what only a terminal understands: floe job show --json has the
         file as output. floe keeps it as long as it has the job, and for
         the last run only
-  wait JOB [--timeout D]
+  wait JOB [--timeout D] [--sandbox-text]
         wait until every task of a job is done, and its check passed if it
         has one, and print their reports. Exits as soon as a task is stuck,
         or an agent that you lead asks you something, with 4, or a task has
@@ -135,6 +136,11 @@ Commands:
         with what they have begun. No agent can drop a job whose criteria,
         frozen paths or decisions are not an agent's own
   help  show this help
+
+JOB is a name, or a number such as '#3'. An agent outside of a sandbox is not
+told what one in there can have written, such as the goal of a job there and
+the reports of its tasks, unless with --sandbox-text: hostile code can be
+behind it. output is refused to it then.
 
 A job file is YAML:
 

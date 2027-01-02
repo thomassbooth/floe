@@ -110,6 +110,19 @@ With `leader: claude` in place of the tasks, floe opens that agent and it plans 
 [Job files](docs/jobs.md) has the rest, and tasks can be given
 [one by one](docs/scripting.md#jobs-and-tasks) too.
 
+## Agents in a sandbox
+
+floe can run an agent so that it can change its project and little else. With
+[fsb](https://github.com/thomassbooth/fsb) installed:
+
+```sh
+floe agent install claude --sandbox
+floe agent start --sandbox -- claude
+```
+
+You still see how it is doing and answer it, and it still opens windows and leads jobs, all in
+the same sandbox. [Agents in a sandbox](docs/sandbox.md) says what it can do, and what it does not protect you from.
+
 ## Every agent, on every machine
 
 `ctrl+b o` shows them all: what each was asked, its branch and its subagents.
@@ -184,6 +197,7 @@ With the mouse, hold ctrl to drag a window by its title or resize it by an edge.
 - [Keys and mouse](docs/keys.md)
 - [Configuration](docs/configuration.md): keys, settings and themes
 - [Coding agents](docs/coding-agents.md): which are supported, hooks and answers
+- [Agents in a sandbox](docs/sandbox.md): what one can do there, and the limits
 - [Other machines](docs/machines.md)
 - [Scripting](docs/scripting.md): commands, driving agents, jobs and tasks
 - [Job files](docs/jobs.md): work for several agents, written down
