@@ -104,7 +104,7 @@ A window is named `session:window`, such as `main:3` or `main:logs`, or
 just by its number or name in the current session. `--worktree BRANCH`
 runs the agent in a git worktree of that branch, made if needed beside the
 repository in `<repo>-worktrees/<branch>` (for an agent in a
-[sandbox](sandbox.md#limits) only at the root of its project), and `--no-focus` opens its
+[sandbox](sandbox.md#weaker-than-it-looks) only at the root of its project), and `--no-focus` opens its
 window behind the focused one. With `--helper` it opens minimized. `prompt` is refused while the agent is
 blocked, so it never answers a question by mistake, or `quiet`, as it may be
 asking one, and when the window's
