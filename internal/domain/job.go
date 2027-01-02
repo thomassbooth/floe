@@ -99,6 +99,10 @@ type Job struct {
 	DroppedLost int
 	// Dir is the folder that a job with a name was begun in, or "".
 	Dir string
+	// Sandbox is set for a job that is in a sandbox: its agents, its checks and its reviewers
+	// run there. It is kept here and never read from the job's file again, which the sandbox
+	// can write, and nothing unsets it.
+	Sandbox bool
 	// Told is set once the leader knows that all tasks of a job with a name are done, and
 	// what came of its check.
 	Told bool

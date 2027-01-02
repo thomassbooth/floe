@@ -252,6 +252,20 @@ type fakeJobs struct {
 	mu     sync.Mutex
 	loaded []domain.Job
 	saved  []domain.Job
+	// names are those of the jobs that were ever in a sandbox.
+	names []string
+}
+
+func (s *fakeJobs) Sandboxed() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.names
+}
+
+func (s *fakeJobs) KeepSandboxed(names []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.names = names
 }
 
 func (s *fakeJobs) Load() ([]domain.Job, error) { return s.loaded, nil }

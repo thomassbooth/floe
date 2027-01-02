@@ -74,14 +74,20 @@ type (
 		By, Group         int
 		// Since version 3.
 		Run string
+		// Gate is the pane whose gate the run has, if that is not Group. A file from
+		// before a sandbox could have several runs lacks it.
+		Gate int
 	}
 	// workData is what of the jobs is not in their file.
 	workData struct {
 		Handed            map[int]int
 		LastTask, LastJob int
 		Restored          time.Time
-		Envs              map[int][]string
-		Tasks             map[int]taskData
+		// Sandboxed are the names of jobs that were ever in a sandbox, which a file from
+		// before there were such jobs lacks.
+		Sandboxed []string
+		Envs      map[int][]string
+		Tasks     map[int]taskData
 		// Recovering and LeaderCut have the jobs of which that is so.
 		Recovering, LeaderCut []int
 		// Left has the jobs of which the window of the leader or of one of the crew has closed
@@ -199,7 +205,7 @@ func encode(s State) ([]byte, error) {
 		d.Gates = append(d.Gates, gateData{Pane: int(g.Pane), Path: g.Path, Listener: g.Listener})
 	}
 	for _, c := range s.Confined {
-		d.Confined = append(d.Confined, confinedData{Pane: int(c.Pane), Born: c.Born, Spoke: c.Spoke, Been: c.Been, By: int(c.By), Group: int(c.Group), Run: c.Run})
+		d.Confined = append(d.Confined, confinedData{Pane: int(c.Pane), Born: c.Born, Spoke: c.Spoke, Been: c.Been, By: int(c.By), Group: int(c.Group), Run: c.Run, Gate: int(c.Gate)})
 	}
 	out := bytes.NewBuffer([]byte{version})
 	err = gob.NewEncoder(out).Encode(d)
@@ -249,14 +255,14 @@ func decode(raw []byte) (State, error) {
 		s.Gates = append(s.Gates, Gate{Pane: domain.PaneID(g.Pane), Path: g.Path, Listener: g.Listener})
 	}
 	for _, c := range d.Confined {
-		s.Confined = append(s.Confined, domain.HeldConfined{Pane: domain.PaneID(c.Pane), Born: c.Born, Spoke: c.Spoke, Been: c.Been || c.Spoke, By: domain.PaneID(c.By), Group: domain.PaneID(c.Group), Run: c.Run})
+		s.Confined = append(s.Confined, domain.HeldConfined{Pane: domain.PaneID(c.Pane), Born: c.Born, Spoke: c.Spoke, Been: c.Been || c.Spoke, By: domain.PaneID(c.By), Group: domain.PaneID(c.Group), Run: c.Run, Gate: domain.PaneID(c.Gate)})
 	}
 	return s, nil
 }
 
 func toWorkData(h domain.HeldJobs) workData {
 	d := workData{
-		Handed: make(map[int]int), LastTask: int(h.LastTask), LastJob: int(h.LastJob), Restored: h.Restored,
+		Handed: make(map[int]int), LastTask: int(h.LastTask), LastJob: int(h.LastJob), Restored: h.Restored, Sandboxed: h.Sandboxed,
 		Envs: make(map[int][]string), Tasks: make(map[int]taskData), Left: make(map[int]leftData),
 	}
 	for pane, task := range h.Handed {
@@ -294,6 +300,7 @@ func toWorkData(h domain.HeldJobs) workData {
 // addTo adds to jobs from their file what that does not have.
 func (d workData) addTo(h *domain.HeldJobs) {
 	h.LastTask, h.LastJob, h.Restored = domain.TaskID(d.LastTask), domain.JobID(d.LastJob), d.Restored
+	h.Sandboxed = d.Sandboxed
 	h.Handed, h.Envs = make(map[domain.PaneID]domain.TaskID), make(map[domain.JobID][]string)
 	for pane, task := range d.Handed {
 		h.Handed[domain.PaneID(pane)] = domain.TaskID(task)

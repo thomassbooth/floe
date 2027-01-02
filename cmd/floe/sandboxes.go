@@ -71,9 +71,9 @@ func newSandboxes(gates *windowGates, shell, exe string) *sandboxes {
 			<-s.began
 			return s.host.ProcessDir(pane)
 		},
-		Told: func(pane, group domain.PaneID, run string) {
+		Told: func(pane, group, gate domain.PaneID, run string) {
 			<-s.began
-			s.svc.Sandboxed(pane, group, run)
+			s.svc.Sandboxed(pane, group, gate, run)
 		},
 		GateEnv: gateEnv, BinEnv: binEnv,
 		Pass:  append([]string{cli.PaneEnv}, terminal.PaneOnly()...),
@@ -134,7 +134,7 @@ func (s *sandboxes) adopt(from *handover.State) {
 	for _, c := range from.Confined {
 		if c.Born {
 			born[c.Pane] = true
-			held = append(held, sandbox.Held{Pane: c.Pane, Group: c.Group, Run: c.Run})
+			held = append(held, sandbox.Held{Pane: c.Pane, Group: c.Group, Gate: c.Gate, Run: c.Run})
 		}
 	}
 	s.runs.Adopt(held, s.gates.path, func(pane domain.PaneID) bool { return open[pane] && !born[pane] })

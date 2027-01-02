@@ -28,6 +28,8 @@ type Jobs struct {
 	restored time.Time
 	// SandboxOf returns the sandbox in which floe started the program of a pane, or 0.
 	SandboxOf func(PaneID) heard.Sandbox
+	// sandboxed are the names of jobs that were in a sandbox and are gone, oldest first.
+	sandboxed []string
 }
 
 // withheld is what floe says of a text that an agent may not have.
@@ -175,7 +177,7 @@ func (js *Jobs) takeUp(saved []Job) (reviewers []Party) {
 			}
 		}
 	}
-	*js = Jobs{handed: make(map[PaneID]TaskID), SandboxOf: js.SandboxOf}
+	*js = Jobs{handed: make(map[PaneID]TaskID), SandboxOf: js.SandboxOf, sandboxed: js.sandboxed}
 	for _, j := range saved {
 		js.lastJob = max(js.lastJob, j.ID)
 		js.jobs = append(js.jobs, restored(j))
@@ -224,6 +226,7 @@ func (js *Jobs) Give(t Task, giver Party, after []string, now time.Time) (Task, 
 	}
 	job := js.home(giver, old)
 	t.Job = job.ID
+	t.Sandbox = t.Sandbox || t.Inside || job.Sandbox
 	if replaces && job.Name != "" {
 		stays := t.Agent.Pane == old.Agent.Pane
 		if !stays && old.Reviews.Unanswered() {
@@ -739,6 +742,9 @@ func (js *Jobs) tidy(j *Job) {
 }
 
 func (js *Jobs) removeJob(id JobID) {
+	if j := js.job(id); j != nil && j.Sandbox {
+		js.noteSandboxed(j.Name)
+	}
 	js.jobs = slices.DeleteFunc(js.jobs, func(j *Job) bool { return j.ID == id })
 }
 
@@ -901,13 +907,20 @@ func (js *Jobs) Closed(pane PaneID, now time.Time) {
 
 // prune forgets the oldest tasks that are over and that nothing waits for, and any
 // job whose last task that was.
+// What was given from inside a sandbox has a limit of its own, so that no sandbox pushes
+// the user's tasks out by giving and ending many.
 func (js *Jobs) prune() {
-	if js.count() <= maxTasks {
+	js.pruneOf(false, maxTasks)
+	js.pruneOf(true, maxInsideTasks)
+}
+
+func (js *Jobs) pruneOf(inside bool, most int) {
+	if js.inside(inside) <= most {
 		return
 	}
 	for _, t := range js.Tasks() {
 		j := js.job(t.Job)
-		if j == nil || !j.expendable(t, js.needed) {
+		if t.Inside != inside || j == nil || !j.expendable(t, js.needed) {
 			continue
 		}
 		if j.Name != "" {
@@ -916,7 +929,7 @@ func (js *Jobs) prune() {
 			j.forget(t.ID)
 			js.tidy(j)
 		}
-		if js.count() <= maxTasks {
+		if js.inside(inside) <= most {
 			return
 		}
 	}
@@ -957,6 +970,10 @@ func (js *Jobs) newCheck() CheckID {
 	js.lastCheck++
 	return js.lastCheck
 }
+
+// NewRun returns the number for a run of a check, or a request to git, that is for no
+// task or job yet: what a job takes before it begins.
+func (js *Jobs) NewRun() CheckID { return js.newCheck() }
 
 // BaseRequest asks for the commit that a task is about to begin from.
 func (js *Jobs) BaseRequest(t Task) TreeRequest {

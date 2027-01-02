@@ -33,6 +33,12 @@ const (
 	TreeScratch
 	// TreeDiscard removes the folder of such a checkout.
 	TreeDiscard
+	// TreeMake asks for the worktree of a branch of the repository whose root a folder is,
+	// made if there is none, for a task whose job is in a sandbox: floe makes those itself,
+	// as whoever applies such a job may be in the sandbox.
+	TreeMake
+	// TreeUnmake removes a worktree that a TreeMake made, and its branch if that was new.
+	TreeUnmake
 )
 
 // TreeRequest is something for git to do in the checkout that holds a folder. They are
@@ -55,6 +61,15 @@ type TreeRequest struct {
 	Repo string
 	// Uncommitted asks which paths are in no commit as well.
 	Uncommitted bool
+	// Branch is the one that a TreeMake or TreeUnmake is about. For the latter, Made is the
+	// folder of the worktree that was made and NewBranch says that its branch was too.
+	Branch    string
+	Made      string
+	NewBranch bool
+	// Sandbox has a TreeScratch make a checkout that a program in the sandbox of the
+	// repository can work in: a worktree of it at no branch, as one that only reads the
+	// repository's objects from elsewhere is of another project there, and cannot read them.
+	Sandbox bool
 }
 
 // treeBranch is the branch that git calls full in short, or "" if that is none.
@@ -92,6 +107,10 @@ type TreeResult struct {
 	// Uncommitted are the paths that differ from the commit that is checked out, if the
 	// request asked for them.
 	Uncommitted []string
+	// Made is the folder of the worktree that a TreeMake found or made. Created is set if
+	// it made it, and NewBranch if it made the branch too.
+	Made               string
+	Created, NewBranch bool
 	// Err is why git could not tell, or "".
 	Err string
 }

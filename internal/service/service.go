@@ -157,6 +157,7 @@ func New(host PaneHost, opts Options) *Service {
 	s.prompts = newPromptService(server, host, activity, s.notePrompt, clock.Now, opts.After)
 	activity.entered = s.noteEntered
 	driver.prompt = s.prompts.startIf
+	jobs.checks.sandbox, jobs.checks.later = opts.Sandbox, s.onActor
 	jobs.open = s.openBeside
 	jobs.returned = s.persist.returned
 	jobs.questions.changed = s.markDirty
@@ -191,17 +192,21 @@ func (s *Service) SetSandboxing(to domain.Sandboxing, clipboard bool) {
 	})
 }
 
-// Sandboxed says that the program of a pane is about to start in the run of a sandbox that
-// the pane group began, under the name run. Whoever starts the program calls it before that,
-// so that it is known here before anything from inside can ask.
-func (s *Service) Sandboxed(pane, group domain.PaneID, run string) {
+// Sandboxed says that the program of a pane is about to start in a run, called run, of the
+// sandbox that the pane group stands for, which has the gate of the pane gate. Whoever starts
+// the program calls it before that, so that it is known here before anything from inside can
+// ask.
+func (s *Service) Sandboxed(pane, group, gate domain.PaneID, run string) {
 	s.onActor(func() {
 		in := s.server.SandboxOf(pane)
 		// One that was opened from inside stays in the sandbox that it was opened from.
 		if !in.Born() || in.Group != 0 && in.Group != group {
 			return
 		}
-		in.Group, in.Run = group, run
+		in.Group, in.Run, in.Gate = group, run, gate
+		if gate == group {
+			in.Gate = 0
+		}
 		if s.server.SetSandbox(pane, in) {
 			s.confined.titled(pane)
 			s.confined.changed()

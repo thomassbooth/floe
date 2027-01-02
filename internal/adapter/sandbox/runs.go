@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"cmp"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -32,8 +33,9 @@ type Options struct {
 	Drop func(domain.PaneID)
 	// Dir returns the folder that the first process of a pane is in, as the system has it.
 	Dir func(domain.PaneID) (string, bool)
-	// Told hears in which run a pane's program is about to start, before it does.
-	Told func(pane, group domain.PaneID, run string)
+	// Told hears in which run a pane's program is about to start, before it does: the
+	// sandbox that the run is part of, the pane whose gate it has, and its name.
+	Told func(pane, sandbox, gate domain.PaneID, run string)
 	// GateEnv and BinEnv are the variables that tell a program in a window where the gate is
 	// and where floe is. Pass has the others that floe sets for each window.
 	GateEnv, BinEnv string
@@ -42,9 +44,11 @@ type Options struct {
 	Unset []string
 }
 
-// Runs starts programs in sandboxes and knows the runs that are up. A run is one sandbox, in
-// which fsb can start more commands, and it has one gate: that of the window that began it,
-// as the sockets that a sandbox can reach are fixed when it starts.
+// Runs starts programs in sandboxes and knows the runs that are up. A run is one sandbox of
+// fsb's, in which it can start more commands, and it has one gate: that of the window that
+// began it, as the sockets that a sandbox can reach are fixed when it starts. The runs that
+// floe has up for one project, which for a repository are one for each of its worktrees,
+// share that project's home and so can reach each other. They are one sandbox to floe.
 type Runs struct {
 	opts Options
 
@@ -62,8 +66,11 @@ type Runs struct {
 
 // run is one that floe named.
 type run struct {
-	group domain.PaneID
-	name  string
+	// group is the pane whose gate the run has, by which it is kept. sandbox is the group of
+	// the first run of those that it is one sandbox with, which is what floe tells its
+	// windows apart by.
+	group, sandbox domain.PaneID
+	name           string
 	// home and root are of its project, as fsb has them.
 	home, root string
 	gate       string
@@ -158,16 +165,40 @@ func (r *Runs) find() (string, error) {
 }
 
 // Inside implements service.Sandbox.
-func (r *Runs) Inside(group domain.PaneID, dir string, prog domain.Program) (domain.Program, error) {
+func (r *Runs) Inside(key domain.PaneID, dir string, prog domain.Program) (domain.Program, error) {
 	fsb, err := r.find()
 	if err != nil {
 		return domain.Program{}, err
 	}
-	if _, err := r.within(fsb, group, dir, nil); err != nil {
+	if prog.Own {
+		if _, _, err := r.beside(fsb, key, dir, nil); err != nil {
+			return domain.Program{}, err
+		}
+	} else if _, err := r.within(fsb, key, dir, nil); err != nil {
 		return domain.Program{}, err
 	}
-	prog.Sandbox, prog.Join = true, group
+	prog.Sandbox, prog.Join = true, key
 	return prog, nil
+}
+
+// beside returns the run that a key stands for and the project of dir, if that is a folder
+// of the same project as the run's but need not be its root: a worktree of its repository.
+// Only floe's own runs have such folders beside them.
+func (r *Runs) beside(fsb string, key domain.PaneID, dir string, env []string) (*run, project, error) {
+	asked, err := projectOf(fsb, dir, env)
+	if err != nil {
+		return nil, project{}, errOutside
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	known := r.runs[key]
+	switch {
+	case known == nil || known.dead:
+		return nil, project{}, errNotUp
+	case !known.owns || known.home == "" || asked.home != known.home:
+		return nil, project{}, errOutside
+	}
+	return known, asked, nil
 }
 
 // within returns the project of the run that a group stands for, if dir is a folder of it.
@@ -219,7 +250,18 @@ func (r *Runs) Start(pane domain.PaneID, dir string, prog domain.Program, env []
 
 	var in *run
 	start := Start{Dir: dir}
-	if prog.Join != 0 {
+	if prog.Join != 0 && prog.Own {
+		known, of, err := r.beside(fsb, prog.Join, dir, env)
+		if err != nil {
+			return Start{}, err
+		}
+		if in, err = r.enterBeside(pane, known, of); err != nil {
+			return Start{}, err
+		}
+		if r.begins(in, pane) {
+			start.Dir = of.root
+		}
+	} else if prog.Join != 0 {
 		of, err := r.within(fsb, prog.Join, dir, env)
 		if err != nil {
 			return Start{}, err
@@ -243,7 +285,7 @@ func (r *Runs) Start(pane domain.PaneID, dir string, prog domain.Program, env []
 			return Start{}, err
 		}
 	}
-	r.opts.Told(pane, in.group, in.name)
+	r.opts.Told(pane, in.sandbox, in.group, in.name)
 
 	command := prog.Args
 	if len(command) == 0 {
@@ -296,12 +338,13 @@ func (r *Runs) enter(pane, group domain.PaneID, of project, mayBegin bool) (*run
 	}
 	if in == nil {
 		var err error
-		in = &run{group: group, name: newName(), home: of.home, root: of.root, first: pane, panes: make(map[domain.PaneID]bool)}
+		in = &run{group: group, sandbox: group, name: newName(), home: of.home, root: of.root, first: pane, panes: make(map[domain.PaneID]bool)}
 		if group == 0 {
 			if !mayBegin {
 				return nil, errOutside
 			}
 			in.group, in.owns = pane, true
+			in.sandbox = r.sandboxOf(of.home, pane)
 		}
 		// Its gate is that of the window that stands for it, which for one that a sandbox
 		// started by hand opens is there already.
@@ -314,6 +357,48 @@ func (r *Runs) enter(pane, group domain.PaneID, of project, mayBegin bool) (*run
 		r.runs[in.group] = in
 		if in.owns {
 			r.homes[in.key()] = in.group
+		}
+	}
+	in.panes[pane] = true
+	r.panes[pane] = in.group
+	return in, nil
+}
+
+// sandboxOf is the sandbox that floe's own runs for a project's home are part of, or else
+// is none yet.
+func (r *Runs) sandboxOf(home string, none domain.PaneID) domain.PaneID {
+	found := domain.PaneID(0)
+	for _, in := range r.runs {
+		if in.owns && !in.dead && in.home == home && (found == 0 || in.sandbox < found) {
+			found = in.sandbox
+		}
+	}
+	if found == 0 {
+		return none
+	}
+	return found
+}
+
+// enterBeside puts a pane in a run of its own for a folder that floe made beside a run, in
+// the same sandbox, or in the run that this sandbox already has for that folder.
+func (r *Runs) enterBeside(pane domain.PaneID, known *run, of project) (*run, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var in *run
+	for _, other := range r.runs {
+		if other.sandbox == known.sandbox && !other.dead && other.owns && other.key() == of.key() && (in == nil || other.group < in.group) {
+			in = other
+		}
+	}
+	if in == nil {
+		gate, err := r.opts.Gate(pane)
+		if err != nil || gate == "" {
+			return nil, errors.New("floe cannot be reached from the sandbox: it has no gate for it")
+		}
+		in = &run{group: pane, sandbox: known.sandbox, name: newName(), home: of.home, root: of.root, gate: gate, owns: true, first: pane, panes: make(map[domain.PaneID]bool)}
+		r.runs[pane] = in
+		if _, taken := r.homes[in.key()]; !taken {
+			r.homes[in.key()] = pane
 		}
 	}
 	in.panes[pane] = true
@@ -390,8 +475,10 @@ func (r *Runs) Over(pane domain.PaneID) bool {
 
 // Held is a pane of a run as another server left it.
 type Held struct {
-	Pane, Group domain.PaneID
-	Run         string
+	// Group is the sandbox that the pane's run is part of, and Gate the pane whose gate the
+	// run has, or 0 if that is Group.
+	Pane, Group, Gate domain.PaneID
+	Run               string
 }
 
 // Adopt goes on with the runs of the server before this one, whose programs run on. gateOf
@@ -404,12 +491,13 @@ func (r *Runs) Adopt(held []Held, gateOf func(domain.PaneID) string, plain func(
 		if h.Group == 0 || h.Run == "" {
 			continue
 		}
-		in := r.runs[h.Group]
+		key := cmp.Or(h.Gate, h.Group)
+		in := r.runs[key]
 		if in == nil {
 			// A run that stands for a window which is in none itself was opened from a
 			// sandbox that the user started by hand there, and has that window's gate.
-			in = &run{group: h.Group, name: h.Run, gate: gateOf(h.Group), owns: !plain(h.Group), panes: make(map[domain.PaneID]bool), up: true}
-			r.runs[h.Group] = in
+			in = &run{group: key, sandbox: h.Group, name: h.Run, gate: gateOf(key), owns: !plain(key), panes: make(map[domain.PaneID]bool), up: true}
+			r.runs[key] = in
 		}
 		in.panes[h.Pane] = true
 		r.panes[h.Pane] = h.Group
@@ -458,3 +546,78 @@ func (r *Runs) Learn() {
 // newName is a name for a run that no other has had: fsb takes up to 64 letters, digits and
 // a few more.
 func newName() string { return "floe-" + strings.ToLower(rand.Text()[:20]) }
+
+// Check implements service.Sandbox: a shell command as fsb runs it for a folder, in a run
+// of its own that can reach nothing of floe's. It is to be started in the folder that is
+// returned, which is the root of the project and not for anything in a sandbox to replace,
+// and goes to dir once inside. A dir that is not in the project that fsb finds for it is
+// refused: it was replaced by a link, which would have the command run in the sandbox of
+// whatever that leads to.
+func (r *Runs) Check(command, dir string) (args []string, start string, err error) {
+	fsb, err := r.find()
+	if err != nil {
+		return nil, "", err
+	}
+	of, err := projectOf(fsb, dir, nil)
+	if err != nil {
+		return nil, "", fmt.Errorf("%s cannot start a sandbox in %s: %w", Name, dir, err)
+	}
+	if !inFolder(of.root, dir) {
+		return nil, "", fmt.Errorf("%s is not a folder of the project that it was in, which a link in its place would explain", dir)
+	}
+	return []string{fsb, "--", "/bin/sh", "-c", `cd -- "$1" && exec /bin/sh -c "$2"`, "sh", dir, command}, of.root, nil
+}
+
+// inFolder reports whether dir is root or below it, going by the names alone.
+func inFolder(root, dir string) bool {
+	root, dir = filepath.Clean(root), filepath.Clean(dir)
+	return dir == root || strings.HasPrefix(dir, strings.TrimSuffix(root, string(filepath.Separator))+string(filepath.Separator))
+}
+
+// Folder implements service.Sandbox.
+func (r *Runs) Folder(run domain.PaneID, dir string) (real, root string, err error) {
+	fsb, err := r.find()
+	if err != nil {
+		return "", "", err
+	}
+	outside := func(err error) error {
+		if run != 0 {
+			return errOutside
+		}
+		return fmt.Errorf("%s cannot start a sandbox in %s: %w", Name, dir, err)
+	}
+	if real, err = filepath.EvalSymlinks(dir); err != nil {
+		return "", "", outside(err)
+	}
+	var of project
+	if run != 0 {
+		of, err = r.within(fsb, run, real, nil)
+	} else {
+		of, err = projectOf(fsb, real, nil)
+	}
+	if err != nil {
+		return "", "", outside(err)
+	}
+	if !inFolder(of.root, real) {
+		return "", "", outside(errors.New("it is not in the project that fsb finds for it"))
+	}
+	return real, of.root, nil
+}
+
+// Home returns the home that fsb keeps for the project of a folder, if the fsb that program
+// names, or else the one on PATH, says which that is and the home is there: something has
+// run in a sandbox in that project then.
+func Home(program, dir string) (string, bool) {
+	fsb, err := locate(program)
+	if err != nil {
+		return "", false
+	}
+	of, err := projectOf(fsb, dir, nil)
+	if err != nil {
+		return "", false
+	}
+	if info, err := os.Stat(of.home); err != nil || !info.IsDir() {
+		return "", false
+	}
+	return of.home, true
+}

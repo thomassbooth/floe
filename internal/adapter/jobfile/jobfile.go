@@ -263,7 +263,7 @@ func (rd *reader) line(at place) int {
 
 func (rd *reader) job(n *yaml.Node) {
 	const job = -1
-	fields := []string{"job", "goal", "leader", "check", "criteria", "frozen", "decisions", "tasks"}
+	fields := []string{"job", "goal", "leader", "sandbox", "check", "criteria", "frozen", "decisions", "tasks"}
 	rd.fields(n, job, "the job", fields, func(key string, v *yaml.Node) {
 		at := place{job, key}
 		switch key {
@@ -273,6 +273,8 @@ func (rd *reader) job(n *yaml.Node) {
 			rd.spec.Goal = rd.text(at, v)
 		case "leader":
 			rd.spec.Leader = rd.command(at, v)
+		case "sandbox":
+			rd.spec.Sandbox = rd.yes(at, v)
 		case "check":
 			rd.spec.Check = rd.text(at, v)
 		case "criteria":
@@ -580,6 +582,16 @@ func Place(text []byte, mistakes []domain.SpecMistake) error {
 		errs[i] = m
 	}
 	return errors.Join(errs...)
+}
+
+// yes reads true or false. Nothing else will do, as a job that was to be in a sandbox
+// must not begin outside of one over a word that YAML reads another way.
+func (rd *reader) yes(at place, n *yaml.Node) bool {
+	if n.Kind == yaml.ScalarNode && n.Tag == "!!bool" && (n.Value == "true" || n.Value == "false") {
+		return n.Value == "true"
+	}
+	rd.bad(at, n.Line, "%s has to be true or false: write %s: true to have the job's agents and checks run in a sandbox, or take it out", at.field, at.field)
+	return false
 }
 
 func (rd *reader) retry(at place, n *yaml.Node) domain.Retry {

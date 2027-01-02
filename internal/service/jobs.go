@@ -3,6 +3,8 @@ package service
 import (
 	"cmp"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -35,6 +37,11 @@ type jobService struct {
 	// sandbox is the one that what the agent in a pane says may come from, or 0.
 	sandbox func(domain.PaneID) heard.Sandbox
 
+	// trials and asks are the checks and the requests to git that floe runs itself for a
+	// job in a sandbox before that begins. Each is told what came of it, in place of the jobs.
+	trials map[domain.CheckID]trial
+	asks   map[domain.CheckID]func(domain.TreeResult)
+
 	jobs domain.Jobs
 	// failed is the last turn of the agent in each pane that counted as failed.
 	failed map[domain.PaneID]failedTurn
@@ -52,6 +59,11 @@ type jobService struct {
 	timerAt time.Time
 }
 
+type trial struct {
+	check domain.Check
+	ended func(domain.CheckEnd)
+}
+
 type jobWait struct {
 	client domain.ClientID
 	// job is what is waited for, or task if that is 0.
@@ -67,6 +79,7 @@ func newJobService(server *domain.Server, host PaneHost, agents *agentService, d
 		failed: make(map[domain.PaneID]failedTurn),
 		gone:   make(map[domain.PaneID]time.Time), rested: make(map[domain.PaneID]domain.TaskID),
 		reviewers: make(map[domain.PaneID]bool),
+		trials:    make(map[domain.CheckID]trial), asks: make(map[domain.CheckID]func(domain.TreeResult)),
 	}
 	s.questions = newQuestionService(server, agents, &s.jobs, now, s.wake)
 	return s
@@ -237,6 +250,17 @@ func (s *jobService) switched(to func(string, domain.Party, time.Time) (domain.J
 	return domain.Result{Jobs: s.shown(j)}
 }
 
+// mixes refuses a task that someone in a sandbox gives across its line: floe types nothing
+// that comes from a sandbox into a window that is not in it. Its gate refuses that already,
+// and this holds whatever the task came by.
+func (s *jobService) mixes(giver domain.Party, to domain.WindowInfo) error {
+	source := s.sandbox(giver.Pane)
+	if giver.IsUser() || source == heard.Nowhere || s.jobs.SandboxOf != nil && s.jobs.SandboxOf(to.Pane) == source {
+		return nil
+	}
+	return fmt.Errorf("%s is not a window that floe opened in your sandbox, and floe types nothing that comes from a sandbox anywhere else. Give the task to an agent in a window that you opened from here", to.Target())
+}
+
 func (s *jobService) give(c domain.GiveTask) (domain.Task, error) {
 	w, ok := s.server.WindowOfPane(c.Pane)
 	if !ok {
@@ -255,7 +279,12 @@ func (s *jobService) give(c domain.GiveTask) (domain.Task, error) {
 	// Its folder is where a check that it takes over from an older one is to run. From a
 	// sandbox it could be that of a job outside, whose worktree git would then look into.
 	dir := w.Agent.Path.Or(heard.Nowhere, "")
-	t, err := s.jobs.Give(domain.Task{Name: c.Name, Prompt: c.Prompt, Agent: partyOf(w), Dir: dir}, giver, c.After, s.now())
+	// What a sandbox gives, or whoever is in one works on, is never checked outside it.
+	inside := s.sandbox(c.From) != 0
+	if err := s.mixes(giver, w); err != nil {
+		return domain.Task{}, err
+	}
+	t, err := s.jobs.Give(domain.Task{Name: c.Name, Prompt: c.Prompt, Agent: partyOf(w), Dir: dir, Inside: inside, Sandbox: inside || s.sandbox(c.Pane) != 0}, giver, c.After, s.now())
 	if err == nil && !giver.IsUser() {
 		s.server.Assign(c.Pane, giver.Pane)
 	}
@@ -420,6 +449,11 @@ const maxTaskText = 2000
 // checked takes in what came of the checks that have ended.
 func (s *jobService) checked() {
 	for _, end := range s.checks.take() {
+		if t, ok := s.trials[end.ID]; ok {
+			delete(s.trials, end.ID)
+			t.ended(end)
+			continue
+		}
 		if s.jobs.Checked(end, s.now()) {
 			s.changed = true
 		}
@@ -429,6 +463,11 @@ func (s *jobService) checked() {
 // treed takes in what git said of the worktrees of tasks.
 func (s *jobService) treed() {
 	for _, r := range s.trees.take() {
+		if told, ok := s.asks[r.ID]; ok {
+			delete(s.asks, r.ID)
+			told(r)
+			continue
+		}
 		switch id, begins := s.trees.begins(r.ID); {
 		case begins:
 			s.trees.grounded(id, s.jobs.Ground(id, r, s.now()))
@@ -506,6 +545,9 @@ func (s *jobService) wake(at time.Time) {
 // refresh acts on what the windows show now.
 func (s *jobService) refresh() {
 	checks, begun := s.jobs.ToCheck()
+	for _, id := range slices.Sorted(maps.Keys(s.trials)) {
+		checks = append(checks, s.trials[id].check)
+	}
 	queued := s.checks.keepTo(checks, s.jobs.Has)
 	s.trees.keepTo(s.jobs.ToScope(), func(id domain.TaskID) bool {
 		t, ok := s.jobs.Task(id)
@@ -515,7 +557,7 @@ func (s *jobService) refresh() {
 	s.reviews()
 	// Whoever started an agent meant this to come before any task.
 	s.driver.handFirst()
-	if !s.jobs.Open() && len(s.waiting) == 0 {
+	if !s.jobs.Open() && len(s.waiting) == 0 && len(s.trials) == 0 {
 		if s.questions.route(); !s.questions.any() {
 			return
 		}

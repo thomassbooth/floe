@@ -21,13 +21,25 @@ const (
 // Sandbox is the sandbox that a window is in. The zero value is none.
 type Sandbox struct {
 	Kind SandboxKind
-	// Group is the pane of the window that began the run of the sandbox. All windows of one
-	// run have the same, and it is 0 until floe knows which run the window is in.
+	// Group is the pane that stands for the sandbox: that of the window that began its first
+	// run. A sandbox has a run for each folder of its project that floe works in, which for
+	// a repository are its worktrees, and all their windows have the same Group. It is 0
+	// until floe knows which run the window is in.
 	Group PaneID
-	// Run is the name that the run has for the program that keeps the sandbox.
-	Run string
+	// Run is the name that the window's run has for the program that keeps the sandbox, and
+	// Gate the pane whose gate that run has, or 0 if that is Group.
+	Run  string
+	Gate PaneID
 	// By is the pane of the window from which this one was opened, or 0 if the user opened it.
 	By PaneID
+}
+
+// Via is the pane whose gate the window's run has.
+func (s Sandbox) Via() PaneID {
+	if s.Gate != 0 {
+		return s.Gate
+	}
+	return s.Group
 }
 
 // Born reports whether floe started the window's program in the sandbox.

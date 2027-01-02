@@ -73,6 +73,10 @@ type Task struct {
 	Worktree             string
 	// Dir is the folder that the agent works in, or "" if that is not known.
 	Dir string
+	// Sandbox is set if the task's check and its reviewer have to run in a sandbox: its job
+	// is in one, or it was given from one or to an agent in one. Inside is set if it was
+	// given from inside one, and is then not among the tasks that floe keeps for the user.
+	Sandbox, Inside bool
 	// Check is a shell command that has to pass before the task is done, or "", and
 	// Retry is how often to try again.
 	Check string

@@ -37,6 +37,8 @@ type trial struct {
 	dirs          map[domain.PaneID]string
 	dropped       []domain.PaneID
 	told          map[domain.PaneID]string
+	// sandboxes and gates are the sandbox and the gate that each pane was told to have.
+	sandboxes, gates map[domain.PaneID]domain.PaneID
 }
 
 func newTrial(t *testing.T, program string) *trial {
@@ -50,16 +52,18 @@ func newTrial(t *testing.T, program string) *trial {
 	if home, err = filepath.EvalSymlinks(home); err != nil {
 		t.Fatal(err)
 	}
-	tr := &trial{home: home, program: program, dirs: map[domain.PaneID]string{}, told: map[domain.PaneID]string{}}
+	tr := &trial{home: home, program: program, dirs: map[domain.PaneID]string{}, told: map[domain.PaneID]string{}, sandboxes: map[domain.PaneID]domain.PaneID{}, gates: map[domain.PaneID]domain.PaneID{}}
 	tr.Runs = New(Options{
 		Program: func() string { return tr.program },
 		Self:    "/opt/floe/bin/floe", Shell: "/bin/zsh", Home: home,
 		Gate: func(pane domain.PaneID) (string, error) {
 			return filepath.Join("/gates", strings.Repeat("G", int(pane))), nil
 		},
-		Drop:    func(pane domain.PaneID) { tr.dropped = append(tr.dropped, pane) },
-		Dir:     func(pane domain.PaneID) (string, bool) { return tr.dirs[pane], tr.dirs[pane] != "" },
-		Told:    func(pane, group domain.PaneID, run string) { tr.told[pane] = run },
+		Drop: func(pane domain.PaneID) { tr.dropped = append(tr.dropped, pane) },
+		Dir:  func(pane domain.PaneID) (string, bool) { return tr.dirs[pane], tr.dirs[pane] != "" },
+		Told: func(pane, sandbox, gate domain.PaneID, run string) {
+			tr.told[pane], tr.sandboxes[pane], tr.gates[pane] = run, sandbox, gate
+		},
 		GateEnv: "FLOE_GATE", BinEnv: "FLOE_BIN", Pass: []string{"FLOE_PANE"}, Unset: []string{"FLOE"},
 	})
 	return tr

@@ -135,6 +135,16 @@ type Result struct {
 	Asked string
 	// Plan answers ApplyJob with what that comes to, or came to.
 	Plan *JobPlan
+	// Made answers ApplyJob with the worktrees that floe made for the tasks of a job in a
+	// sandbox, as only it makes those.
+	Made []MadeTree
+}
+
+// MadeTree is a git worktree that floe made for a task.
+type MadeTree struct {
+	Branch, Path string
+	// NewBranch is set if the branch was made too.
+	NewBranch bool
 }
 
 // IdentifyClient tells the server which process the client is, so a script
@@ -455,10 +465,13 @@ type Program struct {
 	// Env is its environment, plus floe's variables. Empty means the server's.
 	Env []string
 	// Sandbox has the program started in a sandbox, or a shell without Args. It then never
-	// runs outside of one: if the sandbox cannot be had, nothing starts. Join is the group of
-	// the run that it has to be in, or 0 for that of the folder it starts in.
+	// runs outside of one: if the sandbox cannot be had, nothing starts. Join is the pane
+	// that stands for the run that it has to be in, or 0 for that of the folder it starts in.
+	// Own is for a folder that floe made for the sandbox of that run, such as a git worktree:
+	// the program gets a run of its own there, in the same sandbox.
 	Sandbox bool
 	Join    PaneID
+	Own     bool
 }
 
 // IsShell reports whether there is no program, so the pane runs the shell.
@@ -554,6 +567,8 @@ type ApplyJob struct {
 	// Trials are what came of the checks that the plan was to be proven by, by the names
 	// of their criteria.
 	Trials map[string]Trial
+	// Outside asks for the job to be in no sandbox, whatever the user's setting is.
+	Outside bool
 }
 
 // AgentStart is how to start an agent for a job.

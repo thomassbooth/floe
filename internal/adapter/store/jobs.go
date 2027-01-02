@@ -19,6 +19,9 @@ type Jobs struct {
 	// outputs is the folder with what the checks of jobs printed, a file for each run.
 	outputs string
 	now     func() time.Time
+	// sandboxed are the names of jobs that were ever in a sandbox: what Load read, and
+	// what Save writes.
+	sandboxed []string
 }
 
 // NewJobs returns the jobs file that goes with the sessions file at path,
@@ -86,6 +89,9 @@ type (
 	jobsData struct {
 		Version int       `json:"version"`
 		Jobs    []fileJob `json:"jobs"`
+		// Sandboxed are the names of jobs that were ever in a sandbox, those that are gone
+		// included. It is missing in files from before jobs could be.
+		Sandboxed []string `json:"sandboxed,omitempty"`
 	}
 	fileJob struct {
 		ID   int    `json:"id"`
@@ -104,9 +110,11 @@ type (
 		CheckState string       `json:"check_state,omitempty"`
 		Failure    *fileFailure `json:"check_failure,omitempty"`
 		// Told is missing in files from before it was saved. A job that was over counts as told then.
-		Told   *bool    `json:"told,omitempty"`
-		Dir    string   `json:"dir,omitempty"`
-		Frozen []string `json:"frozen,omitempty"`
+		Told *bool  `json:"told,omitempty"`
+		Dir  string `json:"dir,omitempty"`
+		// Sandbox is set for a job that is in a sandbox, for good.
+		Sandbox bool     `json:"sandbox,omitempty"`
+		Frozen  []string `json:"frozen,omitempty"`
 		// Decisions are what was settled before the work.
 		Decisions []string `json:"decisions,omitempty"`
 		// SetBy is missing for a job that has none of the three, and for one from before it was saved.
@@ -189,6 +197,7 @@ type (
 		Output  string    `json:"output,omitempty"`
 		Printed int64     `json:"printed,omitempty"`
 		Cut     bool      `json:"cut,omitempty"`
+		Sandbox bool      `json:"sandbox,omitempty"`
 	}
 	fileBase struct {
 		Worktree string `json:"worktree"`
@@ -221,14 +230,17 @@ type (
 		Filed   string   `json:"filed,omitempty"`
 		Command []string `json:"command,omitempty"`
 		// CommandArgs is Command with its program found.
-		CommandArgs []string     `json:"command_args,omitempty"`
-		Worktree    string       `json:"worktree,omitempty"`
-		Dir         string       `json:"dir,omitempty"`
-		Check       string       `json:"check,omitempty"`
-		Retry       *int         `json:"retry,omitempty"`
-		Tries       int          `json:"tries,omitempty"`
-		Failure     *fileFailure `json:"check_failure,omitempty"`
-		Touches     []string     `json:"touches,omitempty"`
+		CommandArgs []string `json:"command_args,omitempty"`
+		Worktree    string   `json:"worktree,omitempty"`
+		Dir         string   `json:"dir,omitempty"`
+		// Boxed is set if its check runs in a sandbox, and Inside if it was given from one.
+		Boxed   bool         `json:"in_sandbox,omitempty"`
+		Inside  bool         `json:"from_inside,omitempty"`
+		Check   string       `json:"check,omitempty"`
+		Retry   *int         `json:"retry,omitempty"`
+		Tries   int          `json:"tries,omitempty"`
+		Failure *fileFailure `json:"check_failure,omitempty"`
+		Touches []string     `json:"touches,omitempty"`
 		// Base is the commit that its worktree was at when it began.
 		Base string `json:"base,omitempty"`
 		// First is the commit that the work in its worktree began from, if a task before it did.
@@ -514,7 +526,7 @@ func toFileRun(r domain.CheckRun) *fileRun {
 	}
 	return &fileRun{
 		Ended: r.Ended, TookMS: r.Took.Milliseconds(), Exited: r.Exited, Code: r.Code, How: r.How,
-		Output: r.Output, Printed: r.Printed, Cut: r.Cut,
+		Output: r.Output, Printed: r.Printed, Cut: r.Cut, Sandbox: r.Sandbox,
 	}
 }
 
@@ -524,7 +536,7 @@ func (r *fileRun) domain() domain.CheckRun {
 	}
 	return domain.CheckRun{
 		Ended: r.Ended, Took: time.Duration(r.TookMS) * time.Millisecond, Exited: r.Exited, Code: r.Code, How: r.How,
-		Output: r.Output, Printed: r.Printed, Cut: r.Cut,
+		Output: r.Output, Printed: r.Printed, Cut: r.Cut, Sandbox: r.Sandbox,
 	}
 }
 
@@ -589,7 +601,7 @@ func (t fileTask) domain() (domain.Task, error) {
 		ID: domain.TaskID(t.ID), Name: t.Name, Prompt: t.Prompt, State: state,
 		Agent: t.Agent.domain(), After: t.After,
 		Since: t.Since, Given: t.Given, Begun: t.Begun, Report: heard.From(heard.Sandbox(t.Sandbox), t.Report),
-		Filed: t.Filed, Command: t.Command, CommandArgs: t.CommandArgs, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check, Retry: retry,
+		Filed: t.Filed, Command: t.Command, CommandArgs: t.CommandArgs, Worktree: t.Worktree, Dir: t.Dir, Sandbox: t.Boxed, Inside: t.Inside, Check: t.Check, Retry: retry,
 		Revivals: t.Revivals,
 		Tries:    t.Tries, Failure: t.Failure.domain(), Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip,
 		Run: t.Run.domain(), Looked: t.Looked.domain(), Breaches: t.Breaches.domain(),
@@ -615,11 +627,26 @@ func (t fileTask) domain() (domain.Task, error) {
 func (f *Jobs) Load() ([]domain.Job, error) {
 	var out []domain.Job
 	_, err := f.load(func(raw []byte) (err error) {
-		out, err = DecodeJobs(raw)
-		return err
+		if out, err = DecodeJobs(raw); err != nil {
+			return err
+		}
+		var d struct {
+			Sandboxed []string `json:"sandboxed"`
+		}
+		if err := json.Unmarshal(raw, &d); err != nil {
+			return err
+		}
+		f.sandboxed = d.Sandboxed
+		return nil
 	})
 	return out, err
 }
+
+// Sandboxed returns the names, as Load read them, of the jobs that were ever in a sandbox.
+func (f *Jobs) Sandboxed() []string { return f.sandboxed }
+
+// KeepSandboxed has Save write those names from now on.
+func (f *Jobs) KeepSandboxed(names []string) { f.sandboxed = names }
 
 // DecodeJobs reads what EncodeJobs, or Save, wrote.
 func DecodeJobs(raw []byte) ([]domain.Job, error) {
@@ -649,7 +676,7 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 			j.Criteria = []fileCriterion{{Check: j.Check, CheckState: j.CheckState, Failure: j.Failure}}
 		}
 		jobs[i] = domain.Job{
-			ID: domain.JobID(j.ID), Name: j.Name, Goal: j.Goal, Leader: j.Leader.leader(), Dir: j.Dir,
+			ID: domain.JobID(j.ID), Name: j.Name, Goal: j.Goal, Leader: j.Leader.leader(), Dir: j.Dir, Sandbox: j.Sandbox,
 			Told: j.Told == nil || *j.Told, Frozen: j.Frozen, Decisions: j.Decisions, AnswersLost: j.AnswersLost, DroppedLost: j.DroppedLost,
 			Begun: j.Begun, Planned: j.Planned, Regiven: j.Regiven, Since: j.Since, Why: j.Paused,
 		}
@@ -712,7 +739,9 @@ func parseJobs(raw []byte) ([]domain.Job, error) {
 
 // Save replaces the saved jobs.
 func (f *Jobs) Save(jobs []domain.Job) error {
-	if err := f.save(toJobsData(jobs)); err != nil {
+	d := toJobsData(jobs)
+	d.Sandboxed = f.sandboxed
+	if err := f.save(d); err != nil {
 		return err
 	}
 	f.sweep(jobs)
@@ -726,7 +755,7 @@ func toJobsData(jobs []domain.Job) jobsData {
 	d := jobsData{Version: jobsVersion, Jobs: make([]fileJob, len(jobs))}
 	for i, j := range jobs {
 		d.Jobs[i] = fileJob{
-			ID: int(j.ID), Name: j.Name, Goal: j.Goal, Leader: toFileLeader(j.Leader), Dir: j.Dir, Tasks: make([]fileTask, len(j.Tasks)),
+			ID: int(j.ID), Name: j.Name, Goal: j.Goal, Leader: toFileLeader(j.Leader), Dir: j.Dir, Sandbox: j.Sandbox, Tasks: make([]fileTask, len(j.Tasks)),
 			Told: &jobs[i].Told, Frozen: j.Frozen, Decisions: j.Decisions, SetBy: toFileAuthors(j.Authors), AnswersLost: j.AnswersLost, DroppedLost: j.DroppedLost,
 			Begun: j.Begun, Planned: j.Planned, Regiven: j.Regiven, Since: j.Since, State: jobStates[j.State], Paused: j.Why,
 		}
@@ -754,7 +783,7 @@ func toJobsData(jobs []domain.Job) jobsData {
 				ID: int(t.ID), Name: t.Name, Prompt: t.Prompt, State: t.State.String(),
 				Agent: toFileParty(t.Agent), After: t.After,
 				Since: t.Since, Given: t.Given, Begun: t.Begun, Report: report,
-				Filed: t.Filed, Command: t.Command, CommandArgs: t.CommandArgs, Worktree: t.Worktree, Dir: t.Dir, Check: t.Check,
+				Filed: t.Filed, Command: t.Command, CommandArgs: t.CommandArgs, Worktree: t.Worktree, Dir: t.Dir, Boxed: t.Sandbox, Inside: t.Inside, Check: t.Check,
 				Unheard: t.Ended() && !t.Heard, Revivals: t.Revivals,
 				Tries: t.Tries, Failure: toFileFailure(t.Failure), Touches: t.Touches, Base: t.Base, First: t.First, Tip: t.Tip,
 				Sandbox: int(from), Run: toFileRun(t.Run), Looked: toFileLooked(t.Looked), Breaches: toFileBreaches(t.Breaches),

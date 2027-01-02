@@ -29,6 +29,13 @@ type Check struct {
 	Job     JobID
 	Command string
 	Dir     string
+	// Sandbox is set for a check that has to run in a sandbox: that of a job in one, and of a
+	// task that was given from one or to an agent in one. Args is then how to start it
+	// there, which only the service says, and a check without them is not run at all, for
+	// the reason that Refused has.
+	Sandbox bool
+	Args    []string
+	Refused string
 }
 
 // CheckEnd is what came of a run of a check.
@@ -100,9 +107,9 @@ func (j Job) Finished() bool { return j.AllDone() && j.checked() }
 func (j *Job) check(t Task) (Check, bool) {
 	switch {
 	case t.State == TaskChecking && !t.Scoping:
-		return Check{ID: t.CheckID, Job: j.ID, Command: t.Check, Dir: cmp.Or(t.Dir, j.Dir)}, true
+		return Check{ID: t.CheckID, Job: j.ID, Command: t.Check, Dir: cmp.Or(t.Dir, j.Dir), Sandbox: j.Sandbox || t.Sandbox}, true
 	case t.State == TaskReviewing && t.Round.Phase == ReviewRunning:
-		return Check{ID: t.CheckID, Job: j.ID, Command: t.Round.Finding.Command, Dir: t.Round.Proof}, true
+		return Check{ID: t.CheckID, Job: j.ID, Command: t.Round.Finding.Command, Dir: t.Round.Proof, Sandbox: j.Sandbox || t.Sandbox}, true
 	}
 	return Check{}, false
 }
@@ -119,7 +126,7 @@ func (j *Job) ownCheck(out outside) (c Check, begun, ok bool) {
 		j.setCriterion(at, CheckRunning, CheckFailure{})
 		j.CheckID, begun = out.newCheck(), true
 	}
-	return Check{ID: j.CheckID, Job: j.ID, Command: j.Criteria[at].Check, Dir: j.Dir}, begun, true
+	return Check{ID: j.CheckID, Job: j.ID, Command: j.Criteria[at].Check, Dir: j.Dir, Sandbox: j.Sandbox}, begun, true
 }
 
 // checkEnded takes what came of a check, and reports false if neither the job nor any of

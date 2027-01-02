@@ -28,6 +28,17 @@ func (f fakeSandbox) Inside(group domain.PaneID, dir string, prog domain.Program
 	return prog, f.err
 }
 
+// fakeBox is what the fake sandbox runs a check with, before the shell command.
+const fakeBox = "fsb"
+
+func (f fakeSandbox) Check(command, dir string) ([]string, string, error) {
+	return []string{fakeBox, dir, command}, dir, f.err
+}
+
+func (f fakeSandbox) Folder(_ domain.PaneID, dir string) (string, string, error) {
+	return dir, dir, f.err
+}
+
 // inmate is somebody in the sandbox of a window.
 type inmate struct {
 	t    *testing.T
@@ -248,6 +259,8 @@ func (mute) Ready() error { return nil }
 func (mute) Inside(domain.PaneID, string, domain.Program) (domain.Program, error) {
 	return domain.Program{}, nil
 }
+func (mute) Check(string, string) ([]string, string, error)       { return nil, "", nil }
+func (mute) Folder(domain.PaneID, string) (string, string, error) { return "", "", nil }
 
 func TestNoProgramStartsWithoutASandbox(t *testing.T) {
 	t.Parallel()

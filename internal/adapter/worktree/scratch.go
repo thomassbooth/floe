@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -26,13 +27,16 @@ var commitID = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 // in it one for each checkout. What an earlier run left goes when the next begins.
 type scratches struct {
 	root, run string
+	// trees are the checkouts that are worktrees of a repository, with the folder that
+	// they were made from, so that git there forgets them once they are removed.
+	trees *sync.Map
 }
 
 func newScratches(root string) scratches {
 	if root == "" {
 		return scratches{}
 	}
-	return scratches{root: root, run: filepath.Join(root, strconv.FormatInt(time.Now().UnixNano(), 36)+"-"+strconv.Itoa(os.Getpid()))}
+	return scratches{root: root, run: filepath.Join(root, strconv.FormatInt(time.Now().UnixNano(), 36)+"-"+strconv.Itoa(os.Getpid())), trees: new(sync.Map)}
 }
 
 // sweep removes the checkouts of earlier runs, whose reviews ended with those.
@@ -102,16 +106,7 @@ func (s scratches) scratch(ctx context.Context, r domain.TreeRequest) domain.Tre
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fail(err)
 	}
-	made := func() error {
-		if _, err := plainGit(ctx, dir, "init", "--quiet", "--object-format="+strings.TrimSpace(format)); err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(dir, ".git", "objects", "info", "alternates"), []byte(objects+"\n"), 0o600); err != nil {
-			return err
-		}
-		if _, err := plainGit(ctx, dir, "-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", commit); err != nil {
-			return err
-		}
+	changed := func() error {
 		if r.Since == "" {
 			return nil
 		}
@@ -122,8 +117,29 @@ func (s scratches) scratch(ctx context.Context, r domain.TreeRequest) domain.Tre
 		out.Changed = slices.DeleteFunc(strings.Split(names, "\x00"), func(p string) bool { return p == "" })
 		return nil
 	}
+	made := func() error {
+		if r.Sandbox {
+			// From the task's own worktree, whose config is what the sandbox was started
+			// with and cannot change.
+			if _, err := (trees{guarded: true}).git(r.Dir, "worktree", "add", "--quiet", "--detach", dir, commit); err != nil {
+				return err
+			}
+			s.trees.Store(dir, r.Dir)
+			return changed()
+		}
+		if _, err := plainGit(ctx, dir, "init", "--quiet", "--object-format="+strings.TrimSpace(format)); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, ".git", "objects", "info", "alternates"), []byte(objects+"\n"), 0o600); err != nil {
+			return err
+		}
+		if _, err := plainGit(ctx, dir, "-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", commit); err != nil {
+			return err
+		}
+		return changed()
+	}
 	if err := made(); err != nil {
-		_ = removeAll(dir)
+		s.remove(dir)
 		return fail(err)
 	}
 	out.Scratch = dir
@@ -140,13 +156,24 @@ func (s scratches) discard(r domain.TreeRequest) domain.TreeResult {
 	// A program that was at work there can still be writing as it ends.
 	var err error
 	for range 10 {
-		if err = removeAll(r.Dir); err == nil {
+		if err = s.remove(r.Dir); err == nil {
 			return out
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
 	out.Err = err.Error()
 	return out
+}
+
+// remove removes a checkout, and has the repository that it was a worktree of forget it.
+func (s scratches) remove(dir string) error {
+	err := removeAll(dir)
+	if from, ok := s.trees.LoadAndDelete(dir); ok && err == nil {
+		_, _ = (trees{guarded: true}).git(from.(string), "worktree", "prune")
+	} else if ok {
+		s.trees.Store(dir, from)
+	}
+	return err
 }
 
 // removeAll removes a folder and all in it, also what was made so that it cannot be

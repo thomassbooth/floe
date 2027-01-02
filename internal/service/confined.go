@@ -35,6 +35,8 @@ const (
 	// maxConfinedTasks how many tasks that are not over can have been given.
 	maxConfinedPrompts = 128
 	maxConfinedTasks   = 64
+	// maxConfinedJobs is how many jobs one sandbox can have.
+	maxConfinedJobs = 16
 )
 
 const (
@@ -92,17 +94,39 @@ func (s *confinedService) group(pane domain.PaneID) domain.PaneID {
 }
 
 // speaker is the window that somebody speaks from who connected to the gate of a run. The
-// gate says which run it is. Within it, the window is the one that the system found the
+// gate says which sandbox it is. Within it, the window is the one that the system found the
 // speaker's process in, else the one that the speaker names, else that of the gate itself.
-// One that is not of the run counts for nothing, so that nobody passes for a window
+// One that is not of the sandbox counts for nothing, so that nobody passes for a window
 // of another sandbox or of none.
 func (s *confinedService) speaker(gate domain.PaneID, said ...domain.PaneID) (domain.PaneID, bool) {
+	group := s.behind(gate)
 	for _, pane := range append(said, gate) {
-		if _, open := s.server.WindowOfPane(pane); pane != 0 && open && s.group(pane) == gate {
+		if _, open := s.server.WindowOfPane(pane); pane != 0 && open && s.group(pane) == group {
 			return pane, true
 		}
 	}
 	return 0, false
+}
+
+// behind is the sandbox whose run has the gate of a pane. A sandbox has a run, and so a
+// gate, for each folder of its project that floe works in. A gate that no run has is that
+// of a window which stands for itself.
+func (s *confinedService) behind(gate domain.PaneID) domain.PaneID {
+	for _, w := range s.server.Windows() {
+		if w.Sandbox.Born() && w.Sandbox.Group != 0 && w.Sandbox.Via() == gate {
+			return w.Sandbox.Group
+		}
+	}
+	return gate
+}
+
+// run is the pane that stands for the run that a pane's program is in, by which whoever
+// starts programs knows it. A window that is in none stands for itself.
+func (s *confinedService) run(pane domain.PaneID) domain.PaneID {
+	if b := s.server.SandboxOf(pane); b.Born() && b.Via() != 0 {
+		return b.Via()
+	}
+	return pane
 }
 
 func (s *confinedService) together(a, b domain.PaneID) bool { return s.group(a) == s.group(b) }
@@ -309,6 +333,28 @@ func (s *confinedService) room(caller domain.PaneID) error {
 	return nil
 }
 
+// hasJob reports whether a job is of the sandbox of caller: in one, with all its agents in
+// windows that floe opened there, and led from there or by the user. One that the user leads
+// and that has no task yet is only the user's.
+func (s *confinedService) hasJob(caller domain.PaneID, j domain.Job) bool {
+	led := s.opened(caller, j.Leader) || j.Leader.IsUser() && len(j.Tasks) > 0
+	return j.Sandbox && led && s.hasAgents(caller, j)
+}
+
+// roomForJob is room for a job, or for more of one that there is.
+func (s *confinedService) roomForJob(caller domain.PaneID, begins bool) error {
+	open := 0
+	for _, j := range s.jobs.List() {
+		if s.hasJob(caller, j) {
+			open++
+		}
+	}
+	if begins && open >= maxConfinedJobs {
+		return refusal(gate.TooMany, "this sandbox has %d jobs, which is as many as it can have: floe job drop forgets one that is over", open)
+	}
+	return nil
+}
+
 // roomForTask is room for a task.
 func (s *confinedService) roomForTask(caller domain.PaneID) error {
 	open := 0
@@ -349,7 +395,7 @@ func (s *confinedService) handOver() []domain.HeldConfined {
 		b := s.server.SandboxOf(pane)
 		h := domain.HeldConfined{Pane: pane, Born: b.Born(), Spoke: s.spoke[pane], Been: s.been[pane]}
 		if h.Born {
-			h.By, h.Group, h.Run = b.By, b.Group, b.Run
+			h.By, h.Group, h.Run, h.Gate = b.By, b.Group, b.Run, b.Gate
 		}
 		out = append(out, h)
 	}
@@ -359,7 +405,7 @@ func (s *confinedService) handOver() []domain.HeldConfined {
 func (s *confinedService) takeOver(held []domain.HeldConfined) {
 	for _, h := range held {
 		if h.Born {
-			s.server.SetSandbox(h.Pane, domain.Sandbox{Kind: domain.SandboxBorn, By: h.By, Group: h.Group, Run: h.Run})
+			s.server.SetSandbox(h.Pane, domain.Sandbox{Kind: domain.SandboxBorn, By: h.By, Group: h.Group, Run: h.Run, Gate: h.Gate})
 		}
 		if h.Spoke {
 			s.spoke[h.Pane] = true
@@ -660,18 +706,19 @@ func (c *Confined) openWindow(r gate.OpenWindow) Step {
 		return refuse(refusal(gate.NotAllowed, "floe cannot make a worktree from inside a sandbox yet: open the window without one"))
 	}
 	dir := filepath.Clean(r.Dir)
-	place := onActor(c, func(s *Service) (domain.PaneID, error) {
+	type from struct{ pane, run domain.PaneID }
+	place := onActor(c, func(s *Service) (from, error) {
 		_, err := s.confinedPlace(c.pane, r)
-		return s.confined.group(c.pane), err
+		return from{c.pane, s.confined.run(c.pane)}, err
 	})
 	return func(ctx context.Context, send func(gate.Reply)) error {
-		group, err := place(ctx)
+		in, err := place(ctx)
 		if err != nil {
 			return sendOne(ctx, send, nil, err)
 		}
-		prog, err := c.svc.sandbox.Inside(group, dir, domain.Program{Args: r.Command})
-		if err == nil && (!prog.Sandbox || prog.Join != group) {
-			err = errors.New("floe found no way to start that in the sandbox")
+		prog, err := c.svc.sandbox.Inside(in.run, dir, domain.Program{Args: r.Command})
+		if err == nil && (!prog.Sandbox || prog.Join != in.run) {
+			err = errNoWayInside
 		}
 		if err != nil {
 			return sendOne(ctx, send, nil, err)
@@ -698,6 +745,8 @@ func (s *Service) confinedPlace(caller domain.PaneID, r gate.OpenWindow) (domain
 	}
 	return w, err
 }
+
+var errNoWayInside = errors.New("floe found no way to start that in the sandbox")
 
 var errGuestLeads = refusal(gate.NotAllowed, "an agent in a sandbox that was started by hand cannot lead others: they could not tell it anything, as nothing from a sandbox is typed into the user's own shell. Have floe start the agent in the sandbox instead")
 
@@ -733,7 +782,7 @@ func (s *Service) openConfined(caller domain.PaneID, r gate.OpenWindow, dir stri
 		sess.StartMinimized(w.Window, sess.Page())
 	}
 	in := s.server.SandboxOf(caller)
-	s.server.SetSandbox(w.Pane, domain.Sandbox{Kind: domain.SandboxBorn, By: caller, Group: s.confined.group(caller), Run: in.Run})
+	s.server.SetSandbox(w.Pane, domain.Sandbox{Kind: domain.SandboxBorn, By: caller, Group: s.confined.group(caller), Run: in.Run, Gate: in.Gate})
 	s.confined.titled(w.Pane)
 	sess.NameHeard(w.Window, s.confined.source(w.Pane))
 	return gate.Opened{Window: gateWindow(w, s.confined.of(caller), caller)}, nil

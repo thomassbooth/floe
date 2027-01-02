@@ -217,9 +217,9 @@ func (t Task) scratchRequest(out outside) (TreeRequest, bool) {
 	}
 	switch t.Round.Phase {
 	case ReviewPreparing:
-		return TreeRequest{ID: t.CheckID, Kind: TreeScratch, Dir: t.Dir, Repo: out.repo(t), Since: t.Base}, true
+		return TreeRequest{ID: t.CheckID, Kind: TreeScratch, Dir: t.Dir, Repo: out.repo(t), Since: t.Base, Sandbox: t.Sandbox}, true
 	case ReviewProving:
-		return TreeRequest{ID: t.CheckID, Kind: TreeScratch, Dir: t.Dir, Repo: out.repo(t), Commit: t.Round.Commit}, true
+		return TreeRequest{ID: t.CheckID, Kind: TreeScratch, Dir: t.Dir, Repo: out.repo(t), Commit: t.Round.Commit, Sandbox: t.Sandbox}, true
 	}
 	return TreeRequest{}, false
 }

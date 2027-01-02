@@ -89,7 +89,7 @@ func (g *Git) Interrupt() {
 	g.running.Wait()
 	for _, r := range g.ended.Drain() {
 		if r.Scratch != "" {
-			_ = removeAll(r.Scratch)
+			g.scratches.remove(r.Scratch)
 		}
 	}
 	select {
@@ -120,6 +120,18 @@ func (g *Git) answer(ctx context.Context, r domain.TreeRequest) domain.TreeResul
 		return g.scratches.scratch(ctx, r)
 	case domain.TreeDiscard:
 		return g.scratches.discard(r)
+	case domain.TreeMake:
+		made, err := EnsureGuarded(r.Dir, r.Branch)
+		out.Made, out.Created, out.NewBranch = made.Path, made.Created, made.NewBranch
+		if err != nil {
+			out.Err = err.Error()
+		}
+		return out
+	case domain.TreeUnmake:
+		if err := UndoGuarded(r.Dir, r.Branch, Result{Path: r.Made, Created: true, NewBranch: r.NewBranch}); err != nil {
+			out.Err = err.Error()
+		}
+		return out
 	}
 	if r.Kind != domain.TreeHead && (r.Kind != domain.TreeChanges || r.Commit == "") {
 		out.Err = "floe does not know what to ask git"

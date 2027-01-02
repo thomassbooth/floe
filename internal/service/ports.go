@@ -156,6 +156,11 @@ type SessionStore interface {
 type JobStore interface {
 	Load() ([]domain.Job, error)
 	Save([]domain.Job) error
+	// Sandboxed returns the names, as Load read them, of the jobs that were ever in a
+	// sandbox, and KeepSandboxed has Save write those that it is given from then on. They
+	// are kept here and never read from a job's own file, which a sandbox can write.
+	Sandboxed() []string
+	KeepSandboxed([]string)
 }
 
 // Sandbox starts programs for those who ask from inside a sandbox, so that what they start is
@@ -166,11 +171,23 @@ type Sandbox interface {
 	// found and never waits. Whatever it says, a program that is to be in a sandbox never
 	// starts outside of one.
 	Ready() error
-	// Inside returns prog as it is to be started in the sandbox of the windows that group
-	// stands for: with Sandbox set and group as its Join. An empty prog is a shell. It
-	// fails if that cannot be, or if dir is not a folder that the sandbox works in, and never
-	// returns what would run prog outside. Whoever asks can name any dir and is told why it
-	// failed, so that has to be the same for every folder outside, there or not, and for a link
-	// that leads to one. It can take a while, so the actor never calls it.
-	Inside(group domain.PaneID, dir string, prog domain.Program) (domain.Program, error)
+	// Inside returns prog as it is to be started in the run that the pane run stands for:
+	// with Sandbox set and run as its Join. An empty prog is a shell. It fails if that cannot
+	// be, or if dir is not a folder that the run works in, and never returns what would run
+	// prog outside. Whoever asks can name any dir and is told why it failed, so that has to be
+	// the same for every folder outside, there or not, and for a link that leads to one. With
+	// Own set in prog, dir is a folder that floe itself made for the sandbox, such as a git
+	// worktree: it need only be of the same project, and the program gets a run of its own
+	// there. It can take a while, so the actor never calls it.
+	Inside(run domain.PaneID, dir string, prog domain.Program) (domain.Program, error)
+	// Check returns the program and arguments that run a shell command for the folder dir in
+	// a sandbox of its project, which can reach nothing of floe's, and the folder to start
+	// them in, or says why nothing can be run in one. It refuses a dir that is no longer in
+	// the project that it was, as one that was replaced by a link is. It can take a while, so
+	// the actor never calls it.
+	Check(command, dir string) (args []string, start string, err error)
+	// Folder returns dir with all links followed and the root of its project, as the sandbox
+	// has it. With a run, it fails as Inside does unless dir is a folder that the run works
+	// in. It can take a while, so the actor never calls it.
+	Folder(run domain.PaneID, dir string) (real, root string, err error)
 }

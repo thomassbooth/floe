@@ -33,6 +33,9 @@ type CheckRun struct {
 	Output  string
 	Printed int64
 	Cut     bool
+	// Sandbox is set if it ran in a sandbox. Such a run shows mistakes, and proves nothing
+	// against code that sets out to deceive, as that can make up how it went.
+	Sandbox bool
 }
 
 // Known reports whether there was such a run.
@@ -43,6 +46,10 @@ func (r CheckRun) Passed() bool { return r.Exited && r.Code == 0 }
 
 // Verdict is how it went in a word or a few, such as "failed with exit code 1".
 func (r CheckRun) Verdict() string {
+	return r.verdict() + r.where()
+}
+
+func (r CheckRun) verdict() string {
 	switch {
 	case r.Passed():
 		return "passed"
@@ -52,6 +59,14 @@ func (r CheckRun) Verdict() string {
 		return "failed"
 	}
 	return "failed, " + r.How
+}
+
+// where says of a run in a sandbox that it was, for all that floe shows of it.
+func (r CheckRun) where() string {
+	if r.Sandbox {
+		return ", in a sandbox"
+	}
+	return ""
 }
 
 // Outcome is Verdict with how long it took.

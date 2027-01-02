@@ -87,9 +87,9 @@ func TestWhoeverSpeaksAtAGateIsAWindowOfItsRun(t *testing.T) {
 	_, joined, _ := h.opened(user, domain.CreateWindow{Sandbox: domain.SandboxOn})
 	_, other, _ := h.opened(user, domain.CreateWindow{Sandbox: domain.SandboxOn})
 	_, plain, _ := h.opened(user, domain.CreateWindow{})
-	h.svc.Sandboxed(first, first, "floe-a")
-	h.svc.Sandboxed(joined, first, "floe-a")
-	h.svc.Sandboxed(other, other, "floe-b")
+	h.svc.Sandboxed(first, first, first, "floe-a")
+	h.svc.Sandboxed(joined, first, first, "floe-a")
+	h.svc.Sandboxed(other, other, other, "floe-b")
 	speak := func(seen, named domain.PaneID) domain.PaneID {
 		c := h.svc.Confine(first, seen, func(kind string) observed.Origin { return observed.Origin{Harness: kind} })
 		t.Cleanup(c.Close)
@@ -156,8 +156,8 @@ func TestAWindowIsInTheSameRunAfterAnUpgrade(t *testing.T) {
 	user := h.open()
 	_, first, _ := h.opened(user, domain.CreateWindow{Sandbox: domain.SandboxOn})
 	_, joined, _ := h.opened(user, domain.CreateWindow{Sandbox: domain.SandboxOn})
-	h.svc.Sandboxed(first, first, "floe-a")
-	h.svc.Sandboxed(joined, first, "floe-a")
+	h.svc.Sandboxed(first, first, first, "floe-a")
+	h.svc.Sandboxed(joined, first, first, "floe-a")
 	next, _ := h.next(Options{Sandbox: fakeSandbox{}})
 	next.look(func(s *Service) {
 		for _, pane := range []domain.PaneID{first, joined} {

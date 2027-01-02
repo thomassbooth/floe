@@ -38,8 +38,10 @@ type HeldConfined struct {
 	// Group is the pane where that began.
 	Born      bool
 	By, Group PaneID
-	// Run is the name of the run that the pane's window is in.
-	Run string
+	// Run is the name of the run that the pane's window is in, and Gate the pane whose gate
+	// that run has, or 0 if that is Group.
+	Run  string
+	Gate PaneID
 	// Spoke is set while what is said of the agent in the pane may come from a sandbox.
 	Spoke bool
 	// Been is set once one has spoken there.
@@ -70,6 +72,8 @@ type HeldPane struct {
 // HeldJobs are the jobs with all that a restart forgets of them.
 type HeldJobs struct {
 	Jobs []Job
+	// Sandboxed is as Jobs.Sandboxed returns it.
+	Sandboxed []string
 	// Handed, LastTask, LastJob and Restored are as in Jobs.
 	Handed   map[PaneID]TaskID
 	LastTask TaskID
@@ -296,7 +300,7 @@ func (js *Jobs) HandOver() HeldJobs {
 			t.Agent, t.Round.Reviewer, t.Finder = t.Agent.placed(), t.Round.Reviewer.placed(), t.Finder.placed()
 		}
 	}
-	return HeldJobs{Jobs: jobs, Handed: maps.Clone(js.handed), LastTask: js.lastTask, LastJob: js.lastJob, Restored: js.restored}
+	return HeldJobs{Jobs: jobs, Sandboxed: js.Sandboxed(), Handed: maps.Clone(js.handed), LastTask: js.lastTask, LastJob: js.lastJob, Restored: js.restored}
 }
 
 func (p Party) placed() Party {
@@ -310,6 +314,7 @@ func (p Party) placed() Party {
 // on: each task stays as it is. Only the checks and reviews that were cut off begin again.
 // It returns the same reviewers as Restore.
 func (js *Jobs) TakeOver(held HeldJobs, now time.Time) []Party {
+	js.KeepSandboxed(held.Sandboxed)
 	reviewers := js.takeUp(held.Jobs)
 	js.lastTask, js.lastJob, js.restored = held.LastTask, held.LastJob, held.Restored
 	maps.Copy(js.handed, held.Handed)
