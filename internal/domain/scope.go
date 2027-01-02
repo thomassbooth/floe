@@ -70,6 +70,9 @@ type TreeRequest struct {
 	// repository can work in: a worktree of it at no branch, as one that only reads the
 	// repository's objects from elsewhere is of another project there, and cannot read them.
 	Sandbox bool
+	// Into is the folder of an earlier such checkout to make this one in, in place of a
+	// new one: the reviewer that stays sits there, and its sandbox reaches no other folder.
+	Into string
 }
 
 // treeBranch is the branch that git calls full in short, or "" if that is none.

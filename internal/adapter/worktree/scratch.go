@@ -36,6 +36,13 @@ func newScratches(root string) scratches {
 	if root == "" {
 		return scratches{}
 	}
+	// With its links followed, as a sandbox goes by the real path of a folder, and so does
+	// whoever asks whether a checkout is in the project that it is run for.
+	if err := os.MkdirAll(root, 0o700); err == nil {
+		if real, err := filepath.EvalSymlinks(root); err == nil {
+			root = real
+		}
+	}
 	return scratches{root: root, run: filepath.Join(root, strconv.FormatInt(time.Now().UnixNano(), 36)+"-"+strconv.Itoa(os.Getpid())), trees: new(sync.Map)}
 }
 
@@ -103,7 +110,15 @@ func (s scratches) scratch(ctx context.Context, r domain.TreeRequest) domain.Tre
 		return fail(fmt.Errorf("git cannot share the objects in %q with another repository", objects))
 	}
 	dir := filepath.Join(s.run, strconv.Itoa(int(r.ID)))
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if r.Into != "" {
+		if dir = r.Into; !s.renews(dir) || !r.Sandbox {
+			return fail(fmt.Errorf("%s is no checkout that floe made for a sandbox", dir))
+		}
+		if err := empty(dir); err != nil {
+			return fail(err)
+		}
+		_, _ = (trees{guarded: true}).git(r.Dir, "worktree", "prune")
+	} else if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fail(err)
 	}
 	changed := func() error {
@@ -144,6 +159,29 @@ func (s scratches) scratch(ctx context.Context, r domain.TreeRequest) domain.Tre
 	}
 	out.Scratch = dir
 	return out
+}
+
+// renews reports whether dir is a checkout of this run that is a worktree of a repository,
+// which can be made anew where it is.
+func (s scratches) renews(dir string) bool {
+	_, tree := s.trees.Load(dir)
+	return tree && s.holds(dir)
+}
+
+// empty removes all that is in a folder and leaves the folder, which whoever is in a
+// sandbox that was given it can then still get to. git is not asked: what is in there is
+// the sandbox's to write, also what says which repository it is a checkout of.
+func empty(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := removeAll(filepath.Join(dir, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // discard removes a checkout that scratch made, and nothing else.

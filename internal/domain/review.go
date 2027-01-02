@@ -217,7 +217,11 @@ func (t Task) scratchRequest(out outside) (TreeRequest, bool) {
 	}
 	switch t.Round.Phase {
 	case ReviewPreparing:
-		return TreeRequest{ID: t.CheckID, Kind: TreeScratch, Dir: t.Dir, Repo: out.repo(t), Since: t.Base, Sandbox: t.Sandbox}, true
+		r := TreeRequest{ID: t.CheckID, Kind: TreeScratch, Dir: t.Dir, Repo: out.repo(t), Since: t.Base, Sandbox: t.Sandbox}
+		if t.Sandbox && t.Finder.Pane != 0 {
+			r.Into = t.FinderDir
+		}
+		return r, true
 	case ReviewProving:
 		return TreeRequest{ID: t.CheckID, Kind: TreeScratch, Dir: t.Dir, Repo: out.repo(t), Commit: t.Round.Commit, Sandbox: t.Sandbox}, true
 	}
@@ -793,7 +797,10 @@ func (j *Job) reviewAgain(t Task, scope Scope) string {
 		fmt.Fprintf(&b, ". Its branch %s is now at the commit %s.\n", t.Worktree, shortCommit(t.Round.Commit))
 	}
 	fmt.Fprintf(&b, "Work in a fresh checkout of that commit, which is yours alone: cd %s\n", shellQuote(t.Round.Scratch))
-	if t.FinderLast != "" {
+	switch {
+	case t.FinderLast == t.Round.Scratch:
+		b.WriteString("That is the folder that you worked in before, which floe made anew: what you left there is gone.\n")
+	case t.FinderLast != "":
 		fmt.Fprintf(&b, "The checkout of the commit %s, in which you found that, is as you left it: %s\n", shortCommit(last.Commit), t.FinderLast)
 	}
 	other := t.Prompt != t.FinderRead

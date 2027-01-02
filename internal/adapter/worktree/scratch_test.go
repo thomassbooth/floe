@@ -32,7 +32,10 @@ func TestAScratchCheckoutHasTheCommitAndCannotChangeTheWork(t *testing.T) {
 	write(t, dir, "docs/new.md", "new\n")
 	head := commit(t, dir, "the work")
 	write(t, dir, "build/out", "ignored\n")
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	g := NewGit(root)
 	defer g.Close()
 
@@ -323,5 +326,87 @@ func TestAReviewerIsToldOfARepositoryInsideThatACommitMoved(t *testing.T) {
 			t.Errorf("%s: got %+v", name, got)
 		}
 		g.Close()
+	}
+}
+
+// The reviewer of a task in a sandbox that stays for the next round gets that round's
+// checkout in the folder that it is in, as its sandbox reaches no other. The folder itself
+// stays, and floe runs no git in what the reviewer left there.
+func TestACheckoutForASandboxIsMadeAnewWhereItIs(t *testing.T) {
+	t.Parallel()
+	dir, base := project(t)
+	write(t, dir, "out.txt", "bug\n")
+	first := commit(t, dir, "the work")
+	g := NewGit(t.TempDir())
+	defer g.Close()
+	g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir, Since: base, Sandbox: true})
+	scratch := take(t, g).Scratch
+	before, err := os.Stat(scratch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What the reviewer left: a file of its own, and a repository in place of the checkout's.
+	write(t, scratch, "notes.txt", "mine\n")
+	if err := os.Remove(filepath.Join(scratch, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	run(t, scratch, "init", "-q")
+	run(t, scratch, "config", "core.hooksPath", hooked(t))
+	write(t, dir, "out.txt", "good\n")
+	second := commit(t, dir, "the fix")
+
+	g.Start(domain.TreeRequest{ID: 8, Kind: domain.TreeScratch, Dir: dir, Since: base, Sandbox: true, Into: scratch})
+	got := take(t, g)
+	if got.Err != "" || got.Scratch != scratch || got.Head != second || got.Head == first {
+		t.Fatalf("got %+v", got)
+	}
+	after, err := os.Stat(scratch)
+	if err != nil || !os.SameFile(before, after) {
+		t.Errorf("the folder is another than before: %v", err)
+	}
+	if text, _ := os.ReadFile(filepath.Join(scratch, "out.txt")); string(text) != "good\n" {
+		t.Errorf("it has %q", text)
+	}
+	if left := entries(t, scratch); slices.Contains(left, "notes.txt") || slices.Contains(left, "1") {
+		t.Errorf("it has what the reviewer left, or a hook of its repository ran: %q", left)
+	}
+	if common := run(t, scratch, "rev-parse", "--path-format=absolute", "--git-common-dir"); common != filepath.Join(dir, ".git") {
+		t.Errorf("it is a checkout of %s", common)
+	}
+	// Only a checkout that floe made for a sandbox, in this run, is made anew.
+	other := t.TempDir()
+	write(t, other, "keep.txt", "mine\n")
+	g.Start(domain.TreeRequest{ID: 9, Kind: domain.TreeScratch, Dir: dir, Since: base, Sandbox: true, Into: other})
+	if got := take(t, g); got.Err == "" || got.Scratch != "" {
+		t.Errorf("into a folder that is not floe's: %+v", got)
+	}
+	if _, err := os.Stat(filepath.Join(other, "keep.txt")); err != nil {
+		t.Errorf("what was in that folder is gone: %v", err)
+	}
+}
+
+// Checkouts are named by their real path, also when floe's folder for them is reached by a
+// link and is not there yet: a sandbox goes by the real one, and a check is run in it only
+// in a folder that is named as its project is.
+func TestCheckoutsAreNamedWithoutLinks(t *testing.T) {
+	t.Parallel()
+	dir, base := project(t)
+	real, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(real, "link")
+	if err := os.Symlink(filepath.Join(real, "state"), link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(real, "state"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	g := NewGit(filepath.Join(link, "floe", "reviews"))
+	defer g.Close()
+	g.Start(domain.TreeRequest{ID: 7, Kind: domain.TreeScratch, Dir: dir, Since: base})
+	got := take(t, g)
+	if got.Err != "" || !strings.HasPrefix(got.Scratch, filepath.Join(real, "state", "floe", "reviews")+string(filepath.Separator)) {
+		t.Errorf("got %+v", got)
 	}
 }
