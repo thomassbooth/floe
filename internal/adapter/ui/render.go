@@ -54,7 +54,7 @@ func (m Model) paint() (*lipgloss.Canvas, *tea.Cursor) {
 		if !ok {
 			continue
 		}
-		drawGrid(canvas, w.Content, grid, uvLinks(grid.Links, m.machine), m.dim && !w.Focused)
+		drawGrid(canvas, w.Content, grid, m.outerLinks(w, grid.Links), m.dim && !w.Focused)
 		m.drawSelection(canvas, w, grid)
 		m.drawScrollMarker(canvas, w)
 		if w.Focused {

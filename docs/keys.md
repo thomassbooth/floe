@@ -172,6 +172,7 @@ and `?` up.
 | Click the name of another machine on the status bar | List your machines |
 | Click a link or a web address in the focused window | Open it, or copy it if it is a local file or you are on SSH |
 | Ctrl+click a link | The same, in any window, even if its program uses the mouse |
+| Click or ctrl+click a link in a window of a [sandbox](sandbox.md) | See the whole address first: `y` opens it, any other key does not |
 
 ## The status bar
 
