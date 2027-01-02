@@ -76,7 +76,7 @@ not-agents copilot
 | `fps` | how many times a second, at most, the screen is drawn: `1` to `120` | `60` |
 | `not-agents` | names of programs, without their directory, never to take for coding agents, even if `agents` has them | none |
 | `notify` | `on` or `off`: ask your terminal for a desktop notification when an agent needs you | `on` |
-| `sandbox` | which new windows start in a [sandbox](#sandboxes): `off` for none, `agents` for those of `floe agent start` and of jobs' agents that floe opens with it, `all` for every window | `off` |
+| `sandbox` | which new windows start in a [sandbox](#sandboxes): `off` for none, `agents` for those that `floe agent start` opens, `all` for every window | `off` |
 | `sandbox-clipboard` | `on` or `off`: let programs in a sandbox set your clipboard | `off` |
 | `sandbox-gate` | `on` or `off`: let an `fsb` that you start by hand in a window reach that window of floe | `on` |
 | `sandbox-program` | the absolute path of `fsb`, if it is not the one on your `PATH` | `fsb` on the `PATH` |
