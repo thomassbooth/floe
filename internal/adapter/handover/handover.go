@@ -72,6 +72,8 @@ type (
 		Pane              int
 		Born, Spoke, Been bool
 		By, Group         int
+		// Since version 3.
+		Run string
 	}
 	// workData is what of the jobs is not in their file.
 	workData struct {
@@ -186,7 +188,7 @@ func encode(s State) ([]byte, error) {
 		d.Gates = append(d.Gates, gateData{Pane: int(g.Pane), Path: g.Path, Listener: g.Listener})
 	}
 	for _, c := range s.Confined {
-		d.Confined = append(d.Confined, confinedData{Pane: int(c.Pane), Born: c.Born, Spoke: c.Spoke, Been: c.Been, By: int(c.By), Group: int(c.Group)})
+		d.Confined = append(d.Confined, confinedData{Pane: int(c.Pane), Born: c.Born, Spoke: c.Spoke, Been: c.Been, By: int(c.By), Group: int(c.Group), Run: c.Run})
 	}
 	out := bytes.NewBuffer([]byte{version})
 	err = gob.NewEncoder(out).Encode(d)
@@ -236,7 +238,7 @@ func decode(raw []byte) (State, error) {
 		s.Gates = append(s.Gates, Gate{Pane: domain.PaneID(g.Pane), Path: g.Path, Listener: g.Listener})
 	}
 	for _, c := range d.Confined {
-		s.Confined = append(s.Confined, domain.HeldConfined{Pane: domain.PaneID(c.Pane), Born: c.Born, Spoke: c.Spoke, Been: c.Been || c.Spoke, By: domain.PaneID(c.By), Group: domain.PaneID(c.Group)})
+		s.Confined = append(s.Confined, domain.HeldConfined{Pane: domain.PaneID(c.Pane), Born: c.Born, Spoke: c.Spoke, Been: c.Been || c.Spoke, By: domain.PaneID(c.By), Group: domain.PaneID(c.Group), Run: c.Run})
 	}
 	return s, nil
 }

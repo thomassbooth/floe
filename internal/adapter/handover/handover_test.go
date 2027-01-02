@@ -79,7 +79,7 @@ func example() State {
 			},
 			Bells: []domain.PaneID{9}, LastPane: 12,
 			Panes:    []domain.HeldPane{{ID: 3, State: []byte("three"), Terminal: 11}, {ID: 9, State: []byte{0, 1}, Terminal: 12}},
-			Confined: []domain.HeldConfined{{Pane: 3, Spoke: true, Been: true}, {Pane: 9, Born: true, By: 3, Group: 3}},
+			Confined: []domain.HeldConfined{{Pane: 3, Spoke: true, Been: true}, {Pane: 9, Born: true, By: 3, Group: 3, Run: "floe-abc"}},
 		},
 	}
 }
@@ -155,6 +155,11 @@ func TestStatesOfOlderVersionsAreRead(t *testing.T) {
 		want := example()
 		if v < 2 {
 			want.Gates, want.Confined = nil, nil
+		}
+		for i := range want.Confined {
+			if v < 3 {
+				want.Confined[i].Run = ""
+			}
 		}
 		if got, err := decode(raw); err != nil || !same(got, want) {
 			t.Errorf("version %d comes back as %s, %v", v, text(got), err)
