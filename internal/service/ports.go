@@ -191,3 +191,19 @@ type Sandbox interface {
 	// in. It can take a while, so the actor never calls it.
 	Folder(run domain.PaneID, dir string) (real, root string, err error)
 }
+
+// JobWords says jobs and tasks as floe's commands print them, for whoever asks from inside a
+// sandbox and is told that text and no more; adapter/cli has them. r is what the command
+// would have been answered with, and all are the jobs that whoever asks may know of.
+type JobWords interface {
+	Jobs(all []domain.Job, asJSON bool) (string, error)
+	Tasks(all []domain.Job, asJSON bool) (string, error)
+	Job(r domain.Result, all []domain.Job, asJSON bool) (string, error)
+	Task(r domain.Result, all []domain.Job, asJSON bool) (string, error)
+	Proof(r domain.Result) (string, error)
+	// Output says which run of a check is meant and how it went, and names the file with
+	// what it printed.
+	Output(r domain.Result, criterion, task string, before bool, finding int) (what, file string, err error)
+	// Applied is what is said of a job that was applied: before are the jobs as they were.
+	Applied(j domain.Job, plan domain.JobPlan, before, all []domain.Job, made []domain.MadeTree) (string, error)
+}

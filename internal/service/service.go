@@ -34,6 +34,8 @@ type Options struct {
 	// Roll picks a number from 0 to 1 by chance, and is rand.Float64 when nil.
 	Roll func() float64
 	// Checks runs what tasks and jobs have to pass; nil has them wait for it forever.
+	// Words print jobs and tasks for those in a sandbox, or nil if nothing does.
+	Words  JobWords
 	Checks CheckRunner
 	// MaxChecks is how many of those may run at once, or 0 for the default. LimitChecks
 	// changes it later.
@@ -58,6 +60,7 @@ type Service struct {
 	from    *domain.Handover
 	// sandbox is never called on the actor.
 	sandbox Sandbox
+	words   JobWords
 
 	// Owned by the actor goroutine; see actor.go.
 	server      *domain.Server
@@ -129,6 +132,7 @@ func New(host PaneHost, opts Options) *Service {
 		stopped:     make(chan struct{}),
 		from:        opts.From,
 		sandbox:     opts.Sandbox,
+		words:       opts.Words,
 		server:      server,
 		clients:     clients,
 		sessions:    sessions,
@@ -158,6 +162,7 @@ func New(host PaneHost, opts Options) *Service {
 	activity.entered = s.noteEntered
 	driver.prompt = s.prompts.startIf
 	jobs.checks.sandbox, jobs.checks.later = opts.Sandbox, s.onActor
+	s.persist.boxed = jobs.jobs.Sandboxed
 	jobs.open = s.openBeside
 	jobs.returned = s.persist.returned
 	jobs.questions.changed = s.markDirty

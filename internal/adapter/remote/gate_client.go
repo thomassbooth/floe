@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"sync"
 
 	"github.com/thomassbooth/floe/internal/domain"
@@ -259,6 +260,17 @@ func (c *GateClient) carryOut(cmd domain.Command) (domain.Result, error) {
 		return c.task(gate.EndTask{Task: cmd.Name, Report: cmd.Report, Stuck: cmd.State == domain.TaskStuck})
 	case domain.ShowTask:
 		return c.task(gate.ShowTask{Task: cmd.Name, Wait: cmd.Wait})
+	case domain.ReviewTask:
+		if cmd.Verdict.Pass {
+			return c.task(gate.PassTask{})
+		}
+		return c.task(gate.FailTask{Problem: cmd.Verdict.Problem, Command: cmd.Verdict.Command, Paths: cmd.Verdict.Paths})
+	case domain.ShowJob:
+		return c.job(gate.ShowJob{Job: cmd.Name, Wait: cmd.Wait})
+	case domain.PauseJob:
+		return simply(gate.PauseJob{Job: cmd.Name})
+	case domain.ResumeJob:
+		return simply(gate.ResumeJob{Job: cmd.Name})
 	}
 	return domain.Result{}, ErrSandbox
 }
@@ -441,6 +453,10 @@ func (c *GateClient) task(r gate.Request) (domain.Result, error) {
 	if err != nil {
 		return domain.Result{}, err
 	}
+	return c.taskOf(reply)
+}
+
+func (c *GateClient) taskOf(reply gate.Reply) (domain.Result, error) {
 	switch t := reply.(type) {
 	case gate.LeaderAsked:
 		return domain.Result{Asked: t.Text}, nil
@@ -544,4 +560,138 @@ func (c *GateClient) windowOf(w gate.Window) domain.WindowInfo {
 		Session: id, SessionName: w.Session, Window: domain.WindowID(w.Number), Page: domain.PageID(w.Page),
 		Pane: domain.PaneID(w.ID), Label: heard.Outside(w.Name), Agent: fromGateAgent(w.Agent),
 	}
+}
+
+// Said implements cli.GateServer: what floe prints of jobs and tasks, as the server says it.
+func (c *GateClient) Said(what, name string, asJSON bool) (string, error) {
+	form := gate.Plain
+	if asJSON {
+		form = gate.JSON
+	}
+	var r gate.Request
+	switch what {
+	case "jobs":
+		r = gate.ListJobs{Form: form}
+	case "tasks":
+		r = gate.ListTasks{Form: form}
+	case "job":
+		r = gate.ShowJob{Job: name, Form: form}
+	case "task":
+		r = gate.ShowTask{Task: name, Form: form}
+	case "proof":
+		r = gate.JobProof{Job: name}
+	default:
+		return "", ErrSandbox
+	}
+	reply, err := c.ask(r, nil)
+	if err != nil {
+		return "", err
+	}
+	switch t := reply.(type) {
+	case gate.Text:
+		return t.Text, nil
+	case gate.JobReply:
+		return t.Text, nil
+	case gate.TaskReply:
+		return t.Text, nil
+	}
+	return "", unexpected(reply)
+}
+
+// Output implements cli.GateServer. The server sends what a check printed a part at a time.
+func (c *GateClient) Output(job, criterion, task string, before bool, finding int) (what, text string, err error) {
+	var all strings.Builder
+	for from := 0; ; {
+		reply, err := c.ask(gate.JobOutput{Job: job, Criterion: criterion, Before: before, Task: task, Finding: finding, From: from}, nil)
+		if err != nil {
+			return "", "", err
+		}
+		out, ok := reply.(gate.Output)
+		if !ok {
+			return "", "", unexpected(reply)
+		}
+		all.WriteString(out.Text)
+		if what = out.What; out.Next <= from {
+			return what, all.String(), nil
+		}
+		from = out.Next
+	}
+}
+
+// Apply implements cli.GateServer: it asks what applying the job comes to, has programs
+// look up what that names, and applies it.
+func (c *GateClient) Apply(spec domain.JobSpec, dir string, lead bool, programs func(dir string, leader bool, agents, reviewers []string) (domain.ApplyJob, error)) (string, error) {
+	ask := gate.ApplyJob{Job: toGateSpec(spec), Dir: dir, Lead: lead, Plan: true}
+	reply, err := c.ask(ask, nil)
+	if err != nil {
+		return "", err
+	}
+	plan, ok := reply.(gate.Planned)
+	if !ok {
+		return "", unexpected(reply)
+	}
+	found, err := programs(plan.Dir, plan.Leader, plan.Agents, plan.Reviewers)
+	if err != nil {
+		return "", err
+	}
+	ask.Plan, ask.Programs.Leader = false, found.Leader.Args
+	for _, name := range plan.Agents {
+		ask.Programs.Agents = append(ask.Programs.Agents, gate.Program{Task: name, Command: found.Agents[name].Args})
+	}
+	for _, name := range plan.Reviewers {
+		ask.Programs.Reviewers = append(ask.Programs.Reviewers, gate.Program{Task: name, Command: found.Reviewers[name].Args})
+	}
+	if reply, err = c.ask(ask, nil); err != nil {
+		return "", err
+	}
+	applied, ok := reply.(gate.JobReply)
+	if !ok {
+		return "", unexpected(reply)
+	}
+	return applied.Text, nil
+}
+
+func toGateSpec(j domain.JobSpec) gate.JobSpec {
+	out := gate.JobSpec{Name: j.Name, Goal: j.Goal, Leader: j.Leader, Check: j.Check, Frozen: j.Frozen, Decisions: j.Decisions}
+	for _, c := range j.Criteria {
+		before := map[domain.Before]string{domain.BeforeFails: "fails", domain.BeforePasses: "passes"}[c.Before]
+		out.Criteria = append(out.Criteria, gate.Criterion{Name: c.Name, Says: c.Says, Check: c.Check, Before: before})
+	}
+	for _, t := range j.Tasks {
+		spec := gate.TaskSpec{Name: t.Name, Agent: t.Agent, Prompt: t.Prompt, After: t.After, Check: t.Check, Worktree: t.Worktree, Touches: t.Touches, Review: t.Review}
+		if t.Retry.Set {
+			times := t.Retry.Times
+			spec.Retry = &times
+		}
+		out.Tasks = append(out.Tasks, spec)
+	}
+	return out
+}
+
+// job asks for a job, which with wait answers once it is over. Of the job only what the
+// gate tells is known here: its tasks, and how its check failed.
+func (c *GateClient) job(r gate.ShowJob) (domain.Result, error) {
+	reply, err := c.ask(r, nil)
+	if err != nil {
+		return domain.Result{}, err
+	}
+	j, ok := reply.(gate.JobReply)
+	if !ok {
+		return c.taskOf(reply)
+	}
+	out := domain.Job{Name: j.Job.Name, Why: j.Job.Paused}
+	if j.Job.Paused != "" {
+		out.State = domain.JobPaused
+	}
+	for _, t := range j.Job.Tasks {
+		state, err := domain.ParseTaskState(t.State)
+		if err != nil {
+			return domain.Result{}, err
+		}
+		out.Tasks = append(out.Tasks, domain.Task{Name: t.Name, State: state, Report: heard.Outside(t.Report)})
+	}
+	if j.Job.Failure != "" {
+		out.Criteria = []domain.Criterion{{CriterionSpec: domain.CriterionSpec{Check: "its check"}, State: domain.CheckFailed, Failure: domain.CheckFailure{How: j.Job.Failure}}}
+	}
+	return domain.Result{Jobs: []domain.Job{out}}, nil
 }

@@ -36,6 +36,17 @@ func (a *App) jobOutput(args []string) error {
 		return usageErr(errors.New("job output: --finding takes the number of a finding, from 1, and --task for the task that it is of"))
 	}
 	return a.withServer(func(conn *serverConn) error {
+		if g, ok := conn.client.(GateServer); ok {
+			what, text, err := g.Output(rest[0], criterion, *task, *before, *finding)
+			if err != nil {
+				return fmt.Errorf("job output: %w", err)
+			}
+			fmt.Fprintf(os.Stderr, "floe: %s\n", what)
+			if text != "" {
+				fmt.Println(text)
+			}
+			return nil
+		}
 		from, err := conn.own()
 		if err != nil {
 			return err

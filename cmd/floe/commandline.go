@@ -9,6 +9,7 @@ import (
 
 	"github.com/thomassbooth/floe/internal/adapter/cli"
 	"github.com/thomassbooth/floe/internal/adapter/remote"
+	"github.com/thomassbooth/floe/internal/adapter/sandbox"
 	"github.com/thomassbooth/floe/internal/adapter/settings"
 	"github.com/thomassbooth/floe/internal/adapter/socket"
 )
@@ -32,7 +33,21 @@ func commandLine() *cli.App {
 		Profile:     recordProfiles,
 		Release:     release(),
 		Checks:      func() cli.Checks { return newChecks() },
+		SandboxHome: sandboxHome,
 	})
+}
+
+var _ cli.GateServer = (*remote.GateClient)(nil)
+
+// sandboxHome is where the user's fsb keeps its files for the project of a folder, if
+// anything has run in a sandbox there.
+func sandboxHome(dir string) (string, bool) {
+	program := ""
+	if path, err := settings.ConfigPath(); err == nil {
+		conf, _ := settings.ReadConfig(path)
+		program = conf.SandboxProgram
+	}
+	return sandbox.Home(program, dir)
 }
 
 // serverWent also takes in how a connection breaks before the server has greeted.

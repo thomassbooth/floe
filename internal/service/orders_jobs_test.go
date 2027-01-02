@@ -230,9 +230,11 @@ func (w *jobWorld) start(from snapshot) {
 		}
 	}
 	w.agents, w.handed, w.said = map[domain.PaneID]*jobAgent{}, map[domain.PaneID]string{}, map[domain.PaneID]*domain.EndTask{}
-	w.svc = w.floe(Options{Store: &fakeStore{loaded: from.sessions}, Jobs: &fakeJobs{loaded: from.jobs}})
+	w.svc = w.floe(Options{Store: &fakeStore{loaded: from.sessions}, Jobs: &fakeJobs{loaded: from.jobs, names: from.boxed}})
 	w.svc.persist.restore()
-	w.svc.jobs.restore(w.svc.persist.loadJobs())
+	saved, boxed := w.svc.persist.loadJobs()
+	w.svc.jobs.jobs.KeepSandboxed(boxed)
+	w.svc.jobs.restore(saved)
 	w.client = w.svc.Connect()
 	// Panes get new numbers, and the agents that come back know what they were at.
 	for _, in := range w.svc.server.Windows() {

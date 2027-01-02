@@ -56,7 +56,9 @@ func (s *Service) Run(ctx context.Context) error {
 		}
 	} else {
 		s.persist.restore()
-		s.jobs.restore(s.persist.loadJobs())
+		saved, boxed := s.persist.loadJobs()
+		s.jobs.jobs.KeepSandboxed(boxed)
+		s.jobs.restore(saved)
 	}
 	for !s.lifecycle.done() {
 		select {

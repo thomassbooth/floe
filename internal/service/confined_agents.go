@@ -486,16 +486,29 @@ func (c *Confined) endTask(r gate.EndTask) Step {
 }
 
 func (c *Confined) showTask(r gate.ShowTask) Step {
-	if r.Form != gate.NoForm {
-		return refuse(refusal(gate.NotAllowed, "floe cannot print a task from inside a sandbox yet: ask without a form"))
-	}
-	return c.later(func(s *Service) (domain.Command, error) {
+	what := func(s *Service) (domain.Command, error) {
 		t, err := s.jobs.jobs.Find(r.Task, c.pane)
 		if err != nil || !s.confined.has(c.pane, t) {
 			return nil, errTaskOutside
 		}
 		return domain.ShowTask{Name: r.Task, Wait: r.Wait, From: c.pane}, nil
-	}, c.taskReply)
+	}
+	if r.Form == gate.NoForm {
+		return c.later(what, c.taskReply)
+	}
+	return c.then(what, func(s *Service, res domain.Result, in heard.Sandbox) (gate.Reply, error) {
+		reply := c.taskReply(res, in)
+		t, ok := reply.(gate.TaskReply)
+		if !ok {
+			return reply, nil
+		}
+		if s.words == nil {
+			return nil, errNoWords
+		}
+		var err error
+		t.Text, err = s.words.Task(res, s.jobsOf(c.pane), r.Form == gate.JSON)
+		return t, err
+	})
 }
 
 func (c *Confined) taskReply(r domain.Result, in heard.Sandbox) gate.Reply {

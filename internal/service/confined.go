@@ -495,10 +495,28 @@ func (c *Confined) Begin(r gate.Request) Step {
 		return c.endTask(r)
 	case gate.ShowTask:
 		return c.showTask(r)
+	case gate.PassTask:
+		return c.reviewTask(domain.Verdict{Pass: true})
+	case gate.FailTask:
+		return c.reviewTask(domain.Verdict{Problem: r.Problem, Command: r.Command, Paths: r.Paths})
+	case gate.ListTasks:
+		return c.listTasks(r)
+	case gate.ApplyJob:
+		return c.applyJob(r)
+	case gate.ListJobs:
+		return c.listJobs(r)
+	case gate.ShowJob:
+		return c.showJob(r)
+	case gate.PauseJob:
+		return c.switchJob(r.Job, func(from domain.PaneID) domain.Command { return domain.PauseJob{Name: r.Job, From: from} })
+	case gate.ResumeJob:
+		return c.switchJob(r.Job, func(from domain.PaneID) domain.Command { return domain.ResumeJob{Name: r.Job, From: from} })
+	case gate.JobOutput:
+		return c.jobOutput(r)
+	case gate.JobProof:
+		return c.jobProof(r)
 	}
-	// Jobs start agents, checks and reviewers, for which floe has no way yet to do so in a
-	// sandbox.
-	return refuse(refusal(gate.NotAllowed, "floe cannot do that from inside a sandbox yet: run it outside"))
+	return refuse(refusal(gate.NotAllowed, "floe cannot do that from inside a sandbox: run it outside"))
 }
 
 func refusal(code gate.Code, format string, args ...any) error {

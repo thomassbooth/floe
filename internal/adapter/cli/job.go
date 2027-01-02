@@ -427,6 +427,9 @@ func (a *App) listJobs(args []string) error {
 		return err
 	}
 	return a.withServer(func(conn *serverConn) error {
+		if inside, err := conn.said("jobs", "", asJSON); inside {
+			return err
+		}
 		jobs, err := conn.jobs()
 		if err != nil {
 			return err
@@ -488,6 +491,9 @@ func (a *App) showJob(args []string) error {
 		return err
 	}
 	return a.withServer(func(conn *serverConn) error {
+		if inside, err := conn.said("job", name, asJSON); inside {
+			return err
+		}
 		from, err := conn.own()
 		if err != nil {
 			return err

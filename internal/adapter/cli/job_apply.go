@@ -26,6 +26,7 @@ func (a *App) applyJob(args []string) error {
 	flags := newFlags("job apply")
 	lead := flags.Bool("lead", false, "the agent in this window leads the job")
 	session := flags.String("session", "", "the session to open the windows in")
+	outside := flags.Bool("outside", false, "run the job outside any sandbox, in a project that has one")
 	rest, err := parseArgs(flags, args)
 	if err != nil {
 		return err
@@ -49,7 +50,13 @@ func (a *App) applyJob(args []string) error {
 		if *lead && from == 0 {
 			return usageErr(errors.New("job apply: --lead is for an agent that is to lead the job itself, and this is no floe window"))
 		}
-		cmd := domain.ApplyJob{Spec: spec, From: from, Lead: *lead, Dir: here, Env: os.Environ()}
+		if g, ok := conn.client.(GateServer); ok {
+			if *outside || *session != "" {
+				return usageErr(errors.New("job apply: a job that is applied from inside a sandbox is in that sandbox, beside the window that it is applied from, so --outside and --session cannot be"))
+			}
+			return applyInside(g, spec, source, here, *lead)
+		}
+		cmd := domain.ApplyJob{Spec: spec, From: from, Lead: *lead, Dir: here, Env: os.Environ(), Outside: *outside}
 		if *session != "" {
 			s, err := conn.session(*session)
 			if err != nil {
@@ -57,7 +64,7 @@ func (a *App) applyJob(args []string) error {
 			}
 			cmd.Session = s.ID
 		}
-		return conn.apply(cmd, source, a.opts.Checks)
+		return conn.apply(cmd, source, a.opts.Checks, a.opts.SandboxHome)
 	})
 }
 
@@ -109,7 +116,7 @@ func indented(err error) string { return "  " + strings.ReplaceAll(err.Error(), 
 
 // apply asks for the plan first, as it takes programs and folders that only this side
 // can find or make, and only for those tasks whose agents are still to be opened.
-func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() Checks) error {
+func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() Checks, home func(dir string) (string, bool)) error {
 	dry := cmd
 	dry.DryRun, dry.Env = true, nil
 	r := Request(c.client, dry)
@@ -131,6 +138,9 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() 
 	if err != nil {
 		return err
 	}
+	if err := needsOutside(cmd, plan, where, home); err != nil {
+		return err
+	}
 	if err := findPrograms(&cmd, plan, where); err != nil {
 		return err
 	}
@@ -138,20 +148,29 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() 
 	interrupted := make(chan os.Signal, 1)
 	signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(interrupted)
-	if err := try(&cmd, plan, where, checks, interrupted); err != nil {
-		return err
-	}
 	trees := worktrees{from: where}
-	if err := trees.make(&cmd, plan, interrupted); err != nil {
-		if jobs, lost := c.jobs(); lost == nil {
-			trees.undo(jobs)
+	timeout := time.After(applyTimeout)
+	if plan.Sandbox {
+		// floe runs the checks and makes the worktrees of a job in a sandbox itself, in there.
+		if len(plan.Prove) > 0 {
+			fmt.Fprintln(os.Stderr, "floe: before any work, floe runs the checks of the job's criteria in the sandbox, which takes as long as they do")
+			timeout = nil
 		}
-		return err
+	} else {
+		if err := try(&cmd, plan, where, checks, interrupted); err != nil {
+			return err
+		}
+		if err := trees.make(&cmd, plan, interrupted); err != nil {
+			if jobs, lost := c.jobs(); lost == nil {
+				trees.undo(jobs)
+			}
+			return err
+		}
 	}
 	// An interrupt is left until it is known what came of it.
 	select {
 	case r = <-c.client.Request(cmd):
-	case <-time.After(applyTimeout):
+	case <-timeout:
 		trees.tell()
 		return errors.New("job apply: the floe server did not answer, so the job may have begun: floe job list shows whether it has")
 	}
@@ -168,6 +187,9 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() 
 		return errors.New("the floe server did not say what came of the job")
 	}
 	trees.tell()
+	for _, tree := range r.Made {
+		fmt.Fprintln(os.Stderr, madeText(tree))
+	}
 	if err := source.keep(saveAs); err != nil {
 		fmt.Fprintf(os.Stderr, "floe: the job was applied, but floe could not write it down in the project: %v\n", err)
 	}
@@ -183,6 +205,18 @@ func (c *serverConn) apply(cmd domain.ApplyJob, source jobSource, checks func() 
 // findPrograms fills in how to start the agents of a plan, and names all that are not
 // to be found.
 func findPrograms(cmd *domain.ApplyJob, plan domain.JobPlan, dir string) error {
+	var reviewers []string
+	for _, t := range cmd.Spec.Tasks {
+		if len(t.Review) > 0 && (slices.Contains(plan.Added, t.Name) || slices.Contains(plan.Changed, t.Name)) {
+			reviewers = append(reviewers, t.Name)
+		}
+	}
+	return findNamed(cmd, plan.Leader, plan.Opens(), reviewers, dir)
+}
+
+// findNamed is findPrograms for the leader, and the agents and reviewers of the tasks that
+// are named.
+func findNamed(cmd *domain.ApplyJob, leader bool, opens, reviewers []string, dir string) error {
 	var missing []error
 	start := func(whose string, command []string) domain.AgentStart {
 		if _, err := exec.LookPath(command[0]); err != nil {
@@ -196,11 +230,10 @@ func findPrograms(cmd *domain.ApplyJob, plan domain.JobPlan, dir string) error {
 		}
 		return domain.AgentStart{Args: program.Args, Dir: dir}
 	}
-	if plan.Leader {
+	if leader && len(cmd.Spec.Leader) > 0 {
 		cmd.Leader = start("the leader", cmd.Spec.Leader)
 	}
 	cmd.Agents = make(map[string]domain.AgentStart)
-	opens := plan.Opens()
 	for _, t := range cmd.Spec.Tasks {
 		if slices.Contains(opens, t.Name) {
 			cmd.Agents[t.Name] = start(fmt.Sprintf("the agent of the task %q", t.Name), t.Agent)
@@ -209,7 +242,7 @@ func findPrograms(cmd *domain.ApplyJob, plan domain.JobPlan, dir string) error {
 	// floe opens these later, when it can no longer ask where a program is.
 	cmd.Reviewers = make(map[string]domain.AgentStart)
 	for _, t := range cmd.Spec.Tasks {
-		if len(t.Review) > 0 && (slices.Contains(plan.Added, t.Name) || slices.Contains(plan.Changed, t.Name)) {
+		if len(t.Review) > 0 && slices.Contains(reviewers, t.Name) {
 			cmd.Reviewers[t.Name] = start(fmt.Sprintf("the reviewer of the task %q", t.Name), t.Review)
 		}
 	}
@@ -309,11 +342,47 @@ func (w *worktrees) tell() {
 }
 
 func madeWorktree(branch string, tree worktree.Result) {
-	what := "branch " + branch
-	if tree.NewBranch {
-		what = "new " + what
+	fmt.Fprintln(os.Stderr, madeText(domain.MadeTree{Branch: branch, Path: tree.Path, NewBranch: tree.NewBranch}))
+}
+
+// needsOutside refuses to begin a job outside any sandbox in a project where programs have
+// run in one, unless the user asks for just that: what ran in there can have written the
+// job's file, and outside its agents and checks reach all that the user can.
+func needsOutside(cmd domain.ApplyJob, plan domain.JobPlan, dir string, home func(dir string) (string, bool)) error {
+	if plan.Sandbox || cmd.Outside || plan.Job != 0 || home == nil {
+		return nil
 	}
-	fmt.Fprintf(os.Stderr, "floe: made a worktree for %s in %s\n", what, tree.Path)
+	kept, ok := home(dir)
+	if !ok {
+		return nil
+	}
+	return fmt.Errorf("job apply: nothing was started. Programs have run in a sandbox in this project, which keeps its files in %s, and this job would run outside it, where its agents and checks reach all that you can. To have the job in the sandbox, put sandbox: true in its file. To run it outside all the same, read the file and add --outside", kept)
+}
+
+// applyInside applies a job from inside a sandbox, where the server runs the checks before
+// the work and makes the worktrees itself, and only the programs are looked up here.
+func applyInside(g GateServer, spec domain.JobSpec, source jobSource, here string, lead bool) error {
+	where := here
+	text, err := g.Apply(spec, here, lead, func(dir string, leader bool, agents, reviewers []string) (domain.ApplyJob, error) {
+		cmd := domain.ApplyJob{Spec: spec}
+		if dir != "" {
+			where = dir
+		}
+		if err := needsGit(spec, where, source); err != nil {
+			return cmd, err
+		}
+		return cmd, findNamed(&cmd, leader, agents, reviewers, where)
+	})
+	if err != nil {
+		return fmt.Errorf("job apply: %w", err)
+	}
+	if saveAs, err := source.saveAs(where, spec.Name); err != nil {
+		fmt.Fprintf(os.Stderr, "floe: the job was applied, but floe could not write it down in the project: %v\n", err)
+	} else if err := source.keep(saveAs); err != nil {
+		fmt.Fprintf(os.Stderr, "floe: the job was applied, but floe could not write it down in the project: %v\n", err)
+	}
+	fmt.Print(text)
+	return nil
 }
 
 // applied says in a line what became of the job.

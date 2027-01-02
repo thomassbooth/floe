@@ -441,9 +441,6 @@ func TestTasksStayInTheSandbox(t *testing.T) {
 	if got := first.allowed(gate.ShowTask{Task: "a", Wait: true}).(gate.TaskReply); got.Task.Report != "all of it" {
 		t.Errorf("its leader is shown %+v", got.Task)
 	}
-	for _, r := range []gate.Request{gate.PassTask{}, gate.FailTask{}, gate.ListTasks{}, gate.ApplyJob{}, gate.ListJobs{}, gate.ShowJob{}, gate.PauseJob{}, gate.ResumeJob{}, gate.JobOutput{}, gate.JobProof{}} {
-		first.refused(r, gate.NotAllowed)
-	}
 }
 
 func (h *harness) resumesNothing(panes ...domain.PaneID) {

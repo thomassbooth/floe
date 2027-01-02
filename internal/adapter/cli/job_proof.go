@@ -21,6 +21,17 @@ func (a *App) proveJob(args []string) error {
 		return err
 	}
 	return a.withServer(func(conn *serverConn) error {
+		if g, ok := conn.client.(GateServer); ok {
+			text, err := g.Said("proof", rest[0], false)
+			if err != nil {
+				return err
+			}
+			if *markdown {
+				text = fenced(text)
+			}
+			_, err = io.WriteString(os.Stdout, text)
+			return err
+		}
 		from, err := conn.own()
 		if err != nil {
 			return err

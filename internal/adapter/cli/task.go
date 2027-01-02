@@ -2,7 +2,6 @@ package cli
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -602,11 +601,7 @@ func (c *serverConn) jobs() ([]domain.Job, error) {
 	return r.Jobs, r.Err
 }
 
-func printJSON(v any) error {
-	enc := json.NewEncoder(os.Stdout)
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
-}
+func printJSON(v any) error { return writeJSON(os.Stdout, v) }
 
 func (a *App) listTasks(args []string) error {
 	asJSON, err := listFlags("task list", args)
@@ -614,6 +609,9 @@ func (a *App) listTasks(args []string) error {
 		return err
 	}
 	return a.withServer(func(conn *serverConn) error {
+		if inside, err := conn.said("tasks", "", asJSON); inside {
+			return err
+		}
 		jobs, err := conn.jobs()
 		if err != nil {
 			return err
@@ -676,6 +674,9 @@ func (a *App) showTask(args []string) error {
 		return err
 	}
 	return a.withServer(func(conn *serverConn) error {
+		if inside, err := conn.said("task", name, asJSON); inside {
+			return err
+		}
 		from, err := conn.own()
 		if err != nil {
 			return err
@@ -702,23 +703,14 @@ func showFlags(command, what string, args []string) (name string, asJSON bool, e
 }
 
 func (c *serverConn) printTask(r domain.Result, asJSON bool, toJSON func(jobTask, []jobTask) taskJSON) error {
-	task, err := oneTask(r)
-	if err != nil {
+	if _, err := oneTask(r); err != nil {
 		return err
 	}
 	jobs, err := c.jobs()
 	if err != nil {
 		return err
 	}
-	t, all := jobTask{Task: task, scope: domain.ScopeIn(task, jobs)}, tasksOf(jobs)
-	if len(r.Jobs) == 1 {
-		t.job = r.Jobs[0]
-	}
-	if asJSON {
-		return printJSON(toJSON(t, all))
-	}
-	fmt.Print(taskText(t, strings.Join(namesBefore(t, all), ", "), time.Now()))
-	return nil
+	return writeTask(os.Stdout, r, jobs, asJSON, toJSON)
 }
 
 func taskText(t jobTask, after string, now time.Time) string {

@@ -17,6 +17,7 @@ import (
 	"github.com/thomassbooth/floe/internal/adapter/handover"
 	"github.com/thomassbooth/floe/internal/adapter/process"
 	"github.com/thomassbooth/floe/internal/adapter/remote"
+	"github.com/thomassbooth/floe/internal/adapter/sandbox"
 	"github.com/thomassbooth/floe/internal/adapter/settings"
 	"github.com/thomassbooth/floe/internal/adapter/socket"
 	"github.com/thomassbooth/floe/internal/adapter/store"
@@ -164,6 +165,7 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 		MaxChecks: maxChecks(),
 		Worktrees: trees,
 		Sandbox:   boxes.runs,
+		Words:     cli.Words{},
 		StartedIn: startedIn,
 	}
 	if sessions != nil {
@@ -357,7 +359,8 @@ func newTrees() *worktree.Git {
 func newChecks() *check.Runner {
 	opts := check.Options{
 		// They are in no window, whose agent they could pass for.
-		Unset: append(terminal.PaneOnly(), insideEnv, binEnv, gateEnv, cli.PaneEnv),
+		// Nor does a check in a sandbox get options for it that are not the user's own file.
+		Unset: append(terminal.PaneOnly(), insideEnv, binEnv, gateEnv, cli.PaneEnv, sandbox.OptionsEnv),
 		Limit: domain.MaxCheckTime,
 	}
 	// Without a place for it, what checks print is not kept, and they run all the same.

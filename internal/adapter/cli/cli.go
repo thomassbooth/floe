@@ -38,6 +38,17 @@ type GateServer interface {
 	Own() (domain.PaneID, error)
 	// Unread says why Grid last had nothing of a window, or nil if that has closed.
 	Unread(pane domain.PaneID) error
+	// Said returns what floe prints of "jobs" or "tasks", of the "job" or "task" called
+	// name, or as the "proof" of that job, with or without --json. Inside a sandbox the
+	// server says that, and no more of jobs and tasks.
+	Said(what, name string, asJSON bool) (string, error)
+	// Output returns which run of a check of a job is meant and how it went, and what it
+	// printed.
+	Output(job, criterion, task string, before bool, finding int) (what, text string, err error)
+	// Apply applies a job whose agents, checks and worktrees the server sees to itself, and
+	// returns what floe job apply prints of it. programs finds those that the plan names.
+	// dir is the folder of a job that there is already, or "".
+	Apply(spec domain.JobSpec, dir string, lead bool, programs func(dir string, leader bool, agents, reviewers []string) (domain.ApplyJob, error)) (string, error)
 }
 
 // Keybinds are the key bindings in effect and the file that sets them.
@@ -79,6 +90,9 @@ type Options struct {
 	// Checks returns what runs the checks of a job before its work begins, as the
 	// server runs them once it is done.
 	Checks func() Checks
+	// SandboxHome returns where the sandbox keeps its files for the project of a folder, if
+	// anything has run in a sandbox there. Without it nothing is said of that.
+	SandboxHome func(dir string) (string, bool)
 	// Guests returns what of fsb's own options lets a sandbox that the user starts by hand
 	// in a window reach floe. Without it nothing is said or changed of them.
 	Guests func() (GuestOptions, error)
