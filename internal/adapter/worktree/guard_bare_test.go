@@ -146,6 +146,34 @@ func TestGitForASandboxFetchesNothingThatIsMissing(t *testing.T) {
 	}
 }
 
+// Nor does the git that compares a reviewer's checkout in a sandbox with an earlier commit.
+func TestAReviewersCheckoutInASandboxFetchesNothingThatIsMissing(t *testing.T) {
+	t.Parallel()
+	dir, base := project(t)
+	write(t, dir, "Makefile", "all: more\n")
+	commit(t, dir, "more")
+	fetched := filepath.Join(t.TempDir(), "fetched")
+	for _, kv := range [][2]string{
+		{"core.repositoryformatversion", "1"}, {"extensions.partialClone", "origin"}, {"remote.origin.url", dir},
+		{"remote.origin.promisor", "true"}, {"remote.origin.uploadpack", "touch '" + fetched + "'; false"},
+	} {
+		run(t, dir, "config", kv[0], kv[1])
+	}
+	tree := run(t, dir, "rev-parse", base+"^{tree}")
+	if err := os.Remove(filepath.Join(dir, ".git", "objects", tree[:2], tree[2:])); err != nil {
+		t.Fatal(err)
+	}
+	g := NewGit(t.TempDir())
+	defer g.Close()
+	g.Start(domain.TreeRequest{ID: 1, Kind: domain.TreeScratch, Dir: dir, Repo: dir, Since: base, Sandbox: true})
+	if got := take(t, g); got.Err == "" {
+		t.Errorf("it told what changed since a commit whose files are missing: %+v", got)
+	}
+	if ran(fetched) {
+		t.Error("git went to fetch what was missing, with the program of the repository's config")
+	}
+}
+
 // floe tries once whether the git that is installed goes by what keeps it from all that, and
 // runs it on no folder of a sandbox if not: an older git takes the settings and ignores them.
 func TestAGitThatIsTooOldIsNotRunForASandbox(t *testing.T) {
