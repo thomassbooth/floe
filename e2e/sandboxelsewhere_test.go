@@ -57,7 +57,6 @@ func TestNoFolderOfASandboxLeadsAJobIntoAnotherProject(t *testing.T) {
 	job := `printf 'job: %s\nsandbox: true\ngoal: x\ntasks:\n  one:\n    agent: /bin/sh\n    prompt: do it\n    worktree: side\n' > %s/job.yaml`
 	target := b.open()
 	for name, how := range map[string]string{
-		"file":      "echo 'gitdir: " + other + "/.git' > file/.git",
 		"commondir": "mkdir commondir/.git; echo 'ref: refs/heads/main' > commondir/.git/HEAD; echo " + other + "/.git > commondir/.git/commondir",
 		"link":      "ln -s " + other + "/.git link/.git",
 		"inside":    "echo 'gitdir: " + other + "/.git' > inside/.git",
