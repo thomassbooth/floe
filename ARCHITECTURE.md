@@ -81,6 +81,7 @@ flowchart TB
         release["<b>release</b><br/>downloads of floe"]
         hooks["<b>hooks</b>"]
         worktree["<b>worktree</b><br/>git worktrees, and<br/>what changed in them"]
+        sandbox["<b>sandbox</b><br/>fsb, and the runs<br/>of it that are up"]
         jobfile["<b>jobfile</b><br/>jobs written<br/>as YAML"]
         check["<b>check</b><br/>the checks of<br/>tasks and jobs"]
         handover["<b>handover</b><br/>a newer floe in<br/>the server's place"]
@@ -112,7 +113,7 @@ flowchart TB
     end
 
     cmd --> ui & cli & remote & service & domain & queue & stage
-    cmd --> terminal & store & settings & socket & machines & ssh & release & opener & check & handover & worktree & process & profile
+    cmd --> terminal & store & settings & socket & machines & ssh & release & opener & check & handover & worktree & sandbox & process & profile
     cli --> hooks & worktree & jobfile & process & script & observe & input & domain & harness & observed & agent & stage
     ui --> input & theme & domain & stage & heard
     remote --> protocol & queue & domain & stage & heard
@@ -124,6 +125,7 @@ flowchart TB
     jobfile --> domain
     check --> domain & process & observed & queue & heard
     worktree --> domain & queue
+    sandbox --> domain
     hooks --> domain & harness & atomicfile & observed & agent
     settings --> atomicfile & input & theme
     process --> observed & queue
@@ -143,7 +145,7 @@ flowchart TB
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
     class service,agentscreen,harness,domain,agent,lifecycle,observed,heard coreStyle
     class ui,cli,remote inStyle
-    class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,jobfile,check,handover,process,profile outStyle
+    class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,sandbox,jobfile,check,handover,process,profile outStyle
     class protocol,input,script,observe,gate,theme,queue,stage,atomicfile helperStyle
 ```
 
@@ -158,7 +160,7 @@ flowchart TB
 | Harnesses | `harness` | The coding agents floe knows by name: what people call them and how to recognise their programs |
 | Agent screens | `agentscreen` | Which agent a program is, what its screen and title say it is doing, what its dialogs ask and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
-| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `jobfile`, `check`, `handover`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees and what tasks changed in them, job files, the checks of tasks and jobs, replacing the server by a newer one, when processes end, profiles |
+| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `sandbox`, `jobfile`, `check`, `handover`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees and what tasks changed in them, job files, the checks of tasks and jobs, replacing the server by a newer one, when processes end, profiles |
 | Helpers | `protocol`, `input`, `script`, `observe`, `gate`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
@@ -343,7 +345,7 @@ The way of a request:
   that programs are given has its links followed, as sandboxes go by the real one.
 - **The connection** (`adapter/remote/gates.go`, `gate_conn.go`). It holds to the limits, and
   a panic ends that connection alone.
-- **Who it is.** The pane is the gate's. The process is what the system says of the other end of the
+- **Who it is.** The gate says which run of a sandbox, and within it the pane is worked out as below. The process is what the system says of the other end of the
   socket, and `cli.SpeakerOf` finds the agent among those above it, but never looks past the server.
 - **What it may do** (`service.Confined`). A window is *born* in a sandbox if floe started its program in one.
   Any other that speaks by its gate is a *guest*: a sandbox started by hand, with the user's shell below it, in
@@ -373,15 +375,54 @@ The way of a request:
   requests do not do alone: one in a sandbox could make up agents until every window waits. `Lifecycle.Bound` has only
   so many agents, calls and questions go on at once in its window, `Lifecycle.Trim` forgets those that ended first, and long texts are cut. None of
   these limits holds for an agent outside.
-- **Starting programs** is behind the port `service.Sandbox`, which says how a program is started in the
-  sandbox of a group. Without one, windows cannot be opened from inside.
+- **Starting programs** is behind the port `service.Sandbox`, which says whether a program can be started in the
+  sandbox of a group. Without one, windows cannot be opened from inside. See [Windows in a sandbox](#windows-in-a-sandbox).
 
 `remote.GateClient` is the other end: a `cli.Server` that puts floe's commands in the words of the gate. So
 the commands are the same inside, and `App.Run` refuses those that a sandbox has no use for before they
 could, say, start a second server in there. Each side has its own half of the translation, as neither takes the
 other's word for what it means, and `property_confined_test.go` holds the two together.
 
-A gate begins with the program of its window (`Options.PaneOpens` of `terminal.Host`) and ends with it.
+A gate begins with the program of its window (`Options.PaneOpens` of `terminal.Host`) and ends with it, unless it
+is the gate of a run, which ends with the run's last window.
+
+### Windows in a sandbox
+
+A window is started in a sandbox by `--sandbox`, by `ctrl+b` `S`, by the setting `sandbox`
+(`domain.Sandboxing.Wanted`), or because it is opened from inside one. The service only marks the program
+(`domain.Program.Sandbox`, and `Join` with the group for one opened from inside) and the window
+(`Window.Sandbox`, which is saved). It asks the port `Sandbox` no more than whether there is an fsb (`Ready`, which
+never waits) and whether a folder is of the caller's project (`Inside`), off the actor.
+
+- **The command line** is made where the pane starts, by `Options.Sandbox` of `terminal.Host`, which `cmd/floe`
+  gives `sandbox.Runs.Start`. It is always `fsb --own-terminal ... -- PROGRAM`, run as the first program of the
+  pane's terminal and never by a shell: `--name`, `--socket` with the gate, `--env` for the variables that floe
+  sets, and `--read` for floe's own binary, a file with its links followed and never a folder, as a folder of
+  floe's could have a socket in it. The program gets no `FLOE`, so the server's own socket has no name inside.
+  If fsb is missing or lacks an option, `Start` fails with what to install, and the host starts nothing:
+  `TestAProgramForASandboxDoesNotStartWithoutOne`.
+- **A run** (`sandbox.run`) is one sandbox with the windows in it. The folder says which: fsb is asked with
+  `--dry-run` for the home of the folder's project, and a window in a project whose run is up joins it with
+  `--join`, once the run's socket is there. A run's sockets are fixed when it starts, so it has one gate, that of
+  the window that began it, and the pane of that window is the run's *group*. `Runs` tells the service of a pane's
+  run (`Service.Sandboxed`) before fsb starts, so that it is known before anything inside can ask.
+- **Who speaks at a run's gate** is one of its windows (`confinedService.speaker`): the one that the peer's process is
+  found in (`terminal.Host.PaneOf`, by the processes above it, which macOS shows), else the one that it names with
+  `from_window`, else the one that began the run. None counts unless it is of that run. The line is the run, as all
+  in one run can reach each other inside the sandbox anyway.
+- **A sandbox started by hand** is not a run of floe's. What it opens is a new run with that window's gate, in the
+  project that the window's shell is really in (`Host.ProcessDir`, not what a program printed), started in the
+  project's root so that a folder swapped for a link leads nowhere. Its window gets the gate in `FSB_OPTIONS`
+  only once `~/.fsb/options` allows it (`sandbox.Guests`), as fsb does not start at all with an option that is
+  not allowed.
+- **Inside the pane** fsb is the first process and the program is another, which fsb puts in front of the
+  terminal in a process group of its own. The pane takes that for its shell or program (`pane.own`), so `floe run`,
+  the working folder and the prompt work as outside. What such a pane copies is dropped unless the setting allows it.
+- **When it ends.** Closing the window ends fsb as it ends any first process, and fsb ends what it started.
+  After a restart the window is started through fsb again (`SavedWindow.Sandboxed`), and after an upgrade the runs
+  are taken over with their names (`HeldConfined.Run`, `Runs.Adopt`), their projects asked for again (`Runs.Learn`).
+- **The marks** (`domain.SandboxMark`, `ui/sandboxmark.go`) are worked out by the server and drawn by the client
+  where no text of a window comes: before the number on the frame, at the end of the line in the sidebar.
 
 Two of the tests fill every request by reflection: each has to survive the way there, and each of
 its texts and lists has to be refused once it is over a limit. A new field without a limit

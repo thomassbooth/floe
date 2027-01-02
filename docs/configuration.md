@@ -76,12 +76,47 @@ not-agents copilot
 | `fps` | how many times a second, at most, the screen is drawn: `1` to `120` | `60` |
 | `not-agents` | names of programs, without their directory, never to take for coding agents, even if `agents` has them | none |
 | `notify` | `on` or `off`: ask your terminal for a desktop notification when an agent needs you | `on` |
+| `sandbox` | which new windows start in a [sandbox](#sandboxes): `off` for none, `agents` for those of `floe agent start` and of jobs' agents that floe opens with it, `all` for every window | `off` |
+| `sandbox-clipboard` | `on` or `off`: let programs in a sandbox set your clipboard | `off` |
+| `sandbox-gate` | `on` or `off`: let an `fsb` that you start by hand in a window reach that window of floe | `on` |
+| `sandbox-program` | the absolute path of `fsb`, if it is not the one on your `PATH` | `fsb` on the `PATH` |
 | `sidebar` | `on` or `off`: while any session has agents, list them and their subagents on the left, in terminals at least 100 columns wide | `on` |
 
 Changes apply as soon as you save, as with `keybinds.conf`. If a line is
 wrong, floe says which in the status bar and keeps the settings it had, or
 the defaults when floe starts, until it is fixed. A theme picked in one
 terminal shows up in every other one attached.
+
+## Sandboxes
+
+floe can start the program of a window in a sandbox of [fsb](https://github.com/thomassbooth/fsb), which has to be
+installed: the program then sees its project and little else of your machine, and of floe only
+the one window it is in and those it opens. Without `fsb`, or with one that is too old, such a window does not
+open and floe says what to install. It never opens the window without a sandbox instead.
+
+- `ctrl+b` `S`, and `--sandbox` on `floe new-window`, `split-right`, `split-down` and `agent start`, start one
+  window in a sandbox. `--no-sandbox` starts one outside, whatever `sandbox` says.
+- The folder says which sandbox: windows in one project share it, as fsb's own `--join` does, and so do
+  the windows that a program in a sandbox opens with floe's commands. Those open in the background, in the
+  same sandbox, and cannot be opened outside of it.
+- A window shows which it is before its number, in the sidebar at the end of the agent's line, and in the
+  answer overlay:
+
+  | Mark | The window |
+  |---|---|
+  | `▣` | was started in a sandbox by floe, so nothing in it ran outside of one |
+  | `▢` | has a sandbox that you started by hand in its shell, which is still yours once it ends |
+  | `!` | has an agent in no sandbox, though `sandbox` asks for one |
+
+  floe draws them itself, where no name or title of a window comes.
+- A sandboxed window comes back in a sandbox when floe restarts, with its conversation if it had an agent.
+- Programs in a sandbox do not set your clipboard unless `sandbox-clipboard` is `on`: what is copied is pasted
+  somewhere later, such as into a shell outside.
+- For an `fsb` that you type yourself, floe puts the window's gate in `FSB_OPTIONS`, once `~/.fsb/options`
+  allows that. `floe agent install NAME --sandbox` adds the lines, and `floe agent status` says which are
+  missing. Until then `fsb` works in a window as it does anywhere, without floe.
+
+What a program in a sandbox can ask of floe, and what it cannot, is in [gate.md](gate.md).
 
 ## Custom themes
 

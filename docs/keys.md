@@ -10,6 +10,7 @@ until you do. Press `ctrl+b` twice to send `ctrl+b` itself to the program in the
 | Keys | Action |
 |---|---|
 | `c` | New window, centered, half the size of the space for windows |
+| `S` | New window as with `c`, with its shell in a [sandbox](configuration.md#sandboxes) |
 | `\|` or `%` | Split the focused window, new window on the right |
 | `-` or `"` | Split the focused window, new window below |
 | `h` `j` `k` `l` or arrows | Move focus to the window in that direction |

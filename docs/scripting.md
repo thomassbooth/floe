@@ -36,6 +36,10 @@ current directory; `--name NAME`; `--no-focus`, which opens the window
 behind the focused one so whoever is typing there carries on; and `--json`
 to describe the window as JSON instead of printing its target. They run
 COMMAND instead of a shell if given, and the window closes when it exits.
+`--sandbox` starts the shell or COMMAND in a [sandbox](configuration.md#sandboxes), and fails
+if there is no `fsb` to start it with. `--no-sandbox` starts it outside of one, whatever the
+setting `sandbox` says. From inside a sandbox every window opens in that sandbox, and
+`--no-sandbox` is refused.
 
 A window that opens with `--no-focus`, or moves, leaves the page on screen as it is, and
 `focus-window` goes to the page of its window. `agent list --all --json` lists every window
@@ -107,7 +111,9 @@ shell is at its prompt, so the shell never runs it as a command.
 
 With `--json`, `list` and `events` also say where each agent works and what
 it has started: `dir`, its directory's absolute path, `branch`, its git
-branch, `description`, what it says it is doing, and `subagents`, oldest
+branch, `sandbox`, which is `sandboxed` in a window that floe started in a [sandbox](configuration.md#sandboxes),
+`guest` with one that was started by hand and `bare` for an agent in none though the setting asks for one,
+`description`, what it says it is doing, and `subagents`, oldest
 first, those running and those that finished in the last minute. Each has a
 `state` and `since`, and where known an `id`, `kind`, `description` and the
 `message` it is blocked on. An agent whose last turn failed has the `status`
