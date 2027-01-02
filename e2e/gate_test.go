@@ -40,7 +40,7 @@ func TestAnAgentInASandboxReachesFloeByItsGate(t *testing.T) {
 		t.Errorf("they say %q", out)
 	}
 	tm.waitUntil("the description", func(string) bool {
-		return strings.Contains(tm.mustFloe("agent", "list", "--json"), "Fixing the login")
+		return strings.Contains(tm.mustFloe("agent", "list", "--json", "--sandbox-text"), "Fixing the login")
 	})
 	tm.waitFor(" 1 login ")
 	hook(`{"session_id":"s1","hook_event_name":"Stop","background_tasks":[]}`)
@@ -273,12 +273,12 @@ func TestAGateDoesNotReadFoldersOutsideForTheSandbox(t *testing.T) {
 	i.ask(wire.Observe{Agent: "claude", Dir: private, Events: []wire.Event{{What: wire.Began, Conversation: "c1"}, {What: wire.PromptTaken, Conversation: "c1"}}})
 	list := ""
 	tm.waitUntil("floe to have looked where the agent works", func(string) bool {
-		list = tm.mustFloe("agent", "list", "--json")
+		list = tm.mustFloe("agent", "list", "--json", "--sandbox-text")
 		return strings.Contains(list, `"dir"`)
 	})
 	tm.staysFor(time.Second, "the branch to stay unread", func() bool {
 		told := fmt.Sprintf("%+v", i.ask(wire.ListWindows{}))
-		list = tm.mustFloe("agent", "list", "--json")
+		list = tm.mustFloe("agent", "list", "--json", "--sandbox-text")
 		return !strings.Contains(told+list+tm.screen(), "secret-merger")
 	})
 }

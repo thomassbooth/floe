@@ -109,6 +109,12 @@ blocked, so it never answers a question by mistake, or `quiet`, as it may be
 asking one, and when the window's
 shell is at its prompt, so the shell never runs it as a command.
 
+Where a window is in a [sandbox](configuration.md#sandboxes), `list` has a column `SANDBOX`. What an agent in one
+says can be written by hostile code, so floe does not tell it to an agent outside that runs `list` or `events`: the name,
+message, description, directory, branch, question and subagents' words are left out, a note on stderr says so, and in
+`--json` that entry has `text_left_out`. `--sandbox-text` shows them all the same. At your own prompt you always see
+them. This keeps such text out of an agent's way and is no lock: `floe agent read` shows the screen of any window.
+
 With `--json`, `list` and `events` also say where each agent works and what
 it has started: `dir`, its directory's absolute path, `branch`, its git
 branch, `sandbox`, which is `sandboxed` in a window that floe started in a [sandbox](configuration.md#sandboxes),
