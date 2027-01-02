@@ -215,6 +215,16 @@ that a config names: floe writes the worktree and a new branch itself, and only 
 branches as `reftable` gets no worktree for a sandbox. A worktree is so checked out as git holds the files, in full also where you have a sparse checkout: what
 Git LFS keeps is a pointer there. This needs git 2.45 or later. With an older one floe does not run git there, and says so.
 
+Which repository that is floe does not find out from the folder. It asks fsb, with `fsb --dry-run`, and works only in
+the repository that fsb reports for the root of the project: a `.git` file, a link or a `commondir` in a folder can be
+the work of what ran in a sandbox, and lead to another repository of yours. So a job in a sandbox gets a worktree, a
+branch or a reviewer's checkout only if the folder that you apply it in is the root of its project and fsb takes that
+for a repository of its own. In a folder below the root, in one that fsb takes for a plain folder, and in a repository
+that lies in another, a submodule included, floe refuses and says why: apply the job at the root of its project, or
+leave out `worktree` and `review`. In the repository itself floe writes through no link, be it in the place of its
+worktrees, its branches or a folder of them. Nor does it look into a submodule that an agent fetches in its worktree,
+or into a repository that it makes there and commits as one: the files in it count as work that is not committed.
+
 ### When floe restarts
 
 This is for when the server ends, and the agents with it. When [a newer floe takes its

@@ -1395,9 +1395,11 @@ actor it goes through the agents that something may have to be decided about, ea
   `adapter/worktree` is set to watch no files through a program, to take a repository inside for a folder that it does
   not look into (`diff.ignoreSubmodules`, `submodule.recurse`), and, where the server runs it, to run no hook, as floe
   lists a submodule by running git in it. `worktree.EnsureGuarded` is how a worktree is made for a repository that a
-  sandbox works in: from the root of a checkout only, with no hook and nothing of git's from the environment, and
-  only where floe keeps worktrees, as the sandbox can write the repository's list of them. Git still obeys that
-  repository's own config there, a filter for one, so it is for a repository whose config the sandbox cannot change.
+  sandbox works in. Which repository a folder is of, the adapter does not find out there: `cmd/floe` hands it
+  `sandbox.RepositoryOf` as its `worktree.Ask`, which goes by the lines `root`, `project` and `write` of `fsb --dry-run`,
+  and `held` in `guard.go` is the one way from a request for a sandbox to the folders that git runs with
+  (`GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`) and that `plant.go` writes in, through no link. No git writes there:
+  see `own` and `plant.go` for how files, a branch and a worktree come to be.
   The branch that a window shows is read from `HEAD` by floe itself (`terminal/git.go`), with no git at all.
 - A task may merge the work that it builds on. When floe finds a task done after a listing, it keeps the commit that
   its branch was at (`Task.Tip`, from `TreeResult.Head`), which no agent can make up. For that, a task that is held to

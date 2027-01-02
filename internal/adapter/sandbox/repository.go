@@ -2,7 +2,6 @@ package sandbox
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,7 +26,7 @@ const whatToDo = "Apply the job at the root of its project, or leave out worktre
 // the project's .git only where fsb has found it to be a repository that leads nowhere else.
 // So this goes by the lines root, project, home and write, and refuses all that does not fit:
 // a folder below the root, one that fsb takes for a plain folder, and a repository that lies
-// in another project, where a sandbox can have made it.
+// in another.
 func RepositoryOf(program, dir string) (Repository, error) {
 	fsb, err := locate(program)
 	if err != nil {
@@ -65,13 +64,14 @@ func RepositoryOf(program, dir string) (Repository, error) {
 		}
 		r.GitDir = own[0]
 	}
-	// A repository in a folder of another project can be the work of a sandbox there.
+	// fsb takes a repository inside another for a project of its own. It is the outer one
+	// that floe works in, so a nested repository and a submodule get nothing.
 	for above := filepath.Dir(l.main); ; {
 		o, err := layoutOf(fsb, above)
 		next := filepath.Dir(above)
 		if err == nil && inFolder(o.root, l.main) {
-			if _, ran := os.Stat(o.home); ran == nil || slices.Contains(o.writes, filepath.Join(o.main, ".git")) {
-				return refuse(fmt.Sprintf("it lies in the project %s, in which a sandbox can have made it", o.root))
+			if slices.Contains(o.writes, filepath.Join(o.main, ".git")) {
+				return refuse(fmt.Sprintf("it lies in the repository in %s, and floe works only in the one at the root of a project", o.root))
 			}
 			next = filepath.Dir(o.root)
 		}

@@ -99,6 +99,10 @@ What it can do to you through the screen is limited too:
   a filter runs in turn, such as a script of the project, is not kept, so your git can run what an agent changed.
   The git that floe runs for a [job in a sandbox](jobs.md#jobs-in-a-sandbox) runs no hook, filter or merge driver,
   and goes into no repository that an agent made inside.
+- **A job in a sandbox gets worktrees only at the root of a project that is a repository.** floe asks fsb which
+  folder that is and whether it is a repository of its own, and goes by nothing that it finds in the folder. In a
+  folder below the root, a plain folder, a repository inside another or a submodule, a job with `worktree` or
+  `review` is refused: apply it at the root of its project, or leave those out.
 - **With `sandbox agents`, an agent that you type yourself is not in one.** Its window shows `!`.
 
 ## What stays true
