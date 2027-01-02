@@ -15,7 +15,6 @@ const (
 	maxText = 256 << 10
 
 	maxArgs      = 1000
-	maxKeys      = 5000
 	maxLines     = 1000
 	maxEvents    = 100
 	maxChildren  = 1000
@@ -29,6 +28,15 @@ const (
 	maxDecisions = 40
 	// maxNumber bounds every other number.
 	maxNumber = 1 << 31
+)
+
+// Limits on one SendKeys, all of which floe types at once. Before each enter it has a look at
+// the shell, which takes a while.
+const (
+	// MaxKeys is how many keys it has, each character of a text being one.
+	MaxKeys = 1000
+	// MaxPresses is how many of them are keys by name or line breaks.
+	MaxPresses = 10
 )
 
 // checker keeps the first thing that is wrong with a request.

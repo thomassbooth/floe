@@ -472,11 +472,14 @@ func (s *jobService) news() (jobs []domain.Job, changed bool) {
 }
 
 func cutShort(s string) string {
-	if len(s) <= maxTaskText {
-		return s
-	}
-	if r := []rune(s); len(r) > maxTaskText {
-		return string(r[:maxTaskText-1]) + "…"
+	n, last := 0, 0
+	for i := range s {
+		switch n++; n {
+		case maxTaskText:
+			last = i
+		case maxTaskText + 1:
+			return s[:last] + "…"
+		}
 	}
 	return s
 }

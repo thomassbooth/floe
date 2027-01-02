@@ -86,7 +86,8 @@ the window that it comes from. Fields in *italics* can be left out.
 | `send_keys` | *`window`*, `keys`: each is `{"text":"..."}` to type or `{"key":"ctrl+c"}` to press | `done` |
 | `read_window` | *`window`*, and for the screen *`since`*: the `seq` of a reply, to have the next once the window shows something else. For lines from before: *`from`*: the number of the first, *`lines`*: how many at most, up to 1000 | `screen` |
 
-A window opened from a sandbox is in the sandbox, and never takes focus: there is no field for
+A window opened from a sandbox is in the sandbox, and never takes focus. Where nothing has focus, as
+all windows of the page are minimized, it opens minimized too. There is no field for
 that, nor a request to focus one. There is none for its environment either. That would reach
 the program that starts the sandbox, which is outside of it. To set a variable, run
 `/usr/bin/env NAME=VALUE PROGRAM`.
@@ -269,7 +270,7 @@ begins. Whatever is over another is refused.
 | A name or an ID | 256 bytes |
 | A path | 4096 bytes |
 | Arguments of a program | 1000 |
-| Keys in a `send_keys` | 5000 |
+| Keys in a `send_keys`, each character of a text being one | 1000, of which 10 can be keys by name or line breaks |
 | Events in an `observe`, subagents in one | 100, 1000 |
 | Items of a question, options of one, parts of a call or an item | 50, 100, 1000 |
 | Tasks of a job, tasks that one comes after | 200 |
@@ -295,6 +296,9 @@ The server has limits of its own, for each window's gate:
 | Agents, subagents, tool calls and questions of one window that go on at once | 256 together. What begins beyond that is not shown |
 | Agents of one window that are over and can be taken up again | 200 |
 | What is kept of each text in an event | 4000 bytes, and all that an agent `said` at the end of a turn |
+| A call, or a question, that can be answered from outside its window | 16,000 bytes of text in all, 10 items, and 200 parts and options. A longer one is left out, and has to be answered in its window |
+| Prompts and questions that an agent in a sandbox has yet to deal with | 64. One more is refused with `too_many` |
+| Tasks given in one sandbox that are not over | 64. One more is refused with `too_many` |
 | How long a reply can wait to be read | 10 seconds, after which the connection ends |
 | Windows that one sandbox has open | 32 |
 

@@ -187,6 +187,23 @@ func fromGateAnswers(answers []gate.Answer) []domain.Answer {
 }
 
 // toGateKeys puts letters that follow one another in one text.
+// inRequests splits keys into as many at a time as one request can have.
+func inRequests(keys []domain.Key) [][]domain.Key {
+	var out [][]domain.Key
+	from, presses := 0, 0
+	for i, k := range keys {
+		press := 0
+		if k.Text == "" || k.Mod != 0 {
+			press = 1
+		}
+		if i-from == gate.MaxKeys || presses+press > gate.MaxPresses {
+			out, from, presses = append(out, keys[from:i]), i, 0
+		}
+		presses += press
+	}
+	return append(out, keys[from:])
+}
+
 func toGateKeys(keys []domain.Key) []gate.Key {
 	var out []gate.Key
 	for _, k := range keys {

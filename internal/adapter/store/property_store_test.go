@@ -141,7 +141,7 @@ func asSaved(j domain.Job) domain.Job {
 			// Its window has closed, and its number may be another's by now.
 			return domain.Party{Name: p.Name}
 		}
-		p.Pane = 0
+		p.Pane, p.Left = 0, 0 // no sandbox outlives a restart
 		return p
 	}
 	reviews := func(r domain.Reviews) domain.Reviews {
@@ -209,7 +209,7 @@ func windowAsSaved(p domain.Party) domain.Party {
 	if p.Pane == 0 {
 		return domain.Party{}
 	}
-	p.Pane = 0
+	p.Pane, p.Left = 0, 0
 	return p
 }
 

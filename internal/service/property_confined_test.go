@@ -205,7 +205,7 @@ func TestPropertyWhatAnAgentSaysMeansTheSameByAGate(t *testing.T) {
 		if !ok || result.Err != nil || !result.RunByAnother {
 			t.Fatalf("seed %d: it arrives as %T, with %+v, and was\n%s", seed, r, result, plain(want))
 		}
-		if got := observeCommand(o, here, time.Time{}); !reflect.DeepEqual(got, want) {
+		if got := observeCommand(o, here); !reflect.DeepEqual(got, want) {
 			t.Fatalf("seed %d: it arrives as\n%s\nand was\n%s", seed, plain(got), plain(want))
 		}
 	}

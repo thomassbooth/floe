@@ -100,8 +100,20 @@ func (s *Service) notePrompt(client domain.ClientID, pane domain.PaneID, p typed
 	return follow
 }
 
+// promptsOpen is how many prompts of a pane are yet to be typed or dealt with.
+func (s *Service) promptsOpen(pane domain.PaneID) int {
+	n := len(s.prompts.held[pane])
+	if l := s.promptTurns.logs[s.agents.lead(pane)]; l != nil {
+		n += len(l.typed)
+	}
+	return n
+}
+
 // noteEntered keeps that the user typed into an agent, which may not tell of it.
 func (s *Service) noteEntered(pane domain.PaneID) {
+	if s.confined.source(pane) != heard.Nowhere && s.promptsOpen(pane) >= maxConfinedPrompts {
+		return // others in the sandbox can type there too
+	}
 	if lead := s.agents.lead(pane); lead != "" {
 		s.notePrompt(0, pane, typedPrompt{at: s.agentClock.Now(), byUser: true}, false)
 	}

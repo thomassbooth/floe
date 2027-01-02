@@ -2,7 +2,6 @@ package service
 
 import (
 	"strings"
-	"time"
 
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
@@ -35,19 +34,16 @@ func keysOf(keys []gate.Key) ([]domain.Key, error) {
 	return out, nil
 }
 
-// observeCommand leaves out what only floe can know: the window, and with who the process.
-func observeCommand(r gate.Observe, who observed.Origin, now time.Time) domain.ObserveAgent {
+// observeCommand leaves out what only floe can know: the window, and with who the process. A
+// time that is not said is left for the actor.
+func observeCommand(r gate.Observe, who observed.Origin) domain.ObserveAgent {
 	out := domain.ObserveAgent{Dir: r.Dir, Call: callOf(r.Call), Question: fromQuestion(r.Question)}
 	for _, e := range r.Events {
-		at := e.At
-		if at.IsZero() {
-			at = now
-		}
 		by := observed.Origin{
 			Harness: r.Agent, Process: who.Process, Outer: who.Outer,
 			Conversation: e.Conversation, Child: e.Child, Parent: e.Parent,
 		}
-		out.Observations = append(out.Observations, observed.Observation{Who: by, At: at, Turn: e.Turn, What: claimOf(e)})
+		out.Observations = append(out.Observations, observed.Observation{Who: by, At: e.At, Turn: e.Turn, What: claimOf(e)})
 	}
 	return out
 }
@@ -114,15 +110,36 @@ func reportClaim(r gate.Report) observed.Claim {
 	case "working":
 		return observed.NowIs{Status: agent.StatusWorking}
 	case "blocked":
-		return observed.NowIs{Status: agent.StatusNeedsSomeone, Text: r.Message}
+		return observed.NowIs{Status: agent.StatusNeedsSomeone, Text: cutText(r.Message)}
 	case "idle":
 		return observed.NowIs{Status: agent.StatusIdle}
 	}
 	return observed.Ended{Reason: agent.Finished}
 }
 
+// heldWhole reports whether a call or a question is short enough to be kept. What is longer
+// shows in no window in full, and half of it could pass for something else, so that it can be
+// answered only in its window.
+func heldWhole(parts []string, items []gate.Item) bool {
+	size := func(all ...string) (n int) {
+		for _, s := range all {
+			n += len(s)
+		}
+		return n
+	}
+	long, many := size(parts...), len(parts)
+	for _, it := range items {
+		long += size(it.Header, it.Text, it.Dir, it.EmptyText) + size(it.Parts...)
+		many += len(it.Parts) + len(it.Options)
+		for _, o := range it.Options {
+			long += size(o.Label, o.Description)
+		}
+	}
+	return long <= maxConfinedCall && len(items) <= maxConfinedItems && many <= maxConfinedParts
+}
+
 func callOf(c *gate.Call) *domain.ToolCall {
-	if c == nil {
+	if c == nil || !heldWhole(append([]string{c.Dir, c.Path, c.Old, c.New, c.About, c.Note}, c.Parts...), c.Items) {
 		return nil
 	}
 	actions := map[string]domain.CallAction{"ask": domain.CallAsk, "run": domain.CallRun, "create": domain.CallCreate, "edit": domain.CallEdit, "use": domain.CallUse}
@@ -133,7 +150,7 @@ func callOf(c *gate.Call) *domain.ToolCall {
 }
 
 func fromQuestion(q *gate.Question) *domain.Question {
-	if q == nil {
+	if q == nil || !heldWhole(nil, q.Items) {
 		return nil
 	}
 	kind := domain.QuestionChoice

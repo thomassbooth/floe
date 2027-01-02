@@ -35,9 +35,15 @@ const maxAskedBefore = 100
 
 func (c *Confined) observe(r gate.Observe) Step {
 	who := c.who(r.Agent)
+	cmd := observeCommand(r, who)
 	wait := onActor(c, func(s *Service) (gate.Reply, error) {
 		now := s.agents.now()
-		res, err := s.observeConfined(c, observeCommand(r, who, now))
+		for i := range cmd.Observations {
+			if at := &cmd.Observations[i].At; at.IsZero() {
+				*at = now
+			}
+		}
+		res, err := s.observeConfined(c, cmd)
 		return gate.Noted{ByAnother: res.RunByAnother}, err
 	})
 	return func(ctx context.Context, send func(gate.Reply)) error {
@@ -129,14 +135,14 @@ func (s *Service) observeConfined(c *Confined, cmd domain.ObserveAgent) (domain.
 
 func (c *Confined) describe(r gate.Describe) Step {
 	return done(c, func(s *Service) error {
-		return s.describeAgent(domain.DescribeAgent{Pane: c.pane, Text: r.Text}, s.confined.source(c.pane))
+		return s.describeAgent(domain.DescribeAgent{Pane: c.pane, Text: cutText(r.Text)}, s.confined.source(c.pane))
 	})
 }
 
 func (c *Confined) answered(r gate.Answered) Step {
 	return done(c, func(s *Service) error {
 		how := map[string]domain.AnswerOutcome{"accepted": domain.AnswerAccepted, "refused": domain.AnswerRefused, "gone": domain.AnswerLate}[r.How]
-		return s.replies.passed(c.client.id, domain.AnswerPassed{ID: r.Answer, How: how, Why: domain.CleanAgentText(r.Why, maxConfinedWhy)})
+		return s.replies.passed(c.client.id, domain.AnswerPassed{ID: r.Answer, How: how, Why: domain.CleanAgentText(cutText(r.Why), maxConfinedWhy)})
 	})
 }
 
@@ -149,10 +155,16 @@ func (c *Confined) listWindows(r gate.ListWindows) Step {
 		for _, w := range s.confined.windows(c.pane) {
 			out.Windows = append(out.Windows, gateWindow(s.withoutOthers(w), s.confined.of(c.pane), c.pane))
 		}
-		out.Seq = sequence(out.Windows)
 		return out, nil
 	}
-	first := onActor(c, list)
+	numbered := func(wait func(context.Context) (gate.WindowList, error)) func(context.Context) (gate.WindowList, error) {
+		return func(ctx context.Context) (gate.WindowList, error) {
+			out, err := wait(ctx)
+			out.Seq = sequence(out.Windows)
+			return out, err
+		}
+	}
+	first := numbered(onActor(c, list))
 	return func(ctx context.Context, send func(gate.Reply)) error {
 		now, err := first(ctx)
 		if err != nil || r.Since == 0 || now.Seq != r.Since {
@@ -165,7 +177,7 @@ func (c *Confined) listWindows(r gate.ListWindows) Step {
 		defer c.svc.inbox.Push(request{kind: requestConfined, client: c.client.id, do: func(bool) { delete(c.svc.confined.waiting, news) }})
 		for {
 			// Once more at first, for what changed before this was told of any.
-			now, err = onActor(c, list)(ctx)
+			now, err = numbered(onActor(c, list))(ctx)
 			if err != nil || now.Seq != r.Since {
 				return sendOne(ctx, send, now, err)
 			}
@@ -301,6 +313,9 @@ func trimmed(rows []string) []string {
 func (c *Confined) promptAgent(r gate.PromptAgent) Step {
 	return c.prompt(func(s *Service) (domain.PromptAgent, error) {
 		w, err := s.confined.mine(c.pane, r.Window)
+		if err == nil {
+			err = s.roomForPrompt(w.Pane)
+		}
 		return domain.PromptAgent{Pane: w.Pane, Text: domain.CleanAnswer(r.Text), Follow: r.Follow, First: r.First}, err
 	})
 }
@@ -308,12 +323,23 @@ func (c *Confined) promptAgent(r gate.PromptAgent) Step {
 func (c *Confined) askAgent(r gate.AskAgent) Step {
 	return c.prompt(func(s *Service) (domain.PromptAgent, error) {
 		w, err := s.confined.inside(c.pane, r.Window)
+		if err == nil {
+			err = s.roomForPrompt(w.Pane)
+		}
 		if err != nil {
 			return domain.PromptAgent{}, err
 		}
 		me, _ := s.server.WindowOfPane(c.pane)
 		return domain.PromptAgent{Pane: w.Pane, Text: me.Asks(domain.CleanAnswer(r.Question)), Follow: true, Ask: true, Asker: c.pane}, nil
 	})
+}
+
+// roomForPrompt says why no more can be asked of an agent in a sandbox, if so.
+func (s *Service) roomForPrompt(pane domain.PaneID) error {
+	if s.promptsOpen(pane) >= maxConfinedPrompts {
+		return refusal(gate.TooMany, "the agent there has yet to deal with %d prompts, which is as many as there can be: wait for it first", maxConfinedPrompts)
+	}
+	return nil
 }
 
 // prompt types into an agent and tells what becomes of it. It has a client of its own, as the
@@ -423,6 +449,9 @@ func (c *Confined) giveTask(r gate.GiveTask) Step {
 			return nil, refusal(gate.NotAllowed, "only an agent can give tasks from inside a sandbox, and floe sees none in your window")
 		}
 		w, err := s.confined.mine(c.pane, r.Window)
+		if err == nil {
+			err = s.confined.roomForTask(c.pane)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -439,7 +468,11 @@ func (c *Confined) endTask(r gate.EndTask) Step {
 	return c.later(func(s *Service) (domain.Command, error) {
 		// What it reports is typed into the agents of its job.
 		for _, t := range s.jobs.jobs.Tasks() {
-			if t.Agent.Pane == c.pane && !s.confined.has(c.pane, t) {
+			if t.Agent.Pane != c.pane {
+				continue
+			}
+			j, _ := s.jobs.jobs.Job(t.Job)
+			if !s.confined.hasAgents(c.pane, j) || !j.Leader.IsUser() && !s.confined.opened(c.pane, j.Leader) {
 				return nil, refusal(gate.NotAllowed, "your task is from outside this sandbox, and floe types nothing from a sandbox into an agent outside. Say what came of it in your last message: whoever gave you the task can read that")
 			}
 		}
