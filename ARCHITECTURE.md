@@ -354,6 +354,8 @@ The way of a request:
   (`observed.Origin.Sandbox`), and in a guest's window it is told of no agent but those in the sandbox. An
   answer to a question from a sandbox is not left to a leader outside, and no conversation from a sandbox is
   resumed outside of it after a restart (`persistence.go`).
+- **What is not known to be inside is outside.** A job counts as a sandbox's own only if floe opened the windows of
+  its leader and of all its agents there. `Party.Left` still says so once one has closed, and nothing does after a restart.
 - **What an agent says has a type of its own.** Reports, messages, questions, names of windows, descriptions,
   what a check printed and the folder that an agent is in are `heard.Heard`: the value with the sandbox that it may
   come from. Its fields are hidden from every package, the domain too, so code that takes one for a string does not
@@ -371,7 +373,10 @@ The way of a request:
   `observed` have plain strings, as they only keep apart what each sandbox says.
 - **How much there is of it.** The actor goes through a window's agents at each thing that they say, so the limits on
   requests do not do alone: one in a sandbox could make up agents until every window waits. `Lifecycle.Bound` has only
-  so many agents, calls and questions go on at once in its window, `Lifecycle.Trim` forgets those that ended first, and long texts are cut. None of
+  so many agents, calls and questions go on at once in its window, `Lifecycle.Trim` forgets those that ended first, and long texts are cut.
+  A call or a question that is long is left out instead (`heldWhole`), as half of it could pass for another. There is
+  a limit on the keys of a request, as the actor types them all at once, and on the prompts and tasks that are open, as
+  it goes through those each time too. What takes long to work out, such as whether a call is what a dialog asks, is kept. None of
   these limits holds for an agent outside.
 - **Starting programs** is behind the port `service.Sandbox`, which says how a program is started in the
   sandbox of a group. Without one, windows cannot be opened from inside.

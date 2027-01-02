@@ -2,6 +2,7 @@ package service
 
 import (
 	"cmp"
+	"maps"
 	"reflect"
 	"slices"
 	"time"
@@ -42,6 +43,10 @@ type agentShow struct {
 	// calls are what the open calls that floe may be able to answer for are
 	// about, by the harness's ID.
 	calls map[string]domain.ToolCall
+	// fits has what each of them asks in the dialog last compared with, by the same ID, as
+	// one in a sandbox can make that slow.
+	fits map[string]fit
+	with sighting
 	// requests are the open ones that can be answered by their ID.
 	requests map[requestKey]*heldRequest
 
@@ -60,6 +65,12 @@ type sighting struct {
 	dialog                  *domain.Dialog
 }
 
+// fit is the question that a call is in a dialog, or ok unset if the dialog is about another.
+type fit struct {
+	question *domain.Question
+	ok       bool
+}
+
 type shownSubagent struct {
 	id   agent.ID
 	over bool
@@ -67,7 +78,7 @@ type shownSubagent struct {
 }
 
 func newAgentShow(pane domain.PaneID, from func() heard.Sandbox, life *lifecycle.Lifecycle, screens *reconcileService) *agentShow {
-	return &agentShow{pane: pane, from: from, window: paneWindow(pane), life: life, screens: screens, calls: make(map[string]domain.ToolCall), requests: make(map[requestKey]*heldRequest)}
+	return &agentShow{pane: pane, from: from, window: paneWindow(pane), life: life, screens: screens, calls: make(map[string]domain.ToolCall), fits: make(map[string]fit), requests: make(map[requestKey]*heldRequest)}
 }
 
 func (s *agentShow) sighted(n domain.PaneNotice) {
@@ -292,6 +303,7 @@ func (s *agentShow) bounded() bool { return s.from() != heard.Nowhere }
 // noteCall also drops what is known of calls that are over.
 func (s *agentShow) noteCall(c domain.ToolCall) {
 	s.calls[c.ID] = c
+	delete(s.fits, c.ID)
 	open := s.openCalls()
 	clear(s.calls)
 	if s.bounded() {
@@ -300,6 +312,7 @@ func (s *agentShow) noteCall(c domain.ToolCall) {
 	for _, o := range open {
 		s.calls[o.ID] = o.ToolCall
 	}
+	maps.DeleteFunc(s.fits, func(id string, _ fit) bool { _, kept := s.calls[id]; return !kept })
 }
 
 // openCalls has those of every agent in the pane, each agent's oldest first.
@@ -325,10 +338,19 @@ func (s *agentShow) question() (q *domain.Question, call string, asks bool) {
 	if s.seen.dialog == nil || !ok {
 		return nil, "", false
 	}
+	if s.with.kind != s.seen.kind || !reflect.DeepEqual(s.with.dialog, s.seen.dialog) {
+		clear(s.fits)
+	}
+	s.with = s.seen
 	for _, c := range slices.Backward(s.openCalls()) {
-		asked, ok := driver.Question(c.ToolCall, *s.seen.dialog)
+		f, known := s.fits[c.ID]
+		if !known {
+			f.question, f.ok = driver.Question(c.ToolCall, *s.seen.dialog)
+			s.fits[c.ID] = f
+		}
+		asked := f.question
 		switch {
-		case !ok:
+		case !f.ok:
 		case c.by != s.lead:
 			return nil, "", true
 		case q == nil:

@@ -26,6 +26,9 @@ type Party struct {
 	Name    heard.Text
 	Session string
 	Window  WindowID
+	// Left is the sandbox that its window was opened in, once that has closed, or 0 for none
+	// or if nobody knows.
+	Left heard.Sandbox
 }
 
 // IsUser reports whether it is no agent.

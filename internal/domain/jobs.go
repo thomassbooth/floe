@@ -888,7 +888,13 @@ func (js *Jobs) Rename(call func(PaneID) (Party, bool)) {
 // can be done all the same.
 func (js *Jobs) Closed(pane PaneID, now time.Time) {
 	delete(js.handed, pane)
+	in := js.place(pane)
 	for _, j := range js.jobs {
+		j.parties(func(p *Party) {
+			if p.Pane == pane {
+				p.Left = in
+			}
+		})
 		j.closed(pane, js, now)
 	}
 }

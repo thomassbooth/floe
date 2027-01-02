@@ -29,6 +29,16 @@ const (
 	// maxConfinedText is what is kept of each text that one tells. A window shows less of it,
 	// and a prompt is known by less.
 	maxConfinedText = 4000
+	// maxConfinedCall is how much text a call or a question of one has in all, and
+	// maxConfinedItems and maxConfinedParts how many questions, and parts and options of those,
+	// for floe to answer it. floe compares each with the window.
+	maxConfinedCall  = 16_000
+	maxConfinedItems = 10
+	maxConfinedParts = 200
+	// maxConfinedPrompts is how many prompts that an agent in a sandbox has yet to deal with are
+	// followed, and maxConfinedTasks how many tasks that are not over those in one have given.
+	maxConfinedPrompts = 64
+	maxConfinedTasks   = 64
 )
 
 // confinedService knows which windows have to do with a sandbox, and what those in one may do.
@@ -142,16 +152,25 @@ func (s *confinedService) of(caller domain.PaneID) heard.Sandbox {
 	return heard.Sandbox(s.group(caller))
 }
 
-// has reports whether all agents of a job that still have a window are in the sandbox of
-// caller, in windows that floe opened there.
+// has reports whether whoever leads the job of a task and all its agents are known to be in the
+// sandbox of caller, in windows that floe opened there, or were until those closed.
 func (s *confinedService) has(caller domain.PaneID, t domain.Task) bool {
 	j, ok := s.jobs.Job(t.Job)
-	in := func(p domain.Party) bool {
-		_, born := s.born[p.Pane]
-		return p.Pane == 0 || born && s.together(caller, p.Pane)
+	return ok && s.opened(caller, j.Leader) && s.hasAgents(caller, j)
+}
+
+// hasAgents is has for a job that the user may lead, who is typed nothing.
+func (s *confinedService) hasAgents(caller domain.PaneID, j domain.Job) bool {
+	return !slices.ContainsFunc(j.Tasks, func(t domain.Task) bool { return !s.opened(caller, t.Agent) })
+}
+
+// opened reports whether floe opened the window of a party in the sandbox of caller.
+func (s *confinedService) opened(caller domain.PaneID, p domain.Party) bool {
+	in := s.home(caller)
+	if p.Pane == 0 {
+		return in != heard.Nowhere && p.Left == in
 	}
-	return ok && in(domain.Party{Pane: caller}) && in(j.Leader) &&
-		!slices.ContainsFunc(j.Tasks, func(t domain.Task) bool { return !in(t.Agent) })
+	return in != heard.Nowhere && s.home(p.Pane) == in
 }
 
 // source is the sandbox that what the agent in a pane says may come from, by the pane where
@@ -216,6 +235,20 @@ func (s *confinedService) room(caller domain.PaneID) error {
 	}
 	if open >= maxConfinedWindows {
 		return refusal(gate.TooMany, "this sandbox has opened %d windows, which is as many as it can have: close some first", open)
+	}
+	return nil
+}
+
+// roomForTask is room for a task.
+func (s *confinedService) roomForTask(caller domain.PaneID) error {
+	open := 0
+	for _, t := range s.jobs.Tasks() {
+		if !t.Over() && s.opened(caller, s.jobs.Leader(t)) {
+			open++
+		}
+	}
+	if open >= maxConfinedTasks {
+		return refusal(gate.TooMany, "%d tasks that were given in this sandbox are not over, which is as many as there can be: wait for some first", open)
 	}
 	return nil
 }
@@ -497,6 +530,9 @@ func (c *Confined) run(r gate.RunCommand) Step {
 }
 
 func (c *Confined) sendKeys(r gate.SendKeys) Step {
+	if err := gate.CheckKeys(r.Keys); err != nil {
+		return refuse(err)
+	}
 	keys, err := keysOf(r.Keys)
 	if err != nil {
 		return refuse(refusal(gate.BadRequest, "%v", err))
@@ -591,6 +627,10 @@ func (s *Service) openConfined(caller domain.PaneID, r gate.OpenWindow, dir stri
 	w, err := s.createWindow(sess, create)
 	if err != nil {
 		return nil, err
+	}
+	// Where nothing had focus, whatever shows has it.
+	if cur, ok := sess.Focused(); ok && cur.ID == w.Window {
+		sess.StartMinimized(w.Window, sess.Page())
 	}
 	s.confined.born[w.Pane] = birth{by: caller, group: s.confined.group(caller)}
 	s.confined.titled(w.Pane)
