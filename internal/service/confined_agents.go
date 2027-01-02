@@ -113,6 +113,7 @@ func (c *Confined) report(r gate.Report) Step {
 func (s *Service) observeConfined(c *Confined, cmd domain.ObserveAgent) (domain.Result, error) {
 	cmd.Pane = c.pane
 	s.confined.spoke[c.pane] = true
+	s.life.life.Trim(paneWindow(c.pane), maxConfinedOver)
 	var res domain.Result
 	if s.agentWork("taking in what one in a sandbox said", func() { res = s.observeIn(c.client.id, cmd, false) }) {
 		return res, errAgentsFailed

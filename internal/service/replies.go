@@ -66,6 +66,9 @@ func (s *agentShow) noteRequest(c domain.ObserveAgent, from domain.ClientID) {
 			r.from = from
 			continue
 		}
+		if s.requests[k] == nil && len(s.requests) >= maxHeldOpen {
+			continue // it can be answered in its window
+		}
 		s.requests[k] = &heldRequest{key: k, who: o.Who, name: asked.Request, from: from, question: &q}
 	}
 }

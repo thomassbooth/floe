@@ -15,6 +15,8 @@ import (
 const (
 	// taskLinger is how long a finished subagent stays listed.
 	taskLinger = time.Minute
+	// maxLingering is how many of them stay, the last that came. It is more than a window lists.
+	maxLingering = 64
 	// wakeGrace is how long an agent has to wake up and take in what the last
 	// of its subagents found, before it counts as done.
 	wakeGrace = 2 * time.Second
@@ -184,15 +186,19 @@ func (s *agentShow) state(now time.Time) (domain.AgentState, string) {
 // followSubagents notes when each of the lead's subagents came to do what it
 // does now, and which have gone.
 func (s *agentShow) followSubagents(now time.Time) {
-	running := s.life.Children(s.lead)
-	for _, id := range running {
-		if !slices.ContainsFunc(s.subagents, func(t shownSubagent) bool { return t.id == id }) {
+	running, listed := make(map[agent.ID]bool), make(map[agent.ID]bool)
+	for _, t := range s.subagents {
+		listed[t.id] = true
+	}
+	for _, id := range s.life.Children(s.lead) {
+		running[id] = true
+		if !listed[id] {
 			s.subagents = append(s.subagents, shownSubagent{id: id})
 		}
 	}
 	for i := range s.subagents {
 		t := &s.subagents[i]
-		t.over = !slices.Contains(running, t.id)
+		t.over = !running[t.id]
 		a, _ := s.life.Agent(t.id)
 		state, message := domain.AgentIdle, ""
 		if !t.over {
@@ -208,7 +214,14 @@ func (s *agentShow) followSubagents(now time.Time) {
 		}
 		t.Failed, t.Message = failed, message
 	}
-	s.subagents = slices.DeleteFunc(s.subagents, func(t shownSubagent) bool { return t.over && t.gone(now) })
+	more := len(s.subagents) - len(running) - maxLingering
+	s.subagents = slices.DeleteFunc(s.subagents, func(t shownSubagent) bool {
+		if !t.over {
+			return false
+		}
+		more--
+		return more >= 0 || t.gone(now)
+	})
 }
 
 // describe brings a running subagent's details up to date, which can come after
@@ -264,12 +277,16 @@ type openCall struct {
 	by agent.ID
 }
 
+// maxHeldOpen bounds the calls, and the requests, of a window that floe can answer for, as
+// each can be long.
+const maxHeldOpen = 64
+
 // noteCall also drops what is known of calls that are over.
 func (s *agentShow) noteCall(c domain.ToolCall) {
 	s.calls[c.ID] = c
 	open := s.openCalls()
 	clear(s.calls)
-	for _, o := range open {
+	for _, o := range open[max(0, len(open)-maxHeldOpen):] {
 		s.calls[o.ID] = o.ToolCall
 	}
 }

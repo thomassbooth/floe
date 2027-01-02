@@ -352,6 +352,9 @@ The way of a request:
   sandbox that they are not in. A task notes which sandbox its report comes from (`Task.Sandbox`), and `Jobs.heardBy`
   leaves the report out for anyone else, and after a restart for everyone. Why a turn in a sandbox failed is never
   passed on. Windows go by their number there (`Party.called`), since their names and titles can be any words.
+- **How much there is of it.** The actor goes through a window's agents at each thing that they say, so the limits on
+  requests do not do alone: one in a sandbox could make up agents until every window waits. `Lifecycle.Bound` has only
+  so many agents, calls and questions go on at once in its window, `Lifecycle.Trim` forgets those that ended first, and long texts are cut.
 - **Starting programs** is behind the port `service.Sandbox`, which says how a program is started in the
   sandbox of a group. Without one, windows cannot be opened from inside.
 

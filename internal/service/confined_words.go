@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strings"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/agent"
@@ -61,7 +62,16 @@ var (
 	}
 )
 
+// cutText keeps what fits of a text, and whole runes of it.
+func cutText(s string) string {
+	if len(s) > maxConfinedText {
+		return strings.ToValidUTF8(s[:maxConfinedText], "")
+	}
+	return s
+}
+
 func claimOf(e gate.Event) observed.Claim {
+	e.Text, e.Why, e.About, e.Mark = cutText(e.Text), cutText(e.Why), cutText(e.About), cutText(e.Mark)
 	details := observed.Details{Call: agent.ToolCallID(e.Call), Kind: e.Kind, About: e.About, Background: e.Background}
 	switch e.What {
 	case gate.Began:

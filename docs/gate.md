@@ -282,6 +282,10 @@ The server has limits of its own, for each window's gate:
 | Requests without their last reply | 64, of which 16 on one connection. One more is refused with `too_many` |
 | Requests in a second, a new connection being one too | 50, after a burst of 200 |
 | Bytes in a second, both ways together | 4 MiB, after a burst of 16 MiB |
+| Events in a second, a `report` being one too | 200, after a burst of 2000 |
+| Agents, subagents, tool calls and questions of one window that go on at once | 256 together. What begins beyond that is not shown |
+| Agents of one window that are over and can be taken up again | 200 |
+| What is kept of each text in an event | 4000 bytes, and all that an agent `said` at the end of a turn |
 | How long a reply can wait to be read | 10 seconds, after which the connection ends |
 | Windows that one sandbox has open | 32 |
 

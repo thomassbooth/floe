@@ -1,6 +1,7 @@
 package service
 
 import (
+	"maps"
 	"slices"
 	"time"
 
@@ -117,6 +118,10 @@ func (s *promptTurnService) refresh() {
 			return slices.ContainsFunc(s.prompts, func(p *followedPrompt) bool { return p.typedPrompt == t })
 		}
 		l.tidy(followed, now)
+		maps.DeleteFunc(l.children, func(id agent.ID, _ *promptChild) bool {
+			_, known := s.life.Agent(id)
+			return !known
+		})
 		if _, known := s.life.Agent(lead); !known && !slices.ContainsFunc(l.typed, followed) {
 			delete(s.logs, lead)
 		}

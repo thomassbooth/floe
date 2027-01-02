@@ -25,8 +25,8 @@ type correlator struct {
 	// closed says when conversations ended whose agents are not known, or no
 	// longer. Unlike a process, one can go on after its end.
 	closed map[conversation]time.Time
-	// lost says when children ended that were never seen to begin.
-	lost map[childKey]time.Time
+	// lost says when children ended that were never seen to begin, by their lead.
+	lost map[agent.ID]*recent
 	// left says when the last agent that only its window tells said it is gone
 	// from there, or was found to be.
 	left map[string]time.Time
@@ -127,7 +127,7 @@ func newCorrelator() *correlator {
 		children:      make(map[childKey]agent.ID),
 		gone:          make(map[observed.Process]time.Time),
 		closed:        make(map[conversation]time.Time),
-		lost:          make(map[childKey]time.Time),
+		lost:          make(map[agent.ID]*recent),
 		left:          make(map[string]time.Time),
 	}
 }
@@ -376,13 +376,24 @@ func (c *correlator) child(lead agent.ID, o observed.Observation) (match, error)
 	case r != nil:
 		r.endedAgain(o)
 		return match{}, ErrLate
-	case o.What.Begins() && o.At.After(c.lost[key]):
+	case o.What.Begins() && o.At.After(c.lostAt(key)):
 		return match{}, nil
 	}
-	if ended && o.At.After(c.lost[key]) {
-		c.lost[key] = o.At
+	if ended {
+		if c.lost[lead] == nil {
+			c.lost[lead] = newRecent()
+		}
+		c.lost[lead].add(key.child, o.At)
 	}
 	return match{}, ErrLate
+}
+
+// lostAt returns when a child ended that was never seen to begin, or zero.
+func (c *correlator) lostAt(key childKey) time.Time {
+	if r := c.lost[key.lead]; r != nil {
+		return r.until(key.child)
+	}
+	return time.Time{}
 }
 
 // name returns the ID of an agent's next execution, or a new agent's first.
@@ -484,12 +495,8 @@ func (c *correlator) forget(gone map[agent.ID]bool) {
 			delete(c.children, key)
 		}
 	}
-	for key := range c.lost {
-		if gone[key.lead] {
-			delete(c.lost, key)
-		}
-	}
 	for id := range gone {
+		delete(c.lost, id)
 		delete(c.runs, id)
 	}
 }
@@ -511,6 +518,6 @@ func (c *correlator) forgetBefore(t time.Time) {
 	before := func(at time.Time) bool { return at.Before(t) }
 	maps.DeleteFunc(c.gone, func(_ observed.Process, at time.Time) bool { return before(at) })
 	maps.DeleteFunc(c.closed, func(_ conversation, at time.Time) bool { return before(at) })
-	maps.DeleteFunc(c.lost, func(_ childKey, at time.Time) bool { return before(at) })
+	maps.DeleteFunc(c.lost, func(_ agent.ID, r *recent) bool { return r.forgetBefore(t) })
 	maps.DeleteFunc(c.left, func(_ string, at time.Time) bool { return before(at) })
 }

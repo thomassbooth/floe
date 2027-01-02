@@ -19,6 +19,17 @@ import (
 // from inside. Each costs programs outside of it.
 const maxConfinedWindows = 32
 
+const (
+	// maxConfinedLive is how many agents, calls and questions those in one window can have
+	// floe follow at once. Each thing that they say has floe go through all of these.
+	maxConfinedLive = 256
+	// maxConfinedOver is how many agents of such a window are remembered that are over.
+	maxConfinedOver = 200
+	// maxConfinedText is what is kept of each text that one tells. A window shows less of it,
+	// and a prompt is known by less.
+	maxConfinedText = 4000
+)
+
 // confinedService knows which windows have to do with a sandbox, and what those in one may do.
 type confinedService struct {
 	server *domain.Server
@@ -124,6 +135,14 @@ func (s *confinedService) has(caller domain.PaneID, t domain.Task) bool {
 func (s *confinedService) source(pane domain.PaneID) domain.PaneID {
 	if _, born := s.born[pane]; born || s.spoke[pane] {
 		return s.group(pane)
+	}
+	return 0
+}
+
+// most is how much can go on at once in a window, or 0 for any number.
+func (s *confinedService) most(window string) int {
+	if s.source(paneOf(window)) != 0 {
+		return maxConfinedLive
 	}
 	return 0
 }

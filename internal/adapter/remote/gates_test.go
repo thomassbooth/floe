@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -246,6 +247,20 @@ func TestAskingTooFastIsSlowed(t *testing.T) {
 	}
 	if took := time.Since(start); took < 250*time.Millisecond {
 		t.Errorf("ten requests took %s", took)
+	}
+}
+
+func TestTellingOfTooMuchIsSlowed(t *testing.T) {
+	t.Parallel()
+	limits := defaultGateLimits
+	limits.events, limits.eventBurst = 100, 10
+	g := gates(t, limits)
+	c := g.dial(g.gate(1))
+	start := time.Now()
+	c.say(gate.Observe{Agent: "a", Events: slices.Repeat([]gate.Event{{What: gate.Began}}, 50)})
+	c.hears()
+	if took := time.Since(start); took < 350*time.Millisecond {
+		t.Errorf("fifty events in one request took %s", took)
 	}
 }
 

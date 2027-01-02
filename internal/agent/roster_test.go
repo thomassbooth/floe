@@ -2,6 +2,7 @@ package agent
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -392,5 +393,35 @@ func TestOnlyARetiredAgentCanBeForgotten(t *testing.T) {
 	}
 	if got := get(t, r, "b"); got.SpawnedBy != "a" {
 		t.Errorf("who started b changed: %+v", got)
+	}
+}
+
+func TestOnlyTheLastCallsAndRequestsThatAreOverAreRemembered(t *testing.T) {
+	r := NewRoster()
+	id := ExecutionID{Agent: "a", Number: 1}
+	turn := TurnID{Execution: id, Number: 1}
+	apply := func(ev Event) error { _, err := r.Apply(ev); return err }
+	if err := errors.Join(apply(AgentStarted{Execution: id}), apply(TurnStarted{Turn: turn})); err != nil {
+		t.Fatal(err)
+	}
+	for n := range maxOver + 10 {
+		name := fmt.Sprint(n)
+		if err := errors.Join(
+			apply(ToolStarted{Turn: turn, Call: ToolCall{ID: ToolCallID(name), Tool: "x"}}), apply(ToolEnded{Turn: turn, Call: ToolCallID(name)}),
+			apply(InputRequested{Execution: id, Request: RequestID(name)}), apply(RequestResolved{Execution: id, Request: RequestID(name)}),
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := r.agents["a"]
+	if len(rec.endedTools) != maxOver || len(rec.settled) != maxOver {
+		t.Errorf("it remembers %d calls and %d requests", len(rec.endedTools), len(rec.settled))
+	}
+	last := fmt.Sprint(maxOver + 9)
+	if err := apply(ToolStarted{Turn: turn, Call: ToolCall{ID: ToolCallID(last), Tool: "x"}}); !errors.Is(err, ErrToolOver) {
+		t.Errorf("the last call began late: %v", err)
+	}
+	if err := apply(InputRequested{Execution: id, Request: RequestID(last)}); !errors.Is(err, ErrRequestSettled) {
+		t.Errorf("the last request came late: %v", err)
 	}
 }

@@ -401,6 +401,20 @@ func (r *recent) covers(id string, began time.Time) bool {
 	return ok && !began.After(ended)
 }
 
+func newRecent() *recent { return &recent{ended: make(map[string]time.Time)} }
+
+// forgetBefore drops what ended before t, and reports whether that leaves nothing.
+func (r *recent) forgetBefore(t time.Time) bool {
+	r.order = slices.DeleteFunc(r.order, func(id string) bool {
+		old := r.ended[id].Before(t)
+		if old {
+			delete(r.ended, id)
+		}
+		return old
+	})
+	return len(r.order) == 0
+}
+
 func (r *recent) add(id string, at time.Time) {
 	last, ok := r.ended[id]
 	if !ok || at.After(last) {

@@ -19,6 +19,8 @@ var (
 	ErrInvalid = errors.New("the observation says nothing that can be")
 	// ErrLate means what it is about is over.
 	ErrLate = errors.New("this is news of something that is over")
+	// ErrFull means as much goes on in the window as can.
+	ErrFull = errors.New("too much goes on in the window to follow more")
 )
 
 // Lifecycle keeps the agents as they are observed to be. It is not safe for
@@ -32,6 +34,9 @@ type Lifecycle struct {
 	details   map[agent.ID]observed.Details
 	prompts   map[agent.ID]prompt
 	taken     map[agent.ID][]Taken
+	// most returns how much can go on at once in a window, or 0 for any number, and nil is
+	// that for every window.
+	most func(window string) int
 	// horizon is the time before which nothing is remembered to judge news by.
 	horizon time.Time
 }
@@ -46,6 +51,53 @@ func New() *Lifecycle {
 		details:   make(map[agent.ID]observed.Details),
 		prompts:   make(map[agent.ID]prompt),
 		taken:     make(map[agent.ID][]Taken),
+	}
+}
+
+// Bound sets how many agents, calls and requests together can go on at once in a window. What
+// begins beyond that is not taken in. 0 is any number.
+func (l *Lifecycle) Bound(most func(window string) int) { l.most = most }
+
+func (l *Lifecycle) full(window string) bool {
+	if l.most == nil {
+		return false
+	}
+	most := l.most(window)
+	if most == 0 {
+		return false
+	}
+	n := 0
+	for id, r := range l.whose.live {
+		if r.window == window {
+			n += 1 + len(l.turns[id].tools) + len(l.turns[id].asks)
+		}
+	}
+	return n >= most
+}
+
+// Trim forgets those that ended first of the agents of a window, until most of them are left
+// that are over. Unlike with RetireBefore, nothing of them is remembered, so news that comes
+// late can bring one back.
+func (l *Lifecycle) Trim(window string, most int) {
+	var over []*run
+	for _, r := range l.whose.runs {
+		if r.over && r.window == window {
+			over = append(over, r)
+		}
+	}
+	if len(over) <= most {
+		return
+	}
+	slices.SortFunc(over, func(a, b *run) int { return cmp.Or(a.ended.Compare(b.ended), cmp.Compare(a.id.Agent, b.id.Agent)) })
+	gone := make(map[agent.ID]bool)
+	for _, r := range over[:len(over)-most] {
+		_, _ = l.agents.Apply(agent.AgentRetired{Agent: r.id.Agent}) // as in RetireBefore
+		gone[r.id.Agent] = true
+	}
+	l.forget(gone)
+	for _, r := range over[:len(over)-most] {
+		delete(l.whose.closed, conversation{harness: r.harness, id: r.conversation})
+		delete(l.whose.gone, r.seat.process)
 	}
 }
 
@@ -308,6 +360,9 @@ func (s *step) startLead(m match, o observed.Observation) (*run, error) {
 }
 
 func (s *step) start(r *run, by agent.ID, name string) error {
+	if s.full(r.window) {
+		return ErrFull
+	}
 	var ev agent.Event = agent.AgentStarted{Execution: r.id, Name: name, SpawnedBy: by, Harness: r.harness, Inside: r.inside}
 	if r.id.Number > 1 {
 		ev = agent.ExecutionStarted{Execution: r.id, Harness: r.harness, Inside: r.inside}
@@ -526,6 +581,9 @@ func (s *step) toolBegan(r *run, o observed.Observation, what observed.ToolBegan
 	case len(open) > 0:
 		c = open[0]
 	}
+	if !slices.Contains(t.tools, c) && s.full(r.window) {
+		return ErrFull
+	}
 	start := func() error {
 		return s.apply(agent.ToolStarted{Turn: s.turn(r), Call: agent.ToolCall{ID: c.id, Tool: what.Tool}})
 	}
@@ -715,6 +773,9 @@ func (s *step) asked(r *run, o observed.Observation, what observed.Asked) error 
 		a.seen = a.seen && seen
 		a.what.Call, a.what.Mark = cmp.Or(a.what.Call, what.Call), cmp.Or(a.what.Mark, what.Mark)
 		return nil
+	}
+	if s.full(r.window) {
+		return ErrFull
 	}
 	a := &ask{id: what.Request, what: what, at: o.At, seen: seen}
 	if a.id == "" {

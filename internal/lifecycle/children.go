@@ -123,7 +123,7 @@ func (s *step) startedBy(lead, named *run, o observed.Observation) (*run, observ
 	case named != nil:
 		from = []*run{named}
 	case o.Who.Parent != "":
-		if !o.At.After(s.whose.lost[childKey{lead: lead.id.Agent, child: o.Who.Parent}]) {
+		if !o.At.After(s.whose.lostAt(childKey{lead: lead.id.Agent, child: o.Who.Parent})) {
 			return nil, observed.Details{}, ErrLate
 		}
 		return lead, observed.Details{Kind: as.Kind}, nil
@@ -372,7 +372,7 @@ func (s *step) described(parent *run, what observed.ChildDescribed) error {
 	said.drop(what.Call)
 	r := s.whose.runs[s.whose.children[key]]
 	if r == nil {
-		if _, lost := s.whose.lost[key]; !lost {
+		if s.whose.lostAt(key).IsZero() {
 			said.add(announcement{Details: what.Details, child: what.Child})
 		}
 		return nil

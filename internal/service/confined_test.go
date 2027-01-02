@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -578,4 +579,84 @@ func TestASandboxCannotPassForAnotherConversation(t *testing.T) {
 			t.Errorf("what is said of it goes to pane %d", at)
 		}
 	})
+}
+
+// Whatever one in a sandbox makes up, floe keeps and goes through only so much of it, as it does
+// that between the keys that the user types.
+func TestWhatASandboxTellsOfAgentsIsBounded(t *testing.T) {
+	t.Parallel()
+	id := func(round, n int) string { return fmt.Sprint(round, "-", n) }
+	long := strings.Repeat("long ", 2000)
+	for name, event := range map[string]func(round, n int) []gate.Event{
+		"subagents": func(round, n int) []gate.Event { return []gate.Event{{What: gate.Began, Child: id(round, n)}} },
+		// Each is there when the window is next looked at.
+		"ended subagents": func(round, n int) []gate.Event {
+			return []gate.Event{{What: gate.Ended, Child: id(round-1, n), How: "finished"}, {What: gate.Began, Child: id(round, n)}}
+		},
+		"agents": func(round, n int) []gate.Event {
+			return []gate.Event{{What: gate.Began, Conversation: id(round, n)}, {What: gate.Ended, Conversation: id(round, n), How: "finished"}}
+		},
+		"calls": func(round, n int) []gate.Event {
+			return []gate.Event{{What: gate.ToolBegan, Call: id(round, n), Tool: "x"}}
+		},
+		"questions": func(round, n int) []gate.Event {
+			return []gate.Event{{What: gate.Asked, Request: id(round, n), Text: long}}
+		},
+		"prompts": func(round, n int) []gate.Event { return []gate.Event{{What: gate.Prompted, Text: id(round, n) + long}} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h, _, guest, _, _, _ := sandboxed(t)
+			guest.observes(gate.Event{What: gate.Began, Conversation: "c1"}, gate.Event{What: gate.PromptTaken, Conversation: "c1"})
+			for i := range 200 {
+				var events []gate.Event
+				for n := range 3 {
+					for _, e := range event(i, n) {
+						e.Conversation = cmp.Or(e.Conversation, "c1")
+						events = append(events, e)
+					}
+				}
+				guest.allowed(gate.Observe{Agent: "claude", Events: events, Call: &gate.Call{ID: id(i, 0), Action: "run", New: "ls"}, Question: &gate.Question{Items: []gate.Item{{Text: "which?"}}}})
+			}
+			guest.observes(gate.Event{What: gate.NobodyWaits, Conversation: "c1"}) // which forgets what is over
+			h.look(func(s *Service) {
+				life, live, open := s.life.life, 0, 0
+				known := life.Agents()
+				for _, a := range known {
+					if a.Execution.Running() {
+						live++
+						open += len(a.Execution.Requests) + len(a.Execution.Turn.Tools)
+						for _, q := range a.Execution.Requests {
+							if len(q.Text) > maxConfinedText {
+								t.Errorf("it keeps %d bytes of a question", len(q.Text))
+							}
+						}
+					}
+					for _, k := range life.Taken(a.Execution.ID.Agent) {
+						if len(k.Text) > maxConfinedText {
+							t.Errorf("it keeps %d bytes of a prompt", len(k.Text))
+						}
+					}
+				}
+				show := s.agents.show(guest.pane)
+				for what, is := range map[string][2]int{
+					"going on":              {live + open, maxConfinedLive},
+					"over":                  {len(known) - live, maxConfinedOver},
+					"shown subagents":       {len(show.subagents), live + maxLingering},
+					"held calls":            {len(show.calls), maxHeldOpen},
+					"held questions":        {len(show.requests), maxHeldOpen},
+					"remembered by prompts": {len(s.promptTurns.logs), maxConfinedLive + maxConfinedOver},
+				} {
+					if is[0] > is[1] {
+						t.Errorf("%d are %s, and %d can be", is[0], what, is[1])
+					}
+				}
+				for _, l := range s.promptTurns.logs {
+					if len(l.children) > maxConfinedLive+maxConfinedOver {
+						t.Errorf("a log of prompts has %d subagents", len(l.children))
+					}
+				}
+			})
+		})
+	}
 }

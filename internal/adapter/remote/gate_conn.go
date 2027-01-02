@@ -24,6 +24,8 @@ type gateLimits struct {
 	// A second has so many requests and bytes, both ways, after a burst.
 	requests, requestBurst float64
 	bytes, byteBurst       float64
+	// So has what is said of agents, in events, as one request can have a hundred.
+	events, eventBurst float64
 	// write is how long a reply can wait to be read.
 	write time.Duration
 }
@@ -32,6 +34,7 @@ var defaultGateLimits = gateLimits{
 	conns: 32, open: 64, openEach: 16,
 	requests: 50, requestBurst: 200,
 	bytes: 4 << 20, byteBurst: 16 << 20,
+	events: 200, eventBurst: 2000,
 	write: 10 * time.Second,
 }
 
@@ -44,6 +47,7 @@ type gateServer struct {
 
 	conns, open     chan struct{}
 	requests, bytes *bucket
+	events          *bucket
 }
 
 func newGateServer(l gateLimits, confine func(peer int) Confined) *gateServer {
@@ -51,6 +55,7 @@ func newGateServer(l gateLimits, confine func(peer int) Confined) *gateServer {
 		limits: l, confine: confine, end: func() {},
 		conns: make(chan struct{}, l.conns), open: make(chan struct{}, l.open),
 		requests: newBucket(l.requests, l.requestBurst), bytes: newBucket(l.bytes, l.byteBurst),
+		events: newBucket(l.events, l.eventBurst),
 	}
 }
 
@@ -106,6 +111,9 @@ func (c *gateConn) read(ctx context.Context, caller Confined) {
 			c.refuse(id, err)
 			continue
 		}
+		if said := events(r); said > 0 && !c.events.wait(ctx, said) {
+			return
+		}
 		if !take(own) {
 			c.refuse(id, errTooManyOpen)
 			continue
@@ -128,6 +136,16 @@ func (c *gateConn) read(ctx context.Context, caller Confined) {
 	if errors.Is(lines.Err(), bufio.ErrTooLong) {
 		c.refuse(0, gate.Refused{Code: gate.TooLong, Text: "the line is too long"})
 	}
+}
+
+func events(r gate.Request) float64 {
+	switch r := r.(type) {
+	case gate.Observe:
+		return float64(len(r.Events))
+	case gate.Report:
+		return 1
+	}
+	return 0
 }
 
 var errTooManyOpen = gate.Refused{Code: gate.TooMany, Text: "too many requests are open: wait for the reply to one"}

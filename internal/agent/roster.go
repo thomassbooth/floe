@@ -46,8 +46,22 @@ type record struct {
 	came int
 	// endedTools are those of the current turn.
 	endedTools map[ToolCallID]bool
+	toolOrder  []ToolCallID
 	// settled holds the event that settled each request.
-	settled map[RequestID]Event
+	settled      map[RequestID]Event
+	settledOrder []RequestID
+}
+
+// maxOver bounds the calls and requests that are remembered to be over, for each agent. News
+// that is later than that many others does not come.
+const maxOver = 1024
+
+// oldest returns order with id, and what makes way for it, if anything.
+func oldest[T any](order []T, id T) (now []T, gone T, full bool) {
+	if order = append(order, id); len(order) > maxOver {
+		return order[1:], order[0], true
+	}
+	return order, gone, false
 }
 
 // NewRoster returns a roster without agents.
@@ -246,7 +260,7 @@ func (r *Roster) agentRetired(ev AgentRetired) ([]Event, error) {
 		return nil, ErrRunning
 	}
 	rec.agent.Retired = true
-	rec.endedTools, rec.settled = nil, nil
+	rec.endedTools, rec.toolOrder, rec.settled, rec.settledOrder = nil, nil, nil, nil
 	r.known = without(r.known, rec)
 	return []Event{ev}, nil
 }
@@ -270,7 +284,7 @@ func (r *Roster) turnStarted(ev TurnStarted) ([]Event, error) {
 		return nil, ErrTurnActive
 	}
 	rec.agent.Execution.Turn = Turn{Number: ev.Turn.Number, State: Active}
-	rec.endedTools = make(map[ToolCallID]bool)
+	rec.endedTools, rec.toolOrder = make(map[ToolCallID]bool), nil
 	return []Event{ev}, nil
 }
 
@@ -440,8 +454,8 @@ func turnOver(id TurnID, how TurnState, why Failure) Event {
 
 func (r *Roster) run(rec *record, id ExecutionID, harness string, inside Place) {
 	rec.agent.Execution = Execution{ID: id, Harness: harness, Inside: inside}
-	rec.endedTools = nil
-	rec.settled = make(map[RequestID]Event)
+	rec.endedTools, rec.toolOrder = nil, nil
+	rec.settled, rec.settledOrder = make(map[RequestID]Event), nil
 	r.alive = with(r.alive, rec)
 }
 
@@ -450,12 +464,22 @@ func (r *record) endTool(i int) Event {
 	id := e.Turn.Tools[i].ID
 	e.Turn.Tools = slices.Delete(e.Turn.Tools, i, i+1)
 	r.endedTools[id] = true
+	var gone ToolCallID
+	var full bool
+	if r.toolOrder, gone, full = oldest(r.toolOrder, id); full {
+		delete(r.endedTools, gone)
+	}
 	return ToolEnded{Turn: TurnID{Execution: e.ID, Number: e.Turn.Number}, Call: id}
 }
 
 func (r *record) settle(i int, ev Event) Event {
 	e := &r.agent.Execution
 	r.settled[e.Requests[i].ID] = ev
+	var gone RequestID
+	var full bool
+	if r.settledOrder, gone, full = oldest(r.settledOrder, e.Requests[i].ID); full {
+		delete(r.settled, gone)
+	}
 	e.Requests = slices.Delete(e.Requests, i, i+1)
 	return ev
 }
