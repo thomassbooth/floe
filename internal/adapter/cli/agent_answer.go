@@ -42,7 +42,7 @@ func (a *App) answerAgent(args []string) error {
 	if err != nil {
 		return err
 	}
-	if q := win.Agent.Question; q != nil && q.ID == *id {
+	if q := win.Agent.Question.ForUser(); q != nil && q.ID == *id {
 		if err := q.Check(answers); err != nil {
 			return usageErr(fmt.Errorf("agent answer: %w", err))
 		}

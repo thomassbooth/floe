@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"syscall"
-
-	"github.com/thomassbooth/floe/internal/atomicfile"
 )
 
 //go:embed skill.md
@@ -18,12 +16,22 @@ var skillText []byte
 
 // Skill is the file at Path that teaches agents to drive floe. All that floe
 // writes have the same text, as some agents look in more than one place.
-type Skill struct{ Path string }
+type Skill struct {
+	Path string
+	home Home
+}
 
 // SkillInstalled is what to tell the user once a skill is newly in place.
 const SkillInstalled = `An agent in a floe window that reads it knows how to open windows without
 taking your focus, run commands in them and wait for their output, name its
 window after what it is doing, and share work with other agents.
+`
+
+// SandboxInstalled is what to tell the user after that, and what an install says of the
+// agent, if it was for sandboxes.
+const SandboxInstalled = `In a sandbox all this holds from the next run of fsb, which first copies
+~/.fsb/setup to the home of each project. There it takes the place of a file by
+the same name.
 `
 
 // Skill is where the agent looks for floe's skill, given where its hooks are.
@@ -36,12 +44,12 @@ func (h Harness) Skill(settings string, getenv func(string) string) (Skill, erro
 	if err != nil {
 		return Skill{}, fmt.Errorf("find the skills of %s: %w", h.Name, err)
 	}
-	return Skill{Path: filepath.Join(dir, "floe", "SKILL.md")}, nil
+	return Skill{Path: filepath.Join(dir, "floe", "SKILL.md"), home: h.home}, nil
 }
 
 // sharedSkills is the directory of skills that most agents read.
-func sharedSkills(_ string, _ func(string) string) (string, error) {
-	return homePath("", ".agents", "skills")
+func sharedSkills(_ string, getenv func(string) string) (string, error) {
+	return homePath(getenv, "", ".agents", "skills")
 }
 
 // Same reports whether both are one file, as when a link has several agents share
@@ -63,7 +71,7 @@ func resolved(path string) string {
 // read this skill. One whose hooks cannot be read is taken to be one of them.
 func (s Skill) Users(getenv func(string) string) []string {
 	var users []string
-	for _, h := range harnesses {
+	for _, h := range s.home.Harnesses() {
 		settings, err := h.SettingsPath(getenv)
 		if err != nil {
 			continue
@@ -79,14 +87,14 @@ func (s Skill) Users(getenv func(string) string) []string {
 }
 
 // Skills are the places where some agent looks for floe's skill, each once.
-func Skills(getenv func(string) string) []Skill {
+func (h Home) Skills(getenv func(string) string) []Skill {
 	var all []Skill
-	for _, h := range harnesses {
-		settings, err := h.SettingsPath(getenv)
+	for _, agent := range h.Harnesses() {
+		settings, err := agent.SettingsPath(getenv)
 		if err != nil {
 			continue
 		}
-		if s, err := h.Skill(settings, getenv); err == nil && !slices.ContainsFunc(all, s.Same) {
+		if s, err := agent.Skill(settings, getenv); err == nil && !slices.ContainsFunc(all, s.Same) {
 			all = append(all, s)
 		}
 	}
@@ -110,7 +118,7 @@ const (
 
 // State reports how the skill file stands.
 func (s Skill) State() (SkillState, error) {
-	data, err := os.ReadFile(s.Path)
+	data, err := s.home.read(s.Path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		return SkillMissing, nil
@@ -139,6 +147,11 @@ func (s Skill) lock() (unlock func()) {
 	// The directory of all skills, as that of floe's own is what goes. If it cannot be
 	// made or read, what comes next says why.
 	dir := filepath.Dir(filepath.Dir(s.Path))
+	dir, err := s.home.real(dir)
+	if err != nil {
+		return func() {}
+	}
+	_ = s.home.make()
 	_ = os.MkdirAll(dir, 0o755)
 	d, err := os.Open(dir)
 	if err != nil {
@@ -158,12 +171,7 @@ func (s Skill) Install() (SkillChange, error) {
 	if err != nil || st == SkillCurrent || st == SkillForeign {
 		return res, err
 	}
-	// A symlinked skill (dotfiles) stays a link.
-	path := s.Path
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		path = real
-	}
-	if err := atomicfile.Write(path, skillText, 0o644); err != nil {
+	if err := s.home.write(s.Path, skillText, 0o644); err != nil {
 		return res, err
 	}
 	res.Changed = true
@@ -185,11 +193,11 @@ func (s Skill) Uninstall(getenv func(string) string) (SkillChange, error) {
 	if err != nil || st == SkillMissing || st == SkillForeign {
 		return res, err
 	}
-	if err := os.Remove(s.Path); err != nil {
+	if err := s.home.remove(s.Path); err != nil {
 		return res, fmt.Errorf("remove floe's skill: %w", err)
 	}
 	res.Changed = true
 	// Fails, as intended, if the user keeps other files beside the skill.
-	_ = os.Remove(filepath.Dir(s.Path))
+	_ = s.home.remove(filepath.Dir(s.Path))
 	return res, nil
 }

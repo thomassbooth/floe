@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // propMark is the two characters that the name of thing n begins with, and that no
@@ -26,10 +27,10 @@ func propCrowd(r *rand.Rand, n int) []domain.WindowInfo {
 			session++
 		}
 		a := agentIn(domain.SessionID(session), fmt.Sprint("s", session), domain.WindowID(i+1), domain.PaneID(i+1), propAgent(r))
-		a.Label = propMark(i) + propText(r, 40)
-		a.Agent.Branch = propText(r, 20)
+		a.Label = heard.Outside(propMark(i) + propText(r, 40))
+		a.Agent.Branch = heard.Outside(propText(r, 20))
 		if r.IntN(2) == 0 {
-			a.Agent.About = propText(r, 60)
+			a.Agent.About = heard.Outside(propText(r, 60))
 		}
 		out = append(out, a)
 	}
@@ -85,7 +86,7 @@ var propLists = map[string]func(t *testing.T, r *rand.Rand, w, h int) (*client, 
 	"the past": func(t *testing.T, r *rand.Rand, w, h int) (*client, func() propList) {
 		var agents []domain.PastAgent
 		for i, a := range propCrowd(r, r.IntN(12)) {
-			p := did(domain.WindowID(i+1), a.Label, r.IntN(60), works, 60+r.IntN(30), asksThis, 95, rests)
+			p := did(domain.WindowID(i+1), a.Label.ForUser(), r.IntN(60), works, 60+r.IntN(30), asksThis, 95, rests)
 			p.Session, p.SessionName = a.Session, a.SessionName
 			agents = append(agents, p)
 		}
@@ -114,9 +115,9 @@ var propLists = map[string]func(t *testing.T, r *rand.Rand, w, h int) (*client, 
 			for range 1 + r.IntN(5) {
 				n++
 				job.Tasks = append(job.Tasks, domain.Task{
-					ID: domain.TaskID(n), Name: propMark(n-1) + propText(r, 30), Prompt: "do it", Report: propText(r, 30),
+					ID: domain.TaskID(n), Name: propMark(n-1) + propText(r, 30), Prompt: "do it", Report: heard.Outside(propText(r, 30)),
 					State: []domain.TaskState{domain.TaskWaiting, domain.TaskWorking, domain.TaskDone, domain.TaskStuck}[r.IntN(4)],
-					Agent: domain.Party{Name: "x" + propText(r, 20)}, Since: c.m.now(), Given: c.m.now().Add(time.Duration(n)),
+					Agent: domain.Party{Name: heard.Outside("x" + propText(r, 20))}, Since: c.m.now(), Given: c.m.now().Add(time.Duration(n)),
 				})
 			}
 			c.m.jobs = append(c.m.jobs, job)

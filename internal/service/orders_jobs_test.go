@@ -186,13 +186,17 @@ func pick[K cmp.Ordered, V any](rng *rand.Rand, m map[K]V) K {
 	return keys[rng.IntN(len(keys))]
 }
 
+// onceBoxed is the name of a job that was in a sandbox before all that happens here, which
+// floe has to know whenever it ends, starts or is upgraded.
+const onceBoxed = "once-boxed"
+
 func newJobWorld(seed uint64) *jobWorld {
 	w := &jobWorld{
 		rng: rand.New(rand.NewPCG(seed, 7)), clock: &clock{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}, pids: 100,
 		head: "c0", claims: map[string]int{}, passed: map[string]int{}, doneAt: map[domain.TaskID]int{},
 		wrong: map[string]bool{}, seen: map[string]int{}, most: 1,
 	}
-	w.start(snapshot{sessions: []domain.SavedSession{{
+	w.start(snapshot{boxed: []string{onceBoxed}, sessions: []domain.SavedSession{{
 		Name: "work", Area: domain.Rect{W: 200, H: 60}, Windows: []domain.SavedWindow{{ID: 1, Frame: domain.Rect{W: 100, H: 60}}},
 	}}})
 	w.appears(w.lead, "lead", false)
@@ -230,9 +234,11 @@ func (w *jobWorld) start(from snapshot) {
 		}
 	}
 	w.agents, w.handed, w.said = map[domain.PaneID]*jobAgent{}, map[domain.PaneID]string{}, map[domain.PaneID]*domain.EndTask{}
-	w.svc = w.floe(Options{Store: &fakeStore{loaded: from.sessions}, Jobs: &fakeJobs{loaded: from.jobs}})
+	w.svc = w.floe(Options{Store: &fakeStore{loaded: from.sessions}, Jobs: &fakeJobs{loaded: from.jobs, names: from.boxed}})
 	w.svc.persist.restore()
-	w.svc.jobs.restore(w.svc.persist.loadJobs())
+	saved, boxed := w.svc.persist.loadJobs()
+	w.svc.jobs.jobs.KeepSandboxed(boxed)
+	w.svc.jobs.restore(saved)
 	w.client = w.svc.Connect()
 	// Panes get new numbers, and the agents that come back know what they were at.
 	for _, in := range w.svc.server.Windows() {
@@ -440,6 +446,7 @@ func (w *jobWorld) job() (jobSeen, bool) {
 
 // look holds what floe says of the job against what happened.
 func (w *jobWorld) look() {
+	w.expect(slices.Contains(w.svc.jobs.jobs.Sandboxed(), onceBoxed), "floe no longer knows that a job was in a sandbox")
 	j, ok := w.job()
 	if !ok {
 		return
@@ -453,8 +460,8 @@ func (w *jobWorld) look() {
 		if w.doneAt[t.ID] == 0 {
 			w.doneAt[t.ID] = w.steps
 			w.seen["done"]++
-			claimed, known := w.claims[t.Report]
-			w.expect(known && strings.HasPrefix(t.Report, t.Name+" "), "a task is done by the word on another")
+			claimed, known := w.claims[t.Report.ForUser()]
+			w.expect(known && strings.HasPrefix(t.Report.ForUser(), t.Name+" "), "a task is done by the word on another")
 			if t.Check != "" {
 				ran, ok := w.passed[t.Check]
 				w.expect(ok && ran >= claimed, "a task is done though its check did not pass since its agent said so")

@@ -68,7 +68,7 @@ func TestWhatIsFrozenHoldsInTheFolderOfATaskThatWasDropped(t *testing.T) {
 	h.host.notify(domain.PaneNotice{Pane: api, Kind: domain.NoticeAgent, Text: "codex", Agent: domain.AgentIdle, Branch: "csv-api", Path: "/src-worktrees/csv-api"})
 	eventually(t, func() bool {
 		return slices.ContainsFunc(c.must(domain.ListWindows{}).Windows, func(w domain.WindowInfo) bool {
-			return w.Pane == api && w.Agent.Path == "/src-worktrees/csv-api"
+			return w.Pane == api && w.Agent.Path.ForUser() == "/src-worktrees/csv-api"
 		})
 	})
 	if fix := c.must(domain.GiveTask{Pane: api, Name: "fix", Prompt: "Mend it"}).Task; fix.Worktree != "csv-api" || fix.First != "c0ffee" || !fix.Unbased() {

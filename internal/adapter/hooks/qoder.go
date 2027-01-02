@@ -15,9 +15,9 @@ var qoder = Harness{
 	SettingsPath: func(getenv func(string) string) (string, error) {
 		return below(getenv, "QODER_CONFIG_DIR", ".qoder", "settings.json")
 	},
-	Install:   qoderHooks.install,
-	Uninstall: qoderHooks.uninstall,
-	Status:    qoderHooks.status,
+	install:   qoderHooks.install,
+	uninstall: qoderHooks.uninstall,
+	status:    qoderHooks.status,
 	Installed: `Qoder CLI in a floe window now tells floe what it does, from its next start.
 Outside floe the hooks do nothing.
 `,

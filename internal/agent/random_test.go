@@ -143,6 +143,17 @@ func TestNoOrderOfEventsBreaksTheRules(t *testing.T) {
 			if live := r.Live(); !slices.Equal(live, running) {
 				fail("%v are said to run, but %v do", live, running)
 			}
+			for _, outer := range r.Agents() {
+				var within []ID
+				for _, a := range r.Agents() {
+					if a.Execution.Running() && a.Execution.Inside.Execution == outer.Execution.ID {
+						within = append(within, a.ID)
+					}
+				}
+				if got := ids(r.inside(outer.Execution.ID)); !slices.Equal(got, within) {
+					fail("%v are said to run inside %v, but %v do", got, outer.ID, within)
+				}
+			}
 			if err := broken(before, after); err != "" {
 				fail("%s", err)
 			}

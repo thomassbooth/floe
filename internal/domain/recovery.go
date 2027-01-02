@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 const (
@@ -72,7 +74,7 @@ func (t Task) quit(a AgentView) bool {
 // it, or waited for, went with the server.
 func (t *Task) cutOff() {
 	t.Reminded, t.Untold, t.RetryAt = false, false, time.Time{}
-	t.FailedTurns, t.TurnFailure = 0, ""
+	t.FailedTurns, t.TurnFailure = 0, heard.Text{}
 	t.Recovery, t.AgentSeen, t.AgentStarted = CutOff, false, time.Time{}
 }
 
@@ -104,7 +106,9 @@ func (t Task) revive(kind ActionKind) Action {
 
 // noUse reports whether the task stopped as bringing it back got it no further, which goes by
 // its report as that is saved.
-func (t Task) noUse() bool { return t.State == TaskStopped && strings.HasPrefix(t.Report, noFurther) }
+func (t Task) noUse() bool {
+	return t.State == TaskStopped && strings.HasPrefix(t.Report.Or(heard.Nowhere, ""), noFurther)
+}
 
 // recover brings back a task that its agent worked on when floe ended.
 func (t Task) recover(a AgentView, restored, resumed, now time.Time) []Action {

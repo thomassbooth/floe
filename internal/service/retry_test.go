@@ -269,7 +269,7 @@ func TestTwoTasksThatFailAtOnceComeBackApart(t *testing.T) {
 	h.pass(c, 6*time.Second)
 	h.types(panes[1], 2, goOn)
 	for _, task := range c.must(domain.ListJobs{}).Jobs[0].Tasks {
-		if task.State != domain.TaskWorking || task.Tries != 1 || strings.Contains(task.Report, "failed") {
+		if task.State != domain.TaskWorking || task.Tries != 1 || strings.Contains(task.Report.ForUser(), "failed") {
 			t.Errorf("got %+v", task)
 		}
 	}
@@ -313,7 +313,7 @@ func TestAFailureShowsOnlyOnceItsTaskHasStopped(t *testing.T) {
 	}
 	h.fails(api, overloads)
 	c.retries("api", 1)
-	if a := agentNow(); a.State != domain.AgentWorking || a.Attention() || a.Message != "" {
+	if a := agentNow(); a.State != domain.AgentWorking || a.Attention() || a.Message.ForUser() != "" {
 		t.Errorf("while it waits: %+v", a)
 	}
 	quiet()
@@ -324,7 +324,7 @@ func TestAFailureShowsOnlyOnceItsTaskHasStopped(t *testing.T) {
 	}
 	quiet()
 	h.fails(api, overloads)
-	if a := agentNow(); !a.Failed || !a.Unseen || a.Message != "overloaded" {
+	if a := agentNow(); !a.Failed || !a.Unseen || a.Message.ForUser() != "overloaded" {
 		t.Errorf("once its task has stopped: %+v", a)
 	}
 	viewer.eventsUntil(func(ev domain.Event) bool {

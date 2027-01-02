@@ -17,9 +17,9 @@ type Harness struct {
 	Name string
 	// SettingsPath is where the agent keeps its hooks.
 	SettingsPath func(getenv func(string) string) (string, error)
-	Install      func(path string) (Change, error)
-	Uninstall    func(path string) (Change, error)
-	Status       func(path string) (Status, error)
+	install      func(home Home, path string) (Change, error)
+	uninstall    func(home Home, path string) (Change, error)
+	status       func(home Home, path string) (Status, error)
 	// What is a word for what floe adds, or "" for AddsHooks.
 	What string
 	// Installed is what to tell the user once hooks are newly in place.
@@ -39,6 +39,10 @@ type Harness struct {
 	// Alone returns the arguments that start the agent without what Shared is
 	// about, given those to start it with.
 	Alone func(command []string) []string
+	// Inside returns the arguments that start the agent in a sandbox of floe's, given those
+	// to start it with. It only adds options, and runs nothing: whoever asks for the command
+	// can be in a sandbox, and this is called outside of it.
+	Inside func(command []string) []string
 	// Between reports whether a process with these arguments stands between the
 	// agent and the shell of a hook that it runs.
 	Between func(args []string) bool
@@ -48,7 +52,23 @@ type Harness struct {
 	// Answers is whether its plugin passes answers on by the ID of a request, as
 	// docs/observe.md describes, so that no dialog has to be read for them.
 	Answers bool
+	// home is where its settings are.
+	home Home
 }
+
+// Install puts floe's hooks in the agent's settings at path.
+func (h Harness) Install(path string) (Change, error) {
+	if err := h.home.checkProgram(); err != nil {
+		return Change{Path: path}, err
+	}
+	return h.install(h.home, path)
+}
+
+// Uninstall takes them out again.
+func (h Harness) Uninstall(path string) (Change, error) { return h.uninstall(h.home, path) }
+
+// Status says how far they are in place.
+func (h Harness) Status(path string) (Status, error) { return h.status(h.home, path) }
 
 // AgentOf returns the agent that runs a hook, followed by the processes above it,
 // or nothing if it is gone. Above are those that the hook runs below, nearest
@@ -92,14 +112,16 @@ var harnesses = []Harness{
 	{
 		Name:         harness.Claude,
 		SettingsPath: ClaudeSettingsPath,
-		Install: func(path string) (Change, error) {
+		install: func(home Home, path string) (Change, error) {
 			v := InstalledClaudeVersion()
-			ch, err := InstallClaude(path, v)
+			ch, err := InstallClaude(home, path, v)
 			ch.Note = claudeLeftOut(ch.LeftOut, v)
 			return ch, err
 		},
-		Uninstall: Uninstall,
-		Status:    func(path string) (Status, error) { return ReadClaudeStatus(path, InstalledClaudeVersion()) },
+		uninstall: Uninstall,
+		status: func(home Home, path string) (Status, error) {
+			return ReadClaudeStatus(home, path, InstalledClaudeVersion())
+		},
 		Installed: `Claude Code in a floe window now tells floe whether it is idle, working or
 waiting for you, sessions already running included; outside floe the hooks
 do nothing.
@@ -112,13 +134,13 @@ do nothing.
 	{
 		Name:         harness.Codex,
 		SettingsPath: CodexHooksPath,
-		Install: func(path string) (Change, error) {
-			ch, err := InstallCodex(path)
+		install: func(home Home, path string) (Change, error) {
+			ch, err := InstallCodex(home, path)
 			ch.Note = codexNote
 			return ch, err
 		},
-		Uninstall: Uninstall,
-		Status:    ReadCodexStatus,
+		uninstall: Uninstall,
+		status:    ReadCodexStatus,
 		Installed: `
 Codex runs them only once you trust them. The next time you start it, it says
 "Hooks need review": pick "Trust all and continue", or "Review hooks" to see
@@ -131,7 +153,8 @@ Outside floe the hooks do nothing.
 		ConversationEnv: "CODEX_THREAD_ID",
 		Unplaced: "Codex says so once its first turn is over, and never if it has full access to the disk or was started with options such as --sandbox. " +
 			"To have it known from the start, the user can type /title in Codex and add \"Thread ID\"",
-		Alone: codexAlone,
+		Alone:  codexAlone,
+		Inside: codexInside,
 	},
 	opencodeHarness,
 	kiloHarness,
@@ -159,8 +182,9 @@ add "Thread ID": floe leaves that out of the window's name, but other terminals
 show it.
 `
 
-// Harnesses are those whose hooks floe knows, in the order to list them.
-func Harnesses() []Harness { return slices.Clone(harnesses) }
+// Harnesses are those whose hooks floe knows, in the order to list them, with the user's
+// own settings.
+func Harnesses() []Harness { return Home{}.Harnesses() }
 
 // HarnessNamed reports false for a harness whose hooks floe does not know.
 func HarnessNamed(name string) (Harness, bool) {

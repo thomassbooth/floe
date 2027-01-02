@@ -29,6 +29,9 @@ type PaneHost interface {
 	// while it is still starting. known is false when the pane has gone or the
 	// system would not say. It never waits.
 	AtPrompt(id domain.PaneID) (atPrompt, known bool)
+	// StartShell has a pane that shows why it is in no sandbox become the user's shell, and
+	// reports whether it was one that waited for that. Only the user's own key asks for it.
+	StartShell(id domain.PaneID) bool
 	// TypeLine types a line and enter into the shell of a pane that is at its
 	// prompt, and reports whether it typed. It does not while the shell may have
 	// yet to read or to finish a line typed before, whose command would get this
@@ -153,4 +156,54 @@ type SessionStore interface {
 type JobStore interface {
 	Load() ([]domain.Job, error)
 	Save([]domain.Job) error
+	// Sandboxed returns the names, as Load read them, of the jobs that were ever in a
+	// sandbox, and KeepSandboxed has Save write those that it is given from then on. They
+	// are kept here and never read from a job's own file, which a sandbox can write.
+	Sandboxed() []string
+	KeepSandboxed([]string)
+}
+
+// Sandbox starts programs for those who ask from inside a sandbox, so that what they start is
+// in it as well. There is no way to start one for them but this.
+type Sandbox interface {
+	// Ready says why nothing can be started in a sandbox at the moment, such as that the
+	// program for it is missing or too old, with what to install. It goes by what was last
+	// found and never waits. Whatever it says, a program that is to be in a sandbox never
+	// starts outside of one.
+	Ready() error
+	// Inside returns prog as it is to be started in the run that the pane run stands for:
+	// with Sandbox set and run as its Join. An empty prog is a shell. It fails if that cannot
+	// be, or if dir is not a folder that the run works in, and never returns what would run
+	// prog outside. Whoever asks can name any dir and is told why it failed, so that has to be
+	// the same for every folder outside, there or not, and for a link that leads to one. With
+	// Own set in prog, dir is a folder that floe itself made for the sandbox, such as a git
+	// worktree: it need only be of the same project, and the program gets a run of its own
+	// there. It can take a while, so the actor never calls it.
+	Inside(run domain.PaneID, dir string, prog domain.Program) (domain.Program, error)
+	// Check returns the program and arguments that run a shell command for the folder dir in
+	// a sandbox of its project, which can reach nothing of floe's, and the folder to start
+	// them in, or says why nothing can be run in one. It refuses a dir that is no longer in
+	// the project that it was, as one that was replaced by a link is. It can take a while, so
+	// the actor never calls it.
+	Check(command, dir string) (args []string, start string, err error)
+	// Folder returns dir with all links followed and the root of its project, as the sandbox
+	// has it. With a run, it fails as Inside does unless dir is a folder that the run works
+	// in. It can take a while, so the actor never calls it.
+	Folder(run domain.PaneID, dir string) (real, root string, err error)
+}
+
+// JobWords says jobs and tasks as floe's commands print them, for whoever asks from inside a
+// sandbox and is told that text and no more; adapter/cli has them. r is what the command
+// would have been answered with, and all are the jobs that whoever asks may know of.
+type JobWords interface {
+	Jobs(all []domain.Job, asJSON bool) (string, error)
+	Tasks(all []domain.Job, asJSON bool) (string, error)
+	Job(r domain.Result, all []domain.Job, asJSON bool) (string, error)
+	Task(r domain.Result, all []domain.Job, asJSON bool) (string, error)
+	Proof(r domain.Result) (string, error)
+	// Output says which run of a check is meant and how it went, and names the file with
+	// what it printed.
+	Output(r domain.Result, criterion, task string, before bool, finding int) (what, file string, err error)
+	// Applied is what is said of a job that was applied: before are the jobs as they were.
+	Applied(j domain.Job, plan domain.JobPlan, before, all []domain.Job, made []domain.MadeTree) (string, error)
 }

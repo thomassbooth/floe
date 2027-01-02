@@ -2,6 +2,7 @@ package service
 
 import (
 	"cmp"
+	"maps"
 	"reflect"
 	"slices"
 	"time"
@@ -9,12 +10,16 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/lifecycle"
 )
 
 const (
 	// taskLinger is how long a finished subagent stays listed.
 	taskLinger = time.Minute
+	// maxLingering is how many of them stay in a sandbox, the last that came. It is more than a
+	// window lists.
+	maxLingering = 64
 	// wakeGrace is how long an agent has to wake up and take in what the last
 	// of its subagents found, before it counts as done.
 	wakeGrace = 2 * time.Second
@@ -23,8 +28,10 @@ const (
 // agentShow is what is needed to show the agents in one pane, besides what the
 // lifecycle knows of them.
 type agentShow struct {
-	pane    domain.PaneID
-	window  string
+	pane   domain.PaneID
+	window string
+	// from is the sandbox that what the agent says may come from.
+	from    func() heard.Sandbox
 	life    *lifecycle.Lifecycle
 	screens *reconcileService
 	// seen is what the screen last showed.
@@ -36,6 +43,10 @@ type agentShow struct {
 	// calls are what the open calls that floe may be able to answer for are
 	// about, by the harness's ID.
 	calls map[string]domain.ToolCall
+	// fits has what each of them asks in the dialog last compared with, by the same ID, as
+	// one in a sandbox can make that slow.
+	fits map[string]fit
+	with sighting
 	// requests are the open ones that can be answered by their ID.
 	requests map[requestKey]*heldRequest
 
@@ -54,14 +65,20 @@ type sighting struct {
 	dialog                  *domain.Dialog
 }
 
+// fit is the question that a call is in a dialog, or ok unset if the dialog is about another.
+type fit struct {
+	question *domain.Question
+	ok       bool
+}
+
 type shownSubagent struct {
 	id   agent.ID
 	over bool
 	domain.Subagent
 }
 
-func newAgentShow(pane domain.PaneID, life *lifecycle.Lifecycle, screens *reconcileService) *agentShow {
-	return &agentShow{pane: pane, window: paneWindow(pane), life: life, screens: screens, calls: make(map[string]domain.ToolCall), requests: make(map[requestKey]*heldRequest)}
+func newAgentShow(pane domain.PaneID, from func() heard.Sandbox, life *lifecycle.Lifecycle, screens *reconcileService) *agentShow {
+	return &agentShow{pane: pane, from: from, window: paneWindow(pane), life: life, screens: screens, calls: make(map[string]domain.ToolCall), fits: make(map[string]fit), requests: make(map[requestKey]*heldRequest)}
 }
 
 func (s *agentShow) sighted(n domain.PaneNotice) {
@@ -116,11 +133,12 @@ func (s *agentShow) agent(now time.Time) (shown domain.Agent, afresh bool) {
 	if !asks && !failed && s.screens.quiet(s.pane, lead) {
 		state, message = domain.AgentQuiet, ""
 	}
+	from := s.from()
 	return domain.Agent{
 		Kind: cmp.Or(s.life.Harness(lead), s.seen.kind, "agent"), State: state,
-		Failed: failed, Failure: failureKinds[why.Kind], Resets: why.Resets, Message: message,
-		Branch: s.seen.branch, Dir: s.seen.dir, Path: s.seen.path,
-		Prompt: s.life.Prompt(lead), Subagents: s.listed(now), Question: question,
+		Failed: failed, Failure: failureKinds[why.Kind], Resets: why.Resets, Message: heard.From(from, message),
+		Branch: heard.From(from, s.seen.branch), Dir: heard.From(from, s.seen.dir), Path: heard.From(from, s.seen.path),
+		Prompt: heard.From(from, s.life.Prompt(lead)), Subagents: s.listed(now), Question: heard.From(from, question),
 	}, afresh
 }
 
@@ -184,15 +202,19 @@ func (s *agentShow) state(now time.Time) (domain.AgentState, string) {
 // followSubagents notes when each of the lead's subagents came to do what it
 // does now, and which have gone.
 func (s *agentShow) followSubagents(now time.Time) {
-	running := s.life.Children(s.lead)
-	for _, id := range running {
-		if !slices.ContainsFunc(s.subagents, func(t shownSubagent) bool { return t.id == id }) {
+	running, listed := make(map[agent.ID]bool), make(map[agent.ID]bool)
+	for _, t := range s.subagents {
+		listed[t.id] = true
+	}
+	for _, id := range s.life.Children(s.lead) {
+		running[id] = true
+		if !listed[id] {
 			s.subagents = append(s.subagents, shownSubagent{id: id})
 		}
 	}
 	for i := range s.subagents {
 		t := &s.subagents[i]
-		t.over = !slices.Contains(running, t.id)
+		t.over = !running[t.id]
 		a, _ := s.life.Agent(t.id)
 		state, message := domain.AgentIdle, ""
 		if !t.over {
@@ -206,16 +228,23 @@ func (s *agentShow) followSubagents(now time.Time) {
 		if state != t.State {
 			t.State, t.Since = state, now
 		}
-		t.Failed, t.Message = failed, message
+		t.Failed, t.Message = failed, heard.From(s.from(), message)
 	}
-	s.subagents = slices.DeleteFunc(s.subagents, func(t shownSubagent) bool { return t.over && t.gone(now) })
+	more := len(s.subagents) - len(running) - maxLingering
+	s.subagents = slices.DeleteFunc(s.subagents, func(t shownSubagent) bool {
+		if !t.over {
+			return false
+		}
+		more--
+		return more >= 0 && s.bounded() || t.gone(now)
+	})
 }
 
 // describe brings a running subagent's details up to date, which can come after
 // it began, and returns what it does.
 func (s *agentShow) describe(t *shownSubagent, a agent.Agent) (domain.AgentState, string) {
 	about := s.life.Details(t.id)
-	t.ID, t.Kind, t.Description = s.life.ChildID(t.id), cmp.Or(about.Kind, a.Name), about.About
+	t.ID, t.Kind, t.Description = s.life.ChildID(t.id), cmp.Or(about.Kind, a.Name), heard.From(s.from(), about.About)
 	switch a.Status() {
 	case agent.StatusNeedsPermission, agent.StatusNeedsInput, agent.StatusNeedsSomeone:
 		return domain.AgentBlocked, a.Execution.Requests[0].Text
@@ -264,14 +293,43 @@ type openCall struct {
 	by agent.ID
 }
 
-// noteCall also drops what is known of calls that are over.
-func (s *agentShow) noteCall(c domain.ToolCall) {
+// maxHeldOpen bounds the calls, and the requests, of a sandbox's window that floe can answer
+// for, as each can be long.
+const maxHeldOpen = 64
+
+// bounded reports whether only so much is kept, as the agent can be one that is made up.
+func (s *agentShow) bounded() bool { return s.from() != heard.Nowhere }
+
+// heldText is how much text there is in the calls that are held.
+func (s *agentShow) heldText() (n int) {
+	for _, c := range s.openCalls() {
+		long, _ := heldSize(partsOf(c.ToolCall), c.Items)
+		n += long
+	}
+	return n
+}
+
+// noteCall also drops what is known of calls that are over. Of those of one in a sandbox it keeps
+// the last ones, with as much text as there is room for.
+func (s *agentShow) noteCall(c domain.ToolCall, room int) {
 	s.calls[c.ID] = c
+	delete(s.fits, c.ID)
 	open := s.openCalls()
 	clear(s.calls)
+	if s.bounded() {
+		open = open[max(0, len(open)-maxHeldOpen):]
+		for i, o := range slices.Backward(open) {
+			long, _ := heldSize(partsOf(o.ToolCall), o.Items)
+			if room -= long; room < 0 {
+				open = open[i+1:]
+				break
+			}
+		}
+	}
 	for _, o := range open {
 		s.calls[o.ID] = o.ToolCall
 	}
+	maps.DeleteFunc(s.fits, func(id string, _ fit) bool { _, kept := s.calls[id]; return !kept })
 }
 
 // openCalls has those of every agent in the pane, each agent's oldest first.
@@ -297,10 +355,19 @@ func (s *agentShow) question() (q *domain.Question, call string, asks bool) {
 	if s.seen.dialog == nil || !ok {
 		return nil, "", false
 	}
+	if s.with.kind != s.seen.kind || !reflect.DeepEqual(s.with.dialog, s.seen.dialog) {
+		clear(s.fits)
+	}
+	s.with = s.seen
 	for _, c := range slices.Backward(s.openCalls()) {
-		asked, ok := driver.Question(c.ToolCall, *s.seen.dialog)
+		f, known := s.fits[c.ID]
+		if !known {
+			f.question, f.ok = driver.Question(c.ToolCall, *s.seen.dialog)
+			s.fits[c.ID] = f
+		}
+		asked := f.question
 		switch {
-		case !ok:
+		case !f.ok:
 		case c.by != s.lead:
 			return nil, "", true
 		case q == nil:

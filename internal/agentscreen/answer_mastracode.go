@@ -35,9 +35,12 @@ func (mastraCode) Question(c domain.ToolCall, d domain.Dialog) (*domain.Question
 		if it.FreeText || it.Multi {
 			q.Kind = domain.QuestionChoice
 		}
-		for i, o := range it.Options {
-			if slices.ContainsFunc(it.Options[:i], func(p domain.QuestionOption) bool { return squash(p.Label) == squash(o.Label) }) {
+		labels := make(map[string]bool)
+		for _, o := range it.Options {
+			if label := squash(o.Label); labels[label] {
 				return nil, false
+			} else {
+				labels[label] = true
 			}
 		}
 		return q, mastraAsks(it, d)

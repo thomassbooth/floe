@@ -243,7 +243,7 @@ func (o *pastPage) entry(m Model, r pastRow, selected bool, inner, line int, wid
 	says, saysStyle := agentPlace(r.Agent), quiet
 	switch {
 	case r.last.State == domain.AgentBlocked, r.last.Failed:
-		says, saysStyle = visible(oneRow(r.last.Message)), base.Foreground(look.color)
+		says, saysStyle = visible(oneRow(r.last.Message.ForUser())), base.Foreground(look.color)
 	case r.last.State == domain.AgentNone:
 		says = "gone"
 	}

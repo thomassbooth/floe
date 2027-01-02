@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
+)
 
 // PastAgents asks for what agents did of late, which comes in Result.Past.
 type PastAgents struct{}
@@ -28,7 +32,7 @@ type AgentSpan struct {
 	// State is AgentNone once the agent has gone.
 	State   AgentState
 	Failed  bool
-	Message string
+	Message heard.Text
 }
 
 // CameBack tells a client that its user is back after a while in which agents

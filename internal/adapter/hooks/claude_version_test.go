@@ -144,18 +144,18 @@ func TestAddClaudeOnlyAddsEventsTheVersionKnows(t *testing.T) {
 		{"", []string{"PermissionRequest", "Interrupt", "SubagentStart", "TeammateIdle", "Elicitation", "ElicitationResult"}},
 	} {
 		v := parseClaudeVersion(tc.version + " (Claude Code)")
-		got, err := AddClaude(nil, v)
+		got, err := AddClaude(Home{}, nil, v)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if want := onlyFloes(without(tc.leftOut...)); string(got) != want {
 			t.Errorf("%q: got:\n%s\nwant:\n%s", tc.version, got, want)
 		}
-		st, err := ClaudeStatus(got, v)
+		st, err := ClaudeStatus(Home{}, got, v)
 		if err != nil || !st.Current() || !slices.Equal(st.LeftOut, tc.leftOut) {
 			t.Errorf("%q: status = %+v, %v", tc.version, st, err)
 		}
-		if again, err := AddClaude(got, v); err != nil || string(again) != string(got) {
+		if again, err := AddClaude(Home{}, got, v); err != nil || string(again) != string(got) {
 			t.Errorf("%q: a second install changed the file: %v\n%s", tc.version, err, again)
 		}
 		if back, n, err := removeHooks(got, nil); err != nil || string(back) != "{}\n" || n != len(claudeEvents)-len(tc.leftOut) {
@@ -166,12 +166,12 @@ func TestAddClaudeOnlyAddsEventsTheVersionKnows(t *testing.T) {
 
 func TestUpgradingClaudeCodeMakesTheHooksOutOfDate(t *testing.T) {
 	t.Parallel()
-	old, _ := AddClaude(nil, parseClaudeVersion("2.1.300 (Claude Code)"))
-	st, _ := ClaudeStatus(old, newest)
+	old, _ := AddClaude(Home{}, nil, parseClaudeVersion("2.1.300 (Claude Code)"))
+	st, _ := ClaudeStatus(Home{}, old, newest)
 	if st.Current() || st.None() || !slices.Equal(st.Missing, []string{"Interrupt"}) {
 		t.Fatalf("status = %+v", st)
 	}
-	if got, err := AddClaude(old, newest); err != nil || string(got) != onlyFloes(eventNames()) {
+	if got, err := AddClaude(Home{}, old, newest); err != nil || string(got) != onlyFloes(eventNames()) {
 		t.Fatalf("got %v:\n%s", err, got)
 	}
 }
@@ -180,20 +180,20 @@ func TestDowngradingClaudeCodeTakesOutWhatItDoesNotKnow(t *testing.T) {
 	t.Parallel()
 	// The user's own hook is theirs to take out.
 	mine := `{"hooks": {"Interrupt": [{"hooks": [{"type": "command", "command": "mine"}]}]}}`
-	installed, _ := AddClaude([]byte(mine), newest)
+	installed, _ := AddClaude(Home{}, []byte(mine), newest)
 	older := parseClaudeVersion("2.0.44 (Claude Code)")
-	st, _ := ClaudeStatus(installed, older)
+	st, _ := ClaudeStatus(Home{}, installed, older)
 	if st.Current() || !slices.Equal(st.Unsupported, []string{"PermissionRequest", "Interrupt", "TeammateIdle", "Elicitation", "ElicitationResult"}) {
 		t.Fatalf("status = %+v", st)
 	}
-	got, err := AddClaude(installed, older)
+	got, err := AddClaude(Home{}, installed, older)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(got), "PermissionRequest") || strings.Count(string(got), "Interrupt") != 1 || !strings.Contains(string(got), `"mine"`) {
 		t.Fatalf("got:\n%s", got)
 	}
-	if st, _ := ClaudeStatus(got, older); !st.Current() {
+	if st, _ := ClaudeStatus(Home{}, got, older); !st.Current() {
 		t.Fatalf("status after install = %+v", st)
 	}
 }
@@ -201,21 +201,21 @@ func TestDowngradingClaudeCodeTakesOutWhatItDoesNotKnow(t *testing.T) {
 func TestAnUnknownVersionKeepsTheNewerHooksThereAre(t *testing.T) {
 	t.Parallel()
 	var unknown Version
-	some, _ := AddClaude(nil, parseClaudeVersion("2.1.300 (Claude Code)"))
-	st, _ := ClaudeStatus(some, unknown)
+	some, _ := AddClaude(Home{}, nil, parseClaudeVersion("2.1.300 (Claude Code)"))
+	st, _ := ClaudeStatus(Home{}, some, unknown)
 	if !st.Current() || !slices.Equal(st.LeftOut, []string{"Interrupt"}) {
 		t.Fatalf("status = %+v", st)
 	}
-	if got, err := AddClaude(some, unknown); err != nil || string(got) != string(some) {
+	if got, err := AddClaude(Home{}, some, unknown); err != nil || string(got) != string(some) {
 		t.Fatalf("an install changed the file: %v\n%s", err, got)
 	}
 
 	// They are kept, and brought up to date, when the install has to write.
 	stale := strings.ReplaceAll(string(some), "--kind claude ", "")
-	if st, _ := ClaudeStatus([]byte(stale), unknown); st.Current() {
+	if st, _ := ClaudeStatus(Home{}, []byte(stale), unknown); st.Current() {
 		t.Fatalf("status of stale hooks = %+v", st)
 	}
-	if got, err := AddClaude([]byte(stale), unknown); err != nil || string(got) != string(some) {
+	if got, err := AddClaude(Home{}, []byte(stale), unknown); err != nil || string(got) != string(some) {
 		t.Fatalf("got %v:\n%s\nwant:\n%s", err, got, some)
 	}
 }

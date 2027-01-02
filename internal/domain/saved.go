@@ -3,6 +3,9 @@ package domain
 import (
 	"fmt"
 	"maps"
+	"slices"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // SavedSession is a session written down to restore after a restart.
@@ -38,6 +41,9 @@ type SavedWindow struct {
 	Minimized bool
 	Pinned    bool
 	Name      string
+	// NameFrom and TitleFrom are as in Window. The title itself is not kept: the mark holds
+	// for whatever the window shows until a program titles it again.
+	NameFrom, TitleFrom heard.Sandbox
 	// Pane lets the caller look up details such as the directory. It means
 	// nothing after a restart, but does in a Handover.
 	Pane PaneID
@@ -47,6 +53,10 @@ type SavedWindow struct {
 	Conversation Conversation
 	// Leader is the window of the agent that this one's works for, or zero.
 	Leader SavedPlace
+	// Sandboxed is set for a window that floe started in a sandbox, which it is started in
+	// again, and OpenedBy is the window from which it was opened there, or zero.
+	Sandboxed bool
+	OpenedBy  SavedPlace
 }
 
 // SavedPlace names a window for as long as its session keeps its name, also after a
@@ -74,6 +84,9 @@ func (s *Server) Save() []SavedSession {
 			if lead, ok := s.WindowOfPane(sess.windows[w.ID].Leader); ok {
 				w.Leader = SavedPlace{Session: lead.SessionName, Window: lead.Window}
 			}
+			if by, ok := s.WindowOfPane(sess.windows[w.ID].Sandbox.By); ok {
+				w.OpenedBy = SavedPlace{Session: by.SessionName, Window: by.Window}
+			}
 		}
 	}
 	return out
@@ -93,6 +106,10 @@ func (s *Server) RestoreLeaders(saved []SavedSession) {
 			w, lead := windows[SavedPlace{Session: ss.Name, Window: sw.ID}], windows[sw.Leader]
 			if w != nil && lead != nil {
 				w.Leader = lead.Pane
+			}
+			// It counts only once both are in one run again.
+			if by := windows[sw.OpenedBy]; w != nil && by != nil && w.Sandbox.Born() && by.Sandbox.Born() {
+				w.Sandbox.By = by.Pane
 			}
 		}
 	}
@@ -119,7 +136,10 @@ func (s *Session) save() SavedSession {
 			Minimized:   s.isMinimized(id),
 			Pinned:      w.Pinned,
 			Name:        w.Name,
+			NameFrom:    w.NameFrom,
+			TitleFrom:   w.TitleFrom,
 			Pane:        w.Pane,
+			Sandboxed:   w.Sandbox.Wanted(),
 		})
 	}
 	return saved
@@ -128,6 +148,11 @@ func (s *Session) save() SavedSession {
 // RestoreSession brings back a saved session with a new pane, titled title,
 // per window. The caller still has to start the panes.
 func (s *Server) RestoreSession(saved SavedSession, title string) (*Session, error) {
+	saved.Windows = slices.Clone(saved.Windows)
+	for i := range saved.Windows {
+		saved.Windows[i].NameFrom = saved.Windows[i].NameFrom.AfterRestart()
+		saved.Windows[i].TitleFrom = saved.Windows[i].TitleFrom.AfterRestart()
+	}
 	return s.restoreSession(saved, title, func(SavedWindow) PaneID { return s.NewPaneID() })
 }
 
@@ -146,7 +171,11 @@ func (s *Server) restoreSession(saved SavedSession, title string, pane func(Save
 		sess.lastWindow = sw.ID - 1
 		w := sess.add(title, pane(sw), max(sw.Page, 1), fit(sw.Frame, sess.area))
 		sess.windows[w.ID].Pinned = sw.Pinned
-		sess.windows[w.ID].Name = sw.Name
+		sess.windows[w.ID].Name, sess.windows[w.ID].NameFrom = sw.Name, sw.NameFrom
+		sess.windows[w.ID].TitleFrom = sw.TitleFrom
+		if sw.Sandboxed {
+			sess.windows[w.ID].Sandbox = Sandbox{Kind: SandboxBorn}
+		}
 		if savedAs(sw.Spot, sw.Frame, sess.area) {
 			sess.spots[w.ID] = sw.Spot
 		}

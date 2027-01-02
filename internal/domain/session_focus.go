@@ -2,6 +2,8 @@ package domain
 
 import (
 	"slices"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // SetTitle changes a window's title and reports whether it changed.
@@ -24,10 +26,29 @@ func (s *Session) RenameWindow(id WindowID, name string) bool {
 	id, ok := s.pick(id)
 	w := s.windows[id]
 	name = CleanAgentText(name, maxWindowName)
-	if !ok || w.Name == name {
+	if !ok || w.Name == name && w.NameFrom == heard.Nowhere {
 		return false
 	}
-	w.Name = name
+	w.Name, w.NameFrom = name, heard.Nowhere
+	return true
+}
+
+// NameHeard notes that the name of a window comes from a sandbox.
+func (s *Session) NameHeard(id WindowID, from heard.Sandbox) {
+	if w, ok := s.windows[id]; ok {
+		w.NameFrom = from
+	}
+}
+
+// TitleHeard notes which sandbox the title of a pane's window may come from, and reports
+// whether that changed. It holds until the window is titled again, as a title stays after
+// whoever set it.
+func (s *Session) TitleHeard(pane PaneID, from heard.Sandbox) bool {
+	id, ok := s.panes[pane]
+	if !ok || s.windows[id].TitleFrom == from {
+		return false
+	}
+	s.windows[id].TitleFrom = from
 	return true
 }
 

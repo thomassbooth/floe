@@ -86,14 +86,14 @@ func TestInstallUpdateAndUninstallTheSkill(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "skills", "floe", "SKILL.md")
 
-	ch, err := Skill{path}.Install()
+	ch, err := Skill{Path: path}.Install()
 	if err != nil || !ch.Changed || ch.Was != SkillMissing {
 		t.Fatalf("install: %+v, %v", ch, err)
 	}
 	if got, _ := os.ReadFile(path); !bytes.Equal(got, skillText) {
 		t.Fatal("the skill was not written")
 	}
-	if ch, err := (Skill{path}.Install()); err != nil || ch.Changed || ch.Was != SkillCurrent {
+	if ch, err := (Skill{Path: path}.Install()); err != nil || ch.Changed || ch.Was != SkillCurrent {
 		t.Fatalf("a second install should change nothing: %+v, %v", ch, err)
 	}
 
@@ -102,21 +102,21 @@ func TestInstallUpdateAndUninstallTheSkill(t *testing.T) {
 	if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if ch, err := (Skill{path}.Install()); err != nil || !ch.Changed || ch.Was != SkillStale {
+	if ch, err := (Skill{Path: path}.Install()); err != nil || !ch.Changed || ch.Was != SkillStale {
 		t.Fatalf("update: %+v, %v", ch, err)
 	}
 	if got, _ := os.ReadFile(path); !bytes.Equal(got, skillText) {
 		t.Fatal("the skill was not updated")
 	}
 
-	ch, err = Skill{path}.Uninstall(noEnv)
+	ch, err = Skill{Path: path}.Uninstall(noEnv)
 	if err != nil || !ch.Changed {
 		t.Fatalf("uninstall: %+v, %v", ch, err)
 	}
 	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
 		t.Fatalf("the empty skill directory should go too: %v", err)
 	}
-	if ch, err := (Skill{path}.Uninstall(noEnv)); err != nil || ch.Changed || ch.Was != SkillMissing {
+	if ch, err := (Skill{Path: path}.Uninstall(noEnv)); err != nil || ch.Changed || ch.Was != SkillMissing {
 		t.Fatalf("a second uninstall should change nothing: %+v, %v", ch, err)
 	}
 }
@@ -132,7 +132,7 @@ func TestASkillThatIsNotFloesIsLeftAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, op := range map[string]func() (SkillChange, error){
-		"install": Skill{path}.Install, "uninstall": func() (SkillChange, error) { return Skill{path}.Uninstall(noEnv) },
+		"install": Skill{Path: path}.Install, "uninstall": func() (SkillChange, error) { return Skill{Path: path}.Uninstall(noEnv) },
 	} {
 		ch, err := op()
 		if err != nil || ch.Changed || ch.Was != SkillForeign {
@@ -161,7 +161,7 @@ func TestInstallingTheSkillKeepsALinkALink(t *testing.T) {
 	if err := os.Symlink(real, path); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (Skill{path}.Install()); err != nil {
+	if _, err := (Skill{Path: path}.Install()); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Lstat(path); err != nil || info.Mode()&os.ModeSymlink == 0 {
@@ -176,7 +176,7 @@ func TestInstallingTheSkillKeepsALinkALink(t *testing.T) {
 // and removed side by side. Without a lock a few in a thousand of each fail.
 func TestTheSkillIsInstalledAndRemovedAtOnce(t *testing.T) {
 	t.Parallel()
-	skill := Skill{filepath.Join(t.TempDir(), "skills", "floe", "SKILL.md")}
+	skill := Skill{Path: filepath.Join(t.TempDir(), "skills", "floe", "SKILL.md")}
 	var all sync.WaitGroup
 	for i := range 12 {
 		all.Add(1)

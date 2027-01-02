@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/stage"
 )
 
@@ -23,6 +24,7 @@ const (
 	requestDisconnect
 	requestSilence
 	requestLimitChecks
+	requestConfined
 )
 
 type request struct {
@@ -32,6 +34,8 @@ type request struct {
 	cmd    domain.Command // requestCommand
 	silent bool           // requestSilence
 	most   int            // requestLimitChecks
+	// do is for requestConfined. It answers by itself, and if stopped is set does no more.
+	do func(stopped bool)
 	// reply is set only for a command sent with Request.
 	reply chan<- domain.Result
 }
@@ -52,14 +56,16 @@ func (s *Service) Run(ctx context.Context) error {
 		}
 	} else {
 		s.persist.restore()
-		s.jobs.restore(s.persist.loadJobs())
+		saved, boxed := s.persist.loadJobs()
+		s.jobs.jobs.KeepSandboxed(boxed)
+		s.jobs.restore(saved)
 	}
 	for !s.lifecycle.done() {
 		select {
 		case <-ctx.Done():
-			// Save before the shells stop, so their directories are known.
+			// The panes are left running for whoever closes the host, which has to find
+			// the programs in them before the shells go.
 			s.persist.final()
-			s.sessions.killAll()
 			s.clients.detachAll(nil)
 			return ctx.Err()
 		case <-s.persist.due():
@@ -143,6 +149,8 @@ func (s *Service) handle(req request) {
 		s.server.SetClientSilent(req.client, req.silent)
 	case requestLimitChecks:
 		s.jobs.checks.limit(req.most)
+	case requestConfined:
+		req.do(false)
 	case requestCommand:
 		if !s.clients.connected(req.client) {
 			req.answer(domain.Result{Err: errDisconnected})
@@ -188,6 +196,11 @@ func (s *Service) handle(req request) {
 				s.applyJob(c, reply)
 			})
 			return
+		case domain.PlantTree:
+			s.agentRequest("making a worktree", req, func(reply func(domain.Result)) {
+				s.plantTree(c, reply)
+			})
+			return
 		case domain.ShowTask:
 			// It can wait until the task is over, as one for a job can.
 			s.agentRequest("showing a task", req, func(reply func(domain.Result)) {
@@ -228,6 +241,9 @@ func (s *Service) refuseWaiting() {
 		if req.kind == requestConnect {
 			req.handle.deliver(domain.Detached{Err: errStopped})
 		}
+		if req.do != nil {
+			req.do(true)
+		}
 		req.answer(domain.Result{Err: errStopped})
 	}
 }
@@ -263,7 +279,7 @@ func (s *Service) run(client domain.ClientID, cmd domain.Command) domain.Result 
 			err = errAgentsFailed
 		}
 		return domain.Result{Err: err}
-	case domain.GiveTask, domain.EndTask, domain.ReviewTask, domain.DropTask, domain.DropJob, domain.PauseJob, domain.ResumeJob, domain.ListJobs:
+	case domain.GiveTask, domain.EndTask, endInside, domain.ReviewTask, domain.DropTask, domain.DropJob, domain.PauseJob, domain.ResumeJob, domain.ListJobs:
 		var res domain.Result
 		if s.agentWork("changing a job or a task", func() { res = s.jobs.run(cmd) }) {
 			return domain.Result{Err: errAgentsFailed}
@@ -354,7 +370,7 @@ func (s *Service) apply(client domain.ClientID, cmd domain.Command) error {
 		s.steps.follow(client)
 		return nil
 	case domain.DescribeAgent:
-		return s.describeAgent(c)
+		return s.describeAgent(c, s.confined.home(c.Pane))
 	case domain.FocusAgent:
 		return s.focusAgent(client)
 	case domain.ShowWindow:
@@ -421,7 +437,7 @@ func (s *Service) applyTo(sess *domain.Session, cmd domain.Command) error {
 	case domain.SplitWindow:
 		err = s.windows.open(sess, c.ID, c.Dir, "")
 	case domain.NewWindow:
-		err = s.windows.openAt(sess, c.Frame)
+		err = s.windows.openAt(sess, c.Frame, c.Sandbox)
 	case domain.CloseWindow:
 		// The window closes once its pane has exited.
 		return s.windows.close(sess, c.ID)
@@ -531,6 +547,7 @@ func (s *Service) paneExited(exit domain.PaneExit) {
 	s.prompts.forget(exit.Pane)
 	s.driver.forget(exit.Pane)
 	s.jobs.forget(exit.Pane)
+	s.confined.forget(exit.Pane)
 	s.clients.outdate(exit.Pane)
 	s.steps.closing(exit.Pane)
 	sess, closed := s.windows.paneExited(exit.Pane)
@@ -583,16 +600,33 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 		}
 		switch n.Kind {
 		case domain.NoticeTitle:
-			if s.windows.retitle(sess, n.Pane, n.Text) {
+			titled := s.windows.retitle(sess, n.Pane, n.Text)
+			if sess.TitleHeard(n.Pane, s.confined.titles(n)) || titled {
 				s.markDirty(sess.ID())
 			}
 		case domain.NoticeStarted:
 			s.paneStarted(n.Pane)
+		case domain.NoticeNoSandbox:
+			// Only for a window that floe was to start in one: nothing in a sandbox runs there.
+			if s.server.SandboxOf(n.Pane).Born() && s.server.SetSandbox(n.Pane, domain.Sandbox{Kind: domain.SandboxWithout}) {
+				s.confined.changed()
+				s.markDirty(sess.ID())
+			}
 		case domain.NoticeBell:
 			if sess.MarkBell(n.Pane) {
 				s.markDirty(sess.ID())
 			}
 		case domain.NoticeAgent:
+			if n.AtPrompt && s.confined.atPrompt(n.Pane) {
+				s.markDirty(sess.ID())
+			}
+			// It need not have said a word to floe to be in a sandbox: what floe reads of it
+			// counts as from there, and the window shows it.
+			if n.Guest && s.server.SandboxOf(n.Pane).Kind == domain.SandboxNone {
+				s.confined.speaks(n.Pane)
+				s.confined.changed()
+				s.markDirty(sess.ID())
+			}
 			held := s.place.sighted(n)
 			s.reconcile.sighted(n)
 			s.agents.sighted(n)
@@ -605,6 +639,10 @@ func (s *Service) notices(notices []domain.PaneNotice) {
 			// Each counts, even if the next one is here already.
 			s.followAgents()
 		case domain.NoticeClipboard:
+			// What is copied is pasted elsewhere later, such as into a shell.
+			if s.confined.source(n.Pane) != heard.Nowhere && !s.confined.clipboard {
+				continue
+			}
 			for _, c := range s.server.ClientsOf(sess.ID()) {
 				s.clients.send(c, domain.ClipboardSet{Text: n.Text})
 			}
@@ -635,6 +673,12 @@ func (s *Service) tellJobs() {
 	}
 }
 
+func (s *Service) markAllDirty() {
+	for _, sess := range s.server.Sessions() {
+		s.markDirty(sess.ID())
+	}
+}
+
 func (s *Service) markDirty(id domain.SessionID) {
 	s.dirty[id] = true
 }
@@ -652,6 +696,7 @@ func (s *Service) publish() {
 		return
 	}
 	s.persist.changed()
+	s.confined.changed()
 	// The session list goes first so clients never draw a layout next to a
 	// stale list.
 	s.clients.broadcastSessions()

@@ -41,7 +41,7 @@ func TestReportedAgentStateShowsOnItsWindowAndReachesEveryClient(t *testing.T) {
 
 	h.agentIs(1, domain.AgentBlocked, "Allow?")
 	snap := viewer.layoutUntil(agentState(1, domain.AgentBlocked))
-	if a := view(t, snap, 1).Agent; a.Kind != "claude" || a.Message != "Allow?" {
+	if a := view(t, snap, 1).Agent; a.Kind != "claude" || a.Message.ForUser() != "Allow?" {
 		t.Fatalf("agent = %+v", a)
 	}
 	list := other.agentsUntil(func(l []domain.WindowInfo) bool { return len(l) == 1 })
@@ -147,7 +147,7 @@ func TestTheScreenPutsRightWhatNoOneReports(t *testing.T) {
 	h.clock.advance(time.Millisecond)
 	h.seeAgent(1, domain.AgentWorking, true)
 	snap := viewer.layoutUntil(agentState(1, domain.AgentWorking)) // at once
-	if m := view(t, snap, 1).Agent.Message; m != "" {
+	if m := view(t, snap, 1).Agent.Message; m.ForUser() != "" {
 		t.Fatalf("message = %q, want none", m)
 	}
 }
@@ -398,15 +398,15 @@ func TestAnAgentsBranchShowsOnItsWindow(t *testing.T) {
 	h := start(t, newFakeHost())
 	viewer := twoWindows(h)
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentIdle, Branch: "fix-login"})
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Branch == "fix-login" })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Branch.ForUser() == "fix-login" })
 
 	h.agentIs(1, domain.AgentWorking, "")
-	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking }); a.Branch != "fix-login" {
+	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentWorking }); a.Branch.ForUser() != "fix-login" {
 		t.Fatalf("a report should keep the branch: %+v", a)
 	}
 
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
-	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() }); a.Branch != "" {
+	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() }); a.Branch.ForUser() != "" {
 		t.Fatalf("an agent that left should take its branch: %+v", a)
 	}
 }
@@ -417,23 +417,27 @@ func TestAnAgentsDirectoryGivesWayToItsBranch(t *testing.T) {
 	viewer := twoWindows(h)
 	seen := domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "claude", Agent: domain.AgentIdle, Dir: "notes", Path: "/me/notes"}
 	h.host.notify(seen)
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Dir == "notes" && a.Branch == "" && a.Path == "/me/notes" })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool {
+		return a.Dir.ForUser() == "notes" && a.Branch.ForUser() == "" && a.Path.ForUser() == "/me/notes"
+	})
 
 	seen.Dir, seen.Branch = "", "main"
 	h.host.notify(seen)
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Dir == "" && a.Branch == "main" && a.Path == "/me/notes" })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool {
+		return a.Dir.ForUser() == "" && a.Branch.ForUser() == "main" && a.Path.ForUser() == "/me/notes"
+	})
 
 	// Moving within the repository changes the path alone. It is never
 	// shortened or tidied, unlike a name.
 	seen.Path = "/me/notes/two  spaces/" + strings.Repeat("deep/", 40) + "end"
 	h.host.notify(seen)
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Path == seen.Path && a.Branch == "main" })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Path.ForUser() == seen.Path && a.Branch.ForUser() == "main" })
 
 	seen.Dir, seen.Branch = "notes", ""
 	h.host.notify(seen)
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Dir == "notes" && a.Branch == "" })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Dir.ForUser() == "notes" && a.Branch.ForUser() == "" })
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, AtPrompt: true})
-	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() }); a.Dir != "" || a.Path != "" {
+	if a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return !a.Active() }); a.Dir.ForUser() != "" || a.Path.ForUser() != "" {
 		t.Fatalf("an agent that left should take its directory: %+v", a)
 	}
 }
@@ -458,14 +462,14 @@ func TestAnAgentsDescriptionLastsAsLongAsItsConversation(t *testing.T) {
 	if err := describe(1, "Fixing\nthe  login"); err != nil {
 		t.Fatal(err)
 	}
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.About == "Fixing the login" })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.About.ForUser() == "Fixing the login" })
 	a.says(observed.TurnEnded{How: agent.Completed})
 	agentOf(t, viewer, 1, func(a domain.Agent) bool {
-		return a.State == domain.AgentIdle && a.About == "Fixing the login"
+		return a.State == domain.AgentIdle && a.About.ForUser() == "Fixing the login"
 	})
 	a.who.Conversation = "c2"
 	a.says(observed.Began{})
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Active() && a.About == "" })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Active() && a.About.ForUser() == "" })
 
 	// Another agent can take the window before the watcher sees none there.
 	if err := describe(1, "Old work"); err != nil {
@@ -473,7 +477,7 @@ func TestAnAgentsDescriptionLastsAsLongAsItsConversation(t *testing.T) {
 	}
 	a.says(observed.Ended{Reason: agent.Finished})
 	h.host.notify(domain.PaneNotice{Pane: 1, Kind: domain.NoticeAgent, Text: "codex", Agent: domain.AgentWorking})
-	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Kind == "codex" && a.About == "" })
+	agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.Kind == "codex" && a.About.ForUser() == "" })
 }
 
 func TestTheHostHearsWhereAnAgentWorks(t *testing.T) {
@@ -523,7 +527,7 @@ func TestTheMostPressingOfTheAgentsInAWindowShows(t *testing.T) {
 	}
 	second.says(observed.PromptTaken{}, observed.Asked{Kind: agent.Permission, Text: "Allow?"})
 	a := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == domain.AgentBlocked })
-	if a.Kind != "codex" || a.Message != "Allow?" {
+	if a.Kind != "codex" || a.Message.ForUser() != "Allow?" {
 		t.Fatalf("agent = %+v", a)
 	}
 	second.says(observed.Ended{Reason: agent.Finished})
@@ -565,7 +569,7 @@ func TestAnAgentThatReportsItsStateAloneShowsIt(t *testing.T) {
 	} {
 		a.says(says.claim)
 		got := agentOf(t, viewer, 1, func(a domain.Agent) bool { return a.State == says.want })
-		if got.Active() && got.Kind != "robot" || (got.Message == "Allow it?") != (says.want == domain.AgentBlocked) {
+		if got.Active() && got.Kind != "robot" || (got.Message.ForUser() == "Allow it?") != (says.want == domain.AgentBlocked) {
 			t.Fatalf("after %+v: %+v", says.claim, got)
 		}
 		h.clock.advance(time.Minute)

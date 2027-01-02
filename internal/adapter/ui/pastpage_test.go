@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/input"
 )
 
@@ -17,8 +18,8 @@ var pastNoon = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 
 // did is an agent that changed so many minutes after noon.
 func did(window domain.WindowID, name string, changes ...any) domain.PastAgent {
-	a := domain.PastAgent{WindowInfo: agentIn(1, "floe", window, domain.PaneID(window), domain.Agent{Kind: "claude", Branch: "fix/" + name})}
-	a.Label = name
+	a := domain.PastAgent{WindowInfo: agentIn(1, "floe", window, domain.PaneID(window), domain.Agent{Kind: "claude", Branch: heard.Outside("fix/" + name)})}
+	a.Label = heard.Outside(name)
 	for i := 0; i < len(changes); i += 2 {
 		s := changes[i+1].(domain.AgentSpan)
 		s.At = pastNoon.Add(time.Duration(changes[i].(int)) * time.Minute)
@@ -31,8 +32,8 @@ var (
 	works    = domain.AgentSpan{State: domain.AgentWorking}
 	rests    = domain.AgentSpan{State: domain.AgentIdle}
 	gone     = domain.AgentSpan{}
-	crashes  = domain.AgentSpan{State: domain.AgentIdle, Failed: true, Message: "API error 529, overloaded."}
-	asksThis = domain.AgentSpan{State: domain.AgentBlocked, Message: "Run make bench?"}
+	crashes  = domain.AgentSpan{State: domain.AgentIdle, Failed: true, Message: heard.Outside("API error 529, overloaded.")}
+	asksThis = domain.AgentSpan{State: domain.AgentBlocked, Message: heard.Outside("Run make bench?")}
 )
 
 // pastClient has been away from noon for two hours, and opens the page.

@@ -19,57 +19,126 @@ func harnessNames() []string {
 	return names
 }
 
-// hookTarget reads the arguments of install and uninstall: the agent, and the
-// file with its hooks.
-func hookTarget(name string, args []string) (hooks.Harness, string, error) {
-	flags := newFlags("agent " + name)
-	settings := flags.String("settings", "", "the file or directory to change")
-	rest, err := parseArgs(flags, args)
-	if err != nil {
-		return hooks.Harness{}, "", err
-	}
-	if err := wantArgs(flags, rest, 1, 1, "the agent, one of "+strings.Join(harnessNames(), ", ")); err != nil {
-		return hooks.Harness{}, "", err
-	}
-	h, ok := hooks.HarnessNamed(rest[0])
-	if !ok {
-		return hooks.Harness{}, "", usageErr(fmt.Errorf(`agent %s: floe has nothing to %[1]s for %[2]q, only for %[3]s. Other agents can run "floe agent report STATE --kind NAME" from their own hooks`, name, rest[0], strings.Join(harnessNames(), ", ")))
-	}
-	path := *settings
-	if path == "" {
-		path, err = h.SettingsPath(os.Getenv)
-	}
-	return h, path, err
+// hookTarget is what install and uninstall change: the file with the hooks of an
+// agent, and the home that it is in.
+type hookTarget struct {
+	hooks.Harness
+	home hooks.Home
+	path string
 }
 
-func installAgent(args []string) error {
-	h, path, err := hookTarget("install", args)
+func readHookTarget(name string, args []string) (hookTarget, error) {
+	flags := newFlags("agent " + name)
+	settings := flags.String("settings", "", "the file or directory to change")
+	sandbox := flags.Bool("sandbox", false, "for agents in the sandbox fsb")
+	rest, err := parseArgs(flags, args)
+	if err != nil {
+		return hookTarget{}, err
+	}
+	if err := wantArgs(flags, rest, 1, 1, "the agent, one of "+strings.Join(harnessNames(), ", ")); err != nil {
+		return hookTarget{}, err
+	}
+	t := hookTarget{path: *settings}
+	if *sandbox {
+		if *settings != "" {
+			return hookTarget{}, usageErr(fmt.Errorf("agent %s: --sandbox has a place of its own, so it goes without --settings", name))
+		}
+		if t.home, err = hooks.SandboxHome(); err != nil {
+			return hookTarget{}, err
+		}
+	}
+	all := t.home.Harnesses()
+	i := slices.IndexFunc(all, func(h hooks.Harness) bool { return h.Name == rest[0] })
+	if i < 0 {
+		return hookTarget{}, usageErr(fmt.Errorf(`agent %s: floe has nothing to %[1]s for %[2]q, only for %[3]s. Other agents can run "floe agent report STATE --kind NAME" from their own hooks`, name, rest[0], strings.Join(harnessNames(), ", ")))
+	}
+	t.Harness = all[i]
+	if t.path == "" {
+		t.path, err = t.SettingsPath(t.home.Getenv)
+	}
+	return t, err
+}
+
+func (a *App) installAgent(args []string) error {
+	t, err := readHookTarget("install", args)
 	if err != nil {
 		return err
 	}
-	ch, err := h.Install(path)
+	ch, err := t.Install(t.path)
 	if err != nil {
 		return err
 	}
-	if printInstalled(h, ch) {
-		fmt.Print(h.Installed)
+	if printInstalled(t.Harness, ch) {
+		fmt.Print(t.Installed)
 	}
 	fmt.Print(ch.Note)
-	skill, err := h.Skill(path, os.Getenv)
+	skill, err := t.Skill(t.path, t.home.Getenv)
 	if err == nil {
 		err = installSkill(skill)
 	}
-	updateOtherSkills(skill)
+	updateOtherSkills(t.home, skill)
+	if t.home.Folder() != "" {
+		printSandboxInstalled(t.home)
+		if allowErr := a.allowGuests(); allowErr != nil {
+			fmt.Fprintf(os.Stderr, "floe: %v\n", allowErr)
+		}
+	}
 	if err != nil {
-		return fmt.Errorf("floe's %s in place, but its skill is not: %w", isOrAre(h), err)
+		return fmt.Errorf("floe's %s in place, but its skill is not: %w", isOrAre(t.Harness), err)
 	}
 	return nil
 }
 
+// allowGuests adds to fsb's options what lets a sandbox started in a window reach floe.
+func (a *App) allowGuests() error {
+	if a.opts.Guests == nil {
+		return nil
+	}
+	guests, err := a.opts.Guests()
+	if err != nil {
+		return err
+	}
+	added, err := guests.Allow()
+	if err != nil || len(added) == 0 {
+		return err
+	}
+	fmt.Printf("Added to ~/.fsb/options, so that fsb started in a floe window reaches that window of floe:\n        %s\n", strings.Join(added, "\n        "))
+	return nil
+}
+
+// forgetGuests takes those lines out again, once floe has nothing left for any agent in a
+// sandbox.
+func (a *App) forgetGuests(home hooks.Home) error {
+	if a.opts.Guests == nil {
+		return nil
+	}
+	for _, h := range home.Harnesses() {
+		path, err := h.SettingsPath(home.Getenv)
+		if err != nil {
+			continue
+		}
+		if st, err := h.Status(path); err != nil || !st.None() {
+			return nil
+		}
+	}
+	guests, err := a.opts.Guests()
+	if err != nil {
+		return err
+	}
+	return guests.Forget()
+}
+
+func printSandboxInstalled(home hooks.Home) {
+	fmt.Print(hooks.SandboxInstalled)
+	if floe := home.HiddenProgram(); floe != "" {
+		fmt.Printf("floe is in your home folder, where a sandbox has it only with\nfsb --read %s\n", floe)
+	}
+}
+
 // updateOtherSkills keeps floe's skills for other agents the same as the one
 // just installed, since some agents find more than one of them.
-func updateOtherSkills(installed hooks.Skill) {
-	for _, skill := range hooks.Skills(os.Getenv) {
+func updateOtherSkills(home hooks.Home, installed hooks.Skill) {
+	for _, skill := range home.Skills(home.Getenv) {
 		if skill == installed {
 			continue
 		}
@@ -84,19 +153,24 @@ func updateOtherSkills(installed hooks.Skill) {
 	}
 }
 
-func uninstallAgent(args []string) error {
-	h, path, err := hookTarget("uninstall", args)
+func (a *App) uninstallAgent(args []string) error {
+	t, err := readHookTarget("uninstall", args)
 	if err != nil {
 		return err
 	}
-	if err := uninstallHooks(h, path); err != nil {
+	if err := uninstallHooks(t.Harness, t.path); err != nil {
 		return err
 	}
-	skill, err := h.Skill(path, os.Getenv)
+	if t.home.Folder() != "" {
+		if err := a.forgetGuests(t.home); err != nil {
+			fmt.Fprintf(os.Stderr, "floe: %v\n", err)
+		}
+	}
+	skill, err := t.Skill(t.path, t.home.Getenv)
 	if err != nil {
 		return err
 	}
-	return uninstallSkill(skill)
+	return uninstallSkill(t.home, skill)
 }
 
 // printInstalled reports whether what floe adds was not there yet.
@@ -156,9 +230,9 @@ func uninstallHooks(h hooks.Harness, path string) error {
 	return nil
 }
 
-func uninstallSkill(skill hooks.Skill) error {
+func uninstallSkill(home hooks.Home, skill hooks.Skill) error {
 	path := skill.Path
-	sk, err := skill.Uninstall(os.Getenv)
+	sk, err := skill.Uninstall(home.Getenv)
 	switch {
 	case err != nil:
 		return err
@@ -185,7 +259,7 @@ func (a *App) agentStatus(args []string) error {
 		return err
 	}
 
-	here, err := currentPane()
+	here, err := a.window()
 	if err != nil {
 		return err
 	}
@@ -214,16 +288,45 @@ func (a *App) agentStatus(args []string) error {
 			}
 		}
 	}
-	if here == 0 && (conn == nil || conn.lost == nil) {
+	if here == gatedWindow {
+		here = 0
+		statusLine("this window", "in a sandbox that cannot reach floe")
+	} else if here == 0 && (conn == nil || conn.lost == nil) {
 		statusLine("this window", "none, not run inside floe")
 	}
 
-	var missing []string
+	if missing := printHome(hooks.Home{}, *settings); len(missing) > 0 {
+		fmt.Printf("\nfloe goes by the screen of these, until \"floe agent install NAME\":\n        %s\n", wrapped(missing))
+	}
+	sandbox, err := hooks.SandboxHome()
+	if err != nil {
+		return err
+	}
+	fmt.Printf("\nFor agents in a sandbox of fsb, from %s:\n", sandbox.Folder())
+	if missing := printHome(sandbox, ""); len(missing) == len(hooks.Harnesses()) {
+		fmt.Println("nothing, until \"floe agent install NAME --sandbox\"")
+	}
+	if a.opts.Guests != nil {
+		if guests, err := a.opts.Guests(); err == nil {
+			if missing, err := guests.Missing(); err != nil {
+				statusLine("fsb's options", err.Error())
+			} else if len(missing) > 0 {
+				fmt.Printf("\nfsb started by hand in a floe window does not reach floe, until \"floe agent install NAME --sandbox\"\nadds to ~/.fsb/options:\n        %s\n", strings.Join(missing, "\n        "))
+			}
+		}
+	}
+	return nil
+}
+
+// printHome says what is installed in a home, and returns the agents for which nothing
+// is. Settings are those of the default agent, if not the usual ones.
+func printHome(home hooks.Home, settings string) (missing []string) {
 	var skills []hooks.Skill
-	for _, h := range hooks.Harnesses() {
-		path := *settings
+	for _, h := range home.Harnesses() {
+		path := settings
 		if path == "" || h.Name != hooks.DefaultHarness {
-			if path, err = h.SettingsPath(os.Getenv); err != nil {
+			var err error
+			if path, err = h.SettingsPath(home.Getenv); err != nil {
 				statusLine(h.Name+" "+h.Adds(), err.Error())
 				continue
 			}
@@ -232,19 +335,25 @@ func (a *App) agentStatus(args []string) error {
 		if err == nil && st.None() {
 			missing = append(missing, h.Name)
 		} else {
-			printHookStatus(h, path, st, err)
+			printHookStatus(home, h, path, st, err)
 		}
-		if skill, err := h.Skill(path, os.Getenv); err == nil && !slices.ContainsFunc(skills, skill.Same) {
+		if skill, err := h.Skill(path, home.Getenv); err == nil && !slices.ContainsFunc(skills, skill.Same) {
 			skills = append(skills, skill)
 		}
 	}
 	for _, skill := range skills {
-		printSkillStatus(skill)
+		printSkillStatus(home, skill)
 	}
-	if len(missing) > 0 {
-		fmt.Printf("\nfloe goes by the screen of these, until \"floe agent install NAME\":\n        %s\n", wrapped(missing))
+	return missing
+}
+
+// installCommand is what the user types to install for an agent, or for any.
+func installCommand(home hooks.Home, name string) string {
+	command := strings.TrimSuffix("floe agent install "+name, " ")
+	if home.Folder() != "" {
+		command += " --sandbox"
 	}
-	return nil
+	return command
 }
 
 // statusLine keeps what is said of each thing in one column.
@@ -259,8 +368,8 @@ var statusWidth = func() int {
 	return width
 }()
 
-func printHookStatus(h hooks.Harness, path string, st hooks.Status, err error) {
-	how := fmt.Sprintf("out of date in %s; floe agent install %s updates it", path, h.Name)
+func printHookStatus(home hooks.Home, h hooks.Harness, path string, st hooks.Status, err error) {
+	how := fmt.Sprintf("out of date in %s; %s updates it", path, installCommand(home, h.Name))
 	switch {
 	case err != nil:
 		how = err.Error()
@@ -272,11 +381,11 @@ func printHookStatus(h hooks.Harness, path string, st hooks.Status, err error) {
 
 // printSkillStatus says nothing of a skill that is not there, unless an agent
 // has floe's hooks: the skill comes with them.
-func printSkillStatus(skill hooks.Skill) {
-	users := skill.Users(os.Getenv)
-	install := "floe agent install"
+func printSkillStatus(home hooks.Home, skill hooks.Skill) {
+	users := skill.Users(home.Getenv)
+	install := installCommand(home, "")
 	if len(users) > 0 {
-		install += " " + users[0]
+		install = installCommand(home, users[0])
 	}
 	st, err := skill.State()
 	var how string

@@ -278,7 +278,7 @@ func TestWhoeverPromptsIsToldTheAnswer(t *testing.T) {
 			p := promptable(t)
 			tc.run(p)
 			p.wantOver("at its end", false)
-			if p.told.Said != tc.want {
+			if p.told.Said.ForUser() != tc.want {
 				t.Errorf("told %q, want %q", p.told.Said, tc.want)
 			}
 		})
@@ -334,7 +334,7 @@ func (p *prompted) turn(said string, asked ...string) {
 
 func (p *prompted) wantAnswer(want string) {
 	p.h.t.Helper()
-	if got := p.followed(); !got.Over || got.Unsure || got.Said != want || got.Agent.State != domain.AgentIdle || got.Agent.Failed {
+	if got := p.followed(); !got.Over || got.Unsure || got.Said.ForUser() != want || got.Agent.State != domain.AgentIdle || got.Agent.Failed {
 		p.h.t.Fatalf("told %+v, want the answer %q", got, want)
 	}
 }
@@ -438,7 +438,7 @@ func TestAWakeWithATextOfItsOwnLeavesNoSureAnswer(t *testing.T) {
 	p.turn("On port 8080.", "Subagent a is done.")
 	p.h.clock.advance(heldGrace)
 	p.wantOver("once it rests", false)
-	if !p.told.Unsure || p.told.Said != "" {
+	if !p.told.Unsure || p.told.Said.ForUser() != "" {
 		t.Errorf("told %+v, want that there is no telling", p.told)
 	}
 }
@@ -455,7 +455,7 @@ func TestAnAnswerThatMayBeAnothersIsNotGiven(t *testing.T) {
 	second.wantStarted("while its turn may be late", true)
 	p.h.clock.advance(startGrace)
 	second.wantOver("once it is not", false)
-	if !second.told.Unsure || second.told.Said != "" {
+	if !second.told.Unsure || second.told.Said.ForUser() != "" {
 		t.Errorf("told %+v, want that there is no telling", second.told)
 	}
 }

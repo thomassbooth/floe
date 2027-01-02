@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/input"
 	"github.com/thomassbooth/floe/internal/theme"
 )
@@ -30,15 +31,15 @@ func sidebarSession(w, h int) domain.Snapshot {
 	coder.Focused = true
 	coder.Agent = domain.Agent{
 		Kind: "claude", State: domain.AgentWorking, Since: sidebarNow.Add(-3 * time.Minute),
-		Branch: "refactor/parser",
+		Branch: heard.Outside("refactor/parser"),
 		Subagents: []domain.Subagent{
-			{Kind: "Explore", Description: "find callers of Lex", State: domain.AgentIdle},
-			{Kind: "Explore", Description: "read the grammar tests", State: domain.AgentBlocked, Message: "Allow go test ./...?"},
+			{Kind: "Explore", Description: heard.Outside("find callers of Lex"), State: domain.AgentIdle},
+			{Kind: "Explore", Description: heard.Outside("read the grammar tests"), State: domain.AgentBlocked, Message: heard.Outside("Allow go test ./...?")},
 			{Kind: "general-purpose", State: domain.AgentWorking},
 		},
 	}
 	asks := view(3, "claude", 0)
-	asks.Agent = domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: "Allow rm -rf build?", Branch: "main", Since: sidebarNow.Add(-40 * time.Second)}
+	asks.Agent = domain.Agent{Kind: "claude", State: domain.AgentBlocked, Message: heard.Outside("Allow rm -rf build?"), Branch: heard.Outside("main"), Since: sidebarNow.Add(-40 * time.Second)}
 	hidden := view(4, "codex", 0)
 	hidden.Minimized = true
 	hidden.Agent = domain.Agent{Kind: "codex", State: domain.AgentIdle, Unseen: true, Since: sidebarNow.Add(-2 * time.Hour)}
@@ -180,7 +181,7 @@ func TestTheSidebarCutsLongTextShort(t *testing.T) {
 	w.Name = "a window with a name far too long for the sidebar"
 	w.Agent = domain.Agent{
 		Kind: "claude", State: domain.AgentWorking, Since: sidebarNow.Add(-5 * time.Second),
-		Subagents: []domain.Subagent{{Kind: "Explore", Description: "look at every single file in the repository", State: domain.AgentWorking}},
+		Subagents: []domain.Subagent{{Kind: "Explore", Description: heard.Outside("look at every single file in the repository"), State: domain.AgentWorking}},
 	}
 	c.show(snap)
 	got := c.sidebarText()
@@ -199,15 +200,15 @@ func TestOnlyOneThatFailedHasALineToSayWhy(t *testing.T) {
 	c := sidebarClient(t, 120, 20)
 	snap := c.m.layout
 	snap.Windows[2].Agent = domain.Agent{
-		Kind: "claude", State: domain.AgentBlocked, Branch: "main",
-		Message: "Claude needs your permission to use Bash",
+		Kind: "claude", State: domain.AgentBlocked, Branch: heard.Outside("main"),
+		Message: heard.Outside("Claude needs your permission to use Bash"),
 	}
 	c.show(snap)
 	if got := c.sidebarText()[2:4]; got[0] != "  ? zsh" || got[1] != " ▌• refactor parser         3m" {
 		t.Errorf("one that asks: %q", got)
 	}
 	snap.Windows[2].Agent.State, snap.Windows[2].Agent.Failed = domain.AgentIdle, true
-	snap.Windows[2].Agent.Message = "API error 529:\nthe service is overloaded"
+	snap.Windows[2].Agent.Message = heard.Outside("API error 529:\nthe service is overloaded")
 	c.show(snap)
 	if got := c.sidebarText()[2:4]; got[0] != "  ✗ zsh" || got[1] != "    API error 529: the servic…" {
 		t.Errorf("one that failed: %q", got)
@@ -239,7 +240,7 @@ func TestOnlyWhoWaitsForTheUserHasAColoredName(t *testing.T) {
 	th := c.m.theme
 	snap := c.m.layout
 	w := &snap.Windows[2] // the plain shell, unfocused
-	w.Agent = domain.Agent{Kind: "claude", Branch: "main"}
+	w.Agent = domain.Agent{Kind: "claude", Branch: heard.Outside("main")}
 	for _, tc := range []struct {
 		state        domain.AgentState
 		unseen       bool
@@ -275,8 +276,8 @@ func TestTheSidebarTellsASubagentThatFailedFromOneThatFinished(t *testing.T) {
 	snap.Windows[2].Agent = domain.Agent{
 		Kind: "claude", State: domain.AgentWorking,
 		Subagents: []domain.Subagent{
-			{Description: "find tests", State: domain.AgentIdle, Failed: true, Message: "API overloaded"},
-			{Description: "run them", State: domain.AgentIdle},
+			{Description: heard.Outside("find tests"), State: domain.AgentIdle, Failed: true, Message: heard.Outside("API overloaded")},
+			{Description: heard.Outside("run them"), State: domain.AgentIdle},
 		},
 	}
 	c.show(snap)
@@ -465,7 +466,7 @@ func TestTheAgeOfASubagentThatAsksTicks(t *testing.T) {
 		snap.Windows[i].Agent = domain.Agent{}
 	}
 	snap.Windows[2].Agent = domain.Agent{Kind: "claude", State: domain.AgentWorking, Since: sidebarNow.Add(-time.Hour),
-		Subagents: []domain.Subagent{{Description: "find tests", State: domain.AgentBlocked, Since: sidebarNow.Add(-90 * time.Second)}}}
+		Subagents: []domain.Subagent{{Description: heard.Outside("find tests"), State: domain.AgentBlocked, Since: sidebarNow.Add(-90 * time.Second)}}}
 	c.show(snap)
 	if got := c.sidebarText()[3]; got != "    ? find tests            1m" {
 		t.Errorf("subagent %q", got)
@@ -616,8 +617,8 @@ func elsewhere() []domain.WindowInfo {
 	return []domain.WindowInfo{
 		agentIn(1, "work", 2, 2, working),
 		agentIn(2, "play", 1, 5, at(domain.Agent{
-			Kind: "claude", State: domain.AgentWorking, Branch: "fix/login",
-			Subagents: []domain.Subagent{{Kind: "Explore", Description: "map the auth flow", State: domain.AgentWorking}},
+			Kind: "claude", State: domain.AgentWorking, Branch: heard.Outside("fix/login"),
+			Subagents: []domain.Subagent{{Kind: "Explore", Description: heard.Outside("map the auth flow"), State: domain.AgentWorking}},
 		}, 5*time.Minute)),
 		agentIn(2, "play", 3, 7, at(idle, time.Hour)),
 		agentIn(3, "ops", 2, 9, at(blocked, 20*time.Second)),

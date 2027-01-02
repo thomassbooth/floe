@@ -35,7 +35,12 @@ type Roster struct {
 	// answers do not vary by run. Far more can be known than alive, so whatever
 	// is asked often goes by the latter.
 	known, alive []*record
-	came         int
+	// within has those of alive that run directly inside an execution, in the same order, so
+	// that what a team does costs no more for all the others.
+	within map[ExecutionID][]*record
+	came   int
+	// most is what Remember was given.
+	most func(ID) int
 }
 
 // record is an agent and what is over in its execution, so that a late event
@@ -46,13 +51,38 @@ type record struct {
 	came int
 	// endedTools are those of the current turn.
 	endedTools map[ToolCallID]bool
+	toolOrder  []ToolCallID
 	// settled holds the event that settled each request.
-	settled map[RequestID]Event
+	settled      map[RequestID]Event
+	settledOrder []RequestID
+	// most is how many of each there can be, or 0 for any number.
+	most func() int
+}
+
+// remembers adds id to order, and returns what makes way for it if only so many are kept. With
+// 0 all are.
+func remembers[T any](order []T, id T, most int) (now, gone []T) {
+	order = append(order, id)
+	if most == 0 || len(order) <= most {
+		return order, nil
+	}
+	return order[len(order)-most:], order[:len(order)-most]
+}
+
+// Remember sets of how many calls, and of how many requests, of an agent it is known that they
+// are over, or 0 for all. Later news of one that is forgotten can open it again.
+func (r *Roster) Remember(most func(ID) int) { r.most = most }
+
+func (r *Roster) mostOf(id ID) int {
+	if r.most == nil {
+		return 0
+	}
+	return r.most(id)
 }
 
 // NewRoster returns a roster without agents.
 func NewRoster() *Roster {
-	return &Roster{agents: make(map[ID]*record)}
+	return &Roster{agents: make(map[ID]*record), within: make(map[ExecutionID][]*record)}
 }
 
 // Agent returns an agent as it is now, even a retired one until it is forgotten.
@@ -79,6 +109,14 @@ func (r *Roster) Agents() []Agent {
 		out = append(out, rec.agent.clone())
 	}
 	return out
+}
+
+// Came is higher for an agent that came later, or 0 for one that is not known.
+func (r *Roster) Came(id ID) int {
+	if rec, ok := r.agents[id]; ok {
+		return rec.came
+	}
+	return 0
 }
 
 // IDs returns those of the agents that are not retired, in the order they came.
@@ -188,7 +226,7 @@ func (r *Roster) agentStarted(ev AgentStarted) ([]Event, error) {
 		return nil, ErrNowhere
 	}
 	r.came++
-	rec := &record{agent: Agent{ID: id, Name: ev.Name, SpawnedBy: ev.SpawnedBy}, came: r.came}
+	rec := &record{agent: Agent{ID: id, Name: ev.Name, SpawnedBy: ev.SpawnedBy}, came: r.came, most: func() int { return r.mostOf(id) }}
 	r.agents[id] = rec
 	r.known = with(r.known, rec)
 	r.run(rec, ev.Execution, ev.Harness, ev.Inside)
@@ -246,7 +284,7 @@ func (r *Roster) agentRetired(ev AgentRetired) ([]Event, error) {
 		return nil, ErrRunning
 	}
 	rec.agent.Retired = true
-	rec.endedTools, rec.settled = nil, nil
+	rec.endedTools, rec.toolOrder, rec.settled, rec.settledOrder = nil, nil, nil, nil
 	r.known = without(r.known, rec)
 	return []Event{ev}, nil
 }
@@ -270,7 +308,7 @@ func (r *Roster) turnStarted(ev TurnStarted) ([]Event, error) {
 		return nil, ErrTurnActive
 	}
 	rec.agent.Execution.Turn = Turn{Number: ev.Turn.Number, State: Active}
-	rec.endedTools = make(map[ToolCallID]bool)
+	rec.endedTools, rec.toolOrder = make(map[ToolCallID]bool), nil
 	return []Event{ev}, nil
 }
 
@@ -404,6 +442,11 @@ func (r *Roster) exit(rec *record, reason ExitReason) []Event {
 	happened = append(happened, rec.drop(reason == Crashed || reason == Stopped, func(Request) bool { return true })...)
 	e.Exit = reason
 	r.alive = without(r.alive, rec)
+	if in := e.Inside.Execution; in != (ExecutionID{}) {
+		if r.within[in] = without(r.within[in], rec); len(r.within[in]) == 0 {
+			delete(r.within, in)
+		}
+	}
 	return append(happened, ExecutionExited{Execution: e.ID, Reason: reason})
 }
 
@@ -440,9 +483,12 @@ func turnOver(id TurnID, how TurnState, why Failure) Event {
 
 func (r *Roster) run(rec *record, id ExecutionID, harness string, inside Place) {
 	rec.agent.Execution = Execution{ID: id, Harness: harness, Inside: inside}
-	rec.endedTools = nil
-	rec.settled = make(map[RequestID]Event)
+	rec.endedTools, rec.toolOrder = nil, nil
+	rec.settled, rec.settledOrder = make(map[RequestID]Event), nil
 	r.alive = with(r.alive, rec)
+	if in := inside.Execution; in != (ExecutionID{}) {
+		r.within[in] = with(r.within[in], rec)
+	}
 }
 
 func (r *record) endTool(i int) Event {
@@ -450,12 +496,22 @@ func (r *record) endTool(i int) Event {
 	id := e.Turn.Tools[i].ID
 	e.Turn.Tools = slices.Delete(e.Turn.Tools, i, i+1)
 	r.endedTools[id] = true
+	order, gone := remembers(r.toolOrder, id, r.most())
+	r.toolOrder = order
+	for _, old := range gone {
+		delete(r.endedTools, old)
+	}
 	return ToolEnded{Turn: TurnID{Execution: e.ID, Number: e.Turn.Number}, Call: id}
 }
 
 func (r *record) settle(i int, ev Event) Event {
 	e := &r.agent.Execution
 	r.settled[e.Requests[i].ID] = ev
+	order, gone := remembers(r.settledOrder, e.Requests[i].ID, r.most())
+	r.settledOrder = order
+	for _, old := range gone {
+		delete(r.settled, old)
+	}
 	e.Requests = slices.Delete(e.Requests, i, i+1)
 	return ev
 }
@@ -528,15 +584,7 @@ func (r *Roster) running(id ID) (*record, bool) {
 }
 
 // inside returns the agents whose live executions run directly inside id.
-func (r *Roster) inside(id ExecutionID) []*record {
-	var out []*record
-	for _, rec := range r.alive {
-		if rec.agent.Execution.Inside.Execution == id {
-			out = append(out, rec)
-		}
-	}
-	return out
-}
+func (r *Roster) inside(id ExecutionID) []*record { return slices.Clone(r.within[id]) }
 
 // live reports whether something can start inside p.
 func (r *Roster) live(p Place) bool {

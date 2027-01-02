@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 	"github.com/thomassbooth/floe/internal/observed"
 )
 
@@ -39,6 +40,16 @@ func (f wireFiller) fill(v reflect.Value, depth int) {
 		return
 	case Patch:
 		v.Set(reflect.ValueOf(Diff(f.grid(), f.grid())))
+		return
+	case heard.Text:
+		var text string
+		f.fill(reflect.ValueOf(&text).Elem(), depth)
+		v.Set(reflect.ValueOf(heard.From(f.sandbox(), text)))
+		return
+	case heard.Heard[*domain.Question]:
+		var q *domain.Question
+		f.fill(reflect.ValueOf(&q).Elem(), depth)
+		v.Set(reflect.ValueOf(heard.From(f.sandbox(), q)))
 		return
 	}
 	switch v.Kind() {
@@ -98,6 +109,10 @@ func (f wireFiller) fill(v reflect.Value, depth int) {
 	default:
 		panic("the filler knows no " + v.Type().String())
 	}
+}
+
+func (f wireFiller) sandbox() heard.Sandbox {
+	return []heard.Sandbox{heard.Nowhere, heard.Unknown, 7}[f.r.IntN(3)]
 }
 
 func (f wireFiller) fillInterface(v reflect.Value, depth int) {
@@ -165,6 +180,20 @@ func sameOnWire(sent, got reflect.Value, path string) string {
 			return differ()
 		}
 		return ""
+	}
+	switch s := sent.Interface().(type) {
+	case heard.Text:
+		if s != got.Interface().(heard.Text) {
+			return differ()
+		}
+		return ""
+	case heard.Heard[*domain.Question]:
+		q, from := s.ForFile()
+		r, gotFrom := got.Interface().(heard.Heard[*domain.Question]).ForFile()
+		if from != gotFrom {
+			return differ()
+		}
+		return sameOnWire(reflect.ValueOf(q), reflect.ValueOf(r), path)
 	}
 	switch sent.Kind() {
 	case reflect.Struct:
@@ -261,6 +290,13 @@ func TestPropertyNoFieldIsLeftBehind(t *testing.T) {
 			return
 		}
 		seen[typ] = true
+		switch typ {
+		case reflect.TypeFor[heard.Text]():
+			return // it writes its hidden fields itself
+		case reflect.TypeFor[heard.Heard[*domain.Question]]():
+			walk(reflect.TypeFor[domain.Question](), path)
+			return
+		}
 		switch typ.Kind() {
 		case reflect.Pointer, reflect.Slice, reflect.Array:
 			walk(typ.Elem(), path)

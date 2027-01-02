@@ -19,6 +19,8 @@ var (
 	ErrInvalid = errors.New("the observation says nothing that can be")
 	// ErrLate means what it is about is over.
 	ErrLate = errors.New("this is news of something that is over")
+	// ErrFull means as much goes on in the window as can.
+	ErrFull = errors.New("too much goes on in the window to follow more")
 )
 
 // Lifecycle keeps the agents as they are observed to be. It is not safe for
@@ -32,6 +34,10 @@ type Lifecycle struct {
 	details   map[agent.ID]observed.Details
 	prompts   map[agent.ID]prompt
 	taken     map[agent.ID][]Taken
+	// most returns how much can go on at once in a window, or 0 for any number, and nil is
+	// that for every window.
+	most     func(window string) int
+	together func(window string) []string
 	// horizon is the time before which nothing is remembered to judge news by.
 	horizon time.Time
 }
@@ -49,6 +55,68 @@ func New() *Lifecycle {
 	}
 }
 
+// Bound sets how many agents, calls and requests can go on at once in a window and all those
+// together with it, itself being one, which have the same bound. What begins beyond that is not
+// taken in. 0 is any number.
+func (l *Lifecycle) Bound(most func(window string) int, together func(window string) []string) {
+	l.together = together
+	l.most, l.whose.most = most, most
+	l.agents.Remember(func(id agent.ID) int {
+		if r := l.whose.runs[id]; r != nil && most(r.window) > 0 {
+			return maxOver
+		}
+		return 0
+	})
+}
+
+// maxOver bounds the calls and requests that are remembered to be over, for each agent of a
+// window where only so many can go on. News later than that many others does not come.
+const maxOver = 1024
+
+func (l *Lifecycle) full(window string) bool {
+	if l.most == nil {
+		return false
+	}
+	most := l.most(window)
+	if most == 0 {
+		return false
+	}
+	n := 0
+	for _, w := range l.together(window) {
+		for _, r := range l.whose.windows[w] {
+			t := l.turns[r.id.Agent]
+			n += 1 + len(t.tools) + len(t.asks)
+		}
+	}
+	return n >= most
+}
+
+// Trim forgets those that ended first of the agents of some windows, until most of them are left
+// that are over. Unlike with RetireBefore, nothing of them is remembered, so news that comes
+// late can bring one back.
+func (l *Lifecycle) Trim(windows []string, most int) {
+	var over []*run
+	for _, r := range l.whose.runs {
+		if r.over && slices.Contains(windows, r.window) {
+			over = append(over, r)
+		}
+	}
+	if len(over) <= most {
+		return
+	}
+	slices.SortFunc(over, func(a, b *run) int { return cmp.Or(a.ended.Compare(b.ended), cmp.Compare(a.id.Agent, b.id.Agent)) })
+	gone := make(map[agent.ID]bool)
+	for _, r := range over[:len(over)-most] {
+		_, _ = l.agents.Apply(agent.AgentRetired{Agent: r.id.Agent}) // as in RetireBefore
+		gone[r.id.Agent] = true
+	}
+	l.forget(gone)
+	for _, r := range over[:len(over)-most] {
+		delete(l.whose.closed, conversation{harness: r.harness, id: r.conversation, sandbox: r.sandbox})
+		delete(l.whose.gone, r.seat.process)
+	}
+}
+
 // Agents returns the agents that are not retired, in the order they came.
 func (l *Lifecycle) Agents() []agent.Agent { return l.agents.Agents() }
 
@@ -58,20 +126,26 @@ func (l *Lifecycle) TeamStatus(lead agent.ID) agent.TeamStatus { return l.agents
 // In returns the live agents in a window that run inside no other, in the order
 // they came. More than one can be, as when one of them was put in the background.
 func (l *Lifecycle) In(window string) []agent.ID {
-	return l.running(func(r *run) bool { return r.window == window && r.inside == agent.Place{} })
+	return idsOf(l.whose.windows[window], func(r *run) bool { return r.inside == agent.Place{} })
 }
 
 // Children returns the live agents that share their parent's process, and those
 // that they started there in turn, in the order they came.
 func (l *Lifecycle) Children(parent agent.ID) []agent.ID {
-	return l.running(func(r *run) bool { return l.whose.under(r, parent) })
+	return idsOf(l.whose.team(parent), func(r *run) bool { return l.whose.under(r, parent) })
 }
 
-func (l *Lifecycle) running(of func(*run) bool) []agent.ID {
+// IsChild reports whether Children has an agent.
+func (l *Lifecycle) IsChild(id, parent agent.ID) bool {
+	r := l.whose.runs[id]
+	return r != nil && !r.over && l.whose.under(r, parent)
+}
+
+func idsOf(runs []*run, which func(*run) bool) []agent.ID {
 	var out []agent.ID
-	for _, id := range l.agents.Live() {
-		if of(l.whose.runs[id]) {
-			out = append(out, id)
+	for _, r := range runs {
+		if which(r) {
+			out = append(out, r.id.Agent)
 		}
 	}
 	return out
@@ -308,6 +382,9 @@ func (s *step) startLead(m match, o observed.Observation) (*run, error) {
 }
 
 func (s *step) start(r *run, by agent.ID, name string) error {
+	if s.full(r.window) {
+		return ErrFull
+	}
 	var ev agent.Event = agent.AgentStarted{Execution: r.id, Name: name, SpawnedBy: by, Harness: r.harness, Inside: r.inside}
 	if r.id.Number > 1 {
 		ev = agent.ExecutionStarted{Execution: r.id, Harness: r.harness, Inside: r.inside}
@@ -317,6 +394,7 @@ func (s *step) start(r *run, by agent.ID, name string) error {
 	}
 	s.turns[r.id.Agent] = newTurnTracker()
 	s.announced[r.id.Agent] = &announcements{}
+	r.came = s.agents.Came(r.id.Agent)
 	s.whose.started(r)
 	// Only now is it known whose execution that is.
 	s.happened[len(s.happened)-1] = s.happening(ev)
@@ -526,6 +604,9 @@ func (s *step) toolBegan(r *run, o observed.Observation, what observed.ToolBegan
 	case len(open) > 0:
 		c = open[0]
 	}
+	if !slices.Contains(t.tools, c) && s.full(r.window) {
+		return ErrFull
+	}
 	start := func() error {
 		return s.apply(agent.ToolStarted{Turn: s.turn(r), Call: agent.ToolCall{ID: c.id, Tool: what.Tool}})
 	}
@@ -666,10 +747,11 @@ func (s *step) nowAsks(r *run, o observed.Observation, what observed.Asked) erro
 // waits reports whether an agent or one below it has an open request, and when
 // one was last settled.
 func (s *step) waits(top *run) (waits bool, answered time.Time) {
-	for _, id := range s.agents.Live() {
-		if r := s.whose.runs[id]; r != top && !s.whose.under(r, top.id.Agent) {
-			continue
-		}
+	team := s.Children(top.id.Agent)
+	if !top.over {
+		team = append(team, top.id.Agent)
+	}
+	for _, id := range team {
 		t := s.turns[id]
 		waits = waits || len(t.asks) > 0
 		if t.answered.After(answered) {
@@ -715,6 +797,9 @@ func (s *step) asked(r *run, o observed.Observation, what observed.Asked) error 
 		a.seen = a.seen && seen
 		a.what.Call, a.what.Mark = cmp.Or(a.what.Call, what.Call), cmp.Or(a.what.Mark, what.Mark)
 		return nil
+	}
+	if s.full(r.window) {
+		return ErrFull
 	}
 	a := &ask{id: what.Request, what: what, at: o.At, seen: seen}
 	if a.id == "" {

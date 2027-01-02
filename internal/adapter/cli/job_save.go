@@ -19,13 +19,31 @@ type jobSource struct {
 	text []byte
 }
 
-// saveAs returns where a job that was piped in belongs, in the project that dir is
-// part of, or "" for one from a file. It refuses if something else is there.
-func (s jobSource) saveAs(dir, job string) (string, error) {
+// place is where the project of a job's folder begins and whether that is in a git
+// checkout. Where something has run in a sandbox, or the job is for one, that is what the
+// sandbox says and not git: a .git or a setting in the folder can be the work of what ran
+// there, and has git name any folder as the top.
+type place struct {
+	top   string
+	inGit bool
+}
+
+func placeOf(dir string, sandbox bool, project func(dir string) (SandboxProject, bool)) place {
+	if project != nil {
+		if p, ok := project(dir); ok && (sandbox || p.Ran) {
+			return place{top: p.Root, inGit: p.Repository}
+		}
+	}
+	return place{top: worktree.Root(dir), inGit: worktree.Inside(dir)}
+}
+
+// saveAs returns where a job that was piped in belongs, in the project that begins at
+// top, or "" for one from a file. It refuses if something else is there.
+func (s jobSource) saveAs(top, job string) (string, error) {
 	if s.file != "" {
 		return "", nil
 	}
-	path := filepath.Join(worktree.Root(dir), domain.JobFile(job))
+	path := filepath.Join(top, domain.JobFile(job))
 	there, err := os.ReadFile(path)
 	if err != nil {
 		// Where nothing can be saved a job can still be carried out.

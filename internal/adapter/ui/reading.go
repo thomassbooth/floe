@@ -61,7 +61,7 @@ const answerIndent = 3
 // pickable returns the question if picking one of its options answers it. The
 // text of a permission has all that its dialog shows, such as the command.
 func pickable(a domain.Agent) (*domain.Question, bool) {
-	q := a.Question
+	q := a.Question.ForUser()
 	if a.State != domain.AgentBlocked || q == nil || len(q.Items) != 1 || q.Items[0].Multi {
 		return nil, false
 	}
@@ -144,8 +144,8 @@ func (m Model) saying(a domain.Agent, ground lipgloss.Style, width int) said {
 				}
 			}
 		}
-	case a.Message != "":
-		add(ground, a.Message)
+	case a.Message.Any():
+		add(ground, a.Message.ForUser())
 	}
 	if !can && a.State == domain.AgentBlocked {
 		if len(s.body) > 0 {

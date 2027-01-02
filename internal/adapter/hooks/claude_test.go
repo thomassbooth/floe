@@ -82,7 +82,7 @@ const userHooks = `{
 
 func TestAddClaudeKeepsTheUsersHooksAndKeyOrder(t *testing.T) {
 	t.Parallel()
-	got, err := AddClaude([]byte(userHooks), newest)
+	got, err := AddClaude(Home{}, []byte(userHooks), newest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,12 +104,12 @@ func TestAddClaudeKeepsTheUsersHooksAndKeyOrder(t *testing.T) {
 	if !strings.Contains(s, `"matcher": "Bash"`) || !strings.Contains(s, `"check-bash"`) {
 		t.Errorf("the user's PreToolUse hook is lost:\n%s", s)
 	}
-	st, err := ClaudeStatus(got, newest)
+	st, err := ClaudeStatus(Home{}, got, newest)
 	if err != nil || !st.Current() {
 		t.Fatalf("status after install = %+v, %v", st, err)
 	}
 
-	again, err := AddClaude(got, newest)
+	again, err := AddClaude(Home{}, got, newest)
 	if err != nil || string(again) != s {
 		t.Fatalf("a second install changed the file: %v\n%s", err, again)
 	}
@@ -125,10 +125,10 @@ func TestAddClaudeKeepsTheUsersHooksAndKeyOrder(t *testing.T) {
 
 func TestAddClaudeLeavesSettingsWithCurrentHooksAlone(t *testing.T) {
 	t.Parallel()
-	installed, _ := AddClaude([]byte(userHooks), newest)
+	installed, _ := AddClaude(Home{}, []byte(userHooks), newest)
 	// Reformatted by hand, but still current: not rewritten.
 	compact := strings.ReplaceAll(string(installed), "\n      ", "\n ")
-	got, err := AddClaude([]byte(compact), newest)
+	got, err := AddClaude(Home{}, []byte(compact), newest)
 	if err != nil || string(got) != compact {
 		t.Fatalf("got %v:\n%s", err, got)
 	}
@@ -137,11 +137,11 @@ func TestAddClaudeLeavesSettingsWithCurrentHooksAlone(t *testing.T) {
 func TestAddClaudeReplacesAnOlderHook(t *testing.T) {
 	t.Parallel()
 	old := `{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "[ -n \"$FLOE_PANE\" ] && floe agent report --hook idle"}]}]}}`
-	st, _ := ClaudeStatus([]byte(old), newest)
+	st, _ := ClaudeStatus(Home{}, []byte(old), newest)
 	if st.Stale != 1 || st.Current() || st.None() {
 		t.Fatalf("status = %+v; want one stale hook", st)
 	}
-	got, err := AddClaude([]byte(old), newest)
+	got, err := AddClaude(Home{}, []byte(old), newest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestRemoveHooks(t *testing.T) {
 func TestBrokenSettingsAreLeftAlone(t *testing.T) {
 	t.Parallel()
 	for _, in := range []string{`{"hooks": `, `[1]`, `{"hooks": []}`, `{"hooks": {"Stop": {}}}`, `{} {}`} {
-		if _, err := AddClaude([]byte(in), newest); err == nil {
+		if _, err := AddClaude(Home{}, []byte(in), newest); err == nil {
 			t.Errorf("AddClaude(%q) should fail", in)
 		}
 	}
@@ -206,7 +206,7 @@ func TestInstallClaudeWritesAtomicallyWithABackup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ch, err := InstallClaude(link, newest)
+	ch, err := InstallClaude(Home{}, link, newest)
 	if err != nil || !ch.Changed {
 		t.Fatalf("install: %+v, %v", ch, err)
 	}
@@ -219,14 +219,14 @@ func TestInstallClaudeWritesAtomicallyWithABackup(t *testing.T) {
 	if b, _ := os.ReadFile(ch.Backup); string(b) != userHooks {
 		t.Errorf("backup %s = %q", ch.Backup, b)
 	}
-	if st, err := ReadClaudeStatus(link, newest); err != nil || !st.Current() {
+	if st, err := ReadClaudeStatus(Home{}, link, newest); err != nil || !st.Current() {
 		t.Fatalf("status = %+v, %v", st, err)
 	}
-	if ch, err := InstallClaude(link, newest); err != nil || ch.Changed {
+	if ch, err := InstallClaude(Home{}, link, newest); err != nil || ch.Changed {
 		t.Fatalf("a second install should change nothing: %+v, %v", ch, err)
 	}
 
-	ch, err = Uninstall(link)
+	ch, err = Uninstall(Home{}, link)
 	if err != nil || !ch.Changed || ch.Removed != len(claudeEvents) {
 		t.Fatalf("uninstall: %+v, %v", ch, err)
 	}

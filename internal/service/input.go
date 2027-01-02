@@ -16,19 +16,26 @@ func newInputService(server *domain.Server, host PaneHost, activity *activitySer
 	return &inputService{server: server, host: host, activity: activity}
 }
 
-// sendKey types into the focused window's pane when id is zero.
+// sendKey types a key that the user pressed into the focused window's pane when id is zero.
 func (i *inputService) sendKey(sess *domain.Session, id domain.WindowID, key domain.Key) error {
+	press := func(pane domain.PaneID, state domain.AgentState) {
+		// Enter is the user's word for a shell in a window that could get no sandbox. It is
+		// taken here, as no key that a command types and no pasted text comes this way.
+		if key.Matches(domain.Key{Code: domain.KeyEnter}) && i.host.StartShell(pane) {
+			return
+		}
+		i.activity.drafts(pane, state, key)
+		i.host.SendKey(pane, key)
+	}
 	if id == 0 {
 		if w, ok := sess.Focused(); ok {
-			i.activity.drafts(w.Pane, w.Agent.State, key)
-			i.host.SendKey(w.Pane, key)
+			press(w.Pane, w.Agent.State)
 		}
 		return nil
 	}
 	for _, w := range sess.Snapshot().Windows {
 		if w.ID == id {
-			i.activity.drafts(w.Pane, w.Agent.State, key)
-			i.host.SendKey(w.Pane, key)
+			press(w.Pane, w.Agent.State)
 			return nil
 		}
 	}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // paneServer has one window, whose lines are its history and then its screen. Like the
@@ -23,7 +24,7 @@ type paneServer struct {
 	changed chan struct{}
 }
 
-var paneServerWindow = domain.WindowInfo{Session: 1, SessionName: "main", Window: 1, Pane: 1, Label: "sh"}
+var paneServerWindow = domain.WindowInfo{Session: 1, SessionName: "main", Window: 1, Pane: 1, Label: heard.Outside("sh")}
 
 func (s *paneServer) Request(c domain.Command) <-chan domain.Result {
 	r := make(chan domain.Result, 1)
@@ -255,14 +256,14 @@ func TestPropertyEveryChangeOfAnAgentIsAnEvent(t *testing.T) {
 		"state":       func(a *domain.Agent, n int) { a.State = domain.AgentIdle + domain.AgentState(n%3) },
 		"failed":      func(a *domain.Agent, n int) { a.Failed = n%2 == 0 && a.State == domain.AgentIdle },
 		"unseen":      func(a *domain.Agent, n int) { a.Unseen = n%2 == 0 },
-		"message":     func(a *domain.Agent, n int) { a.Message = strconv.Itoa(n % 2) },
-		"dir":         func(a *domain.Agent, n int) { a.Path = strconv.Itoa(n % 2) },
-		"branch":      func(a *domain.Agent, n int) { a.Branch = strconv.Itoa(n % 2) },
-		"description": func(a *domain.Agent, n int) { a.About = strconv.Itoa(n % 2) },
+		"message":     func(a *domain.Agent, n int) { a.Message = heard.Outside(strconv.Itoa(n % 2)) },
+		"dir":         func(a *domain.Agent, n int) { a.Path = heard.Outside(strconv.Itoa(n % 2)) },
+		"branch":      func(a *domain.Agent, n int) { a.Branch = heard.Outside(strconv.Itoa(n % 2)) },
+		"description": func(a *domain.Agent, n int) { a.About = heard.Outside(strconv.Itoa(n % 2)) },
 		"subagents": func(a *domain.Agent, n int) {
 			a.Subagents = make([]domain.Subagent, n%3)
 			for i := range a.Subagents {
-				a.Subagents[i] = domain.Subagent{ID: strconv.Itoa(i), State: domain.AgentWorking, Message: strconv.Itoa(n % 5)}
+				a.Subagents[i] = domain.Subagent{ID: strconv.Itoa(i), State: domain.AgentWorking, Message: heard.Outside(strconv.Itoa(n % 5))}
 			}
 		},
 	}

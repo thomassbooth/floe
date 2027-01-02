@@ -9,7 +9,8 @@ import (
 // "claude  done", or "".
 func (tm *term) agentStatus(target string) string {
 	tm.t.Helper()
-	for line := range strings.Lines(tm.mustFloe("agent", "list")) {
+	// Whoever runs the tests can be an agent, which is not told all without the flag.
+	for line := range strings.Lines(tm.mustFloe("agent", "list", "--sandbox-text")) {
 		if strings.HasPrefix(strings.TrimSpace(line), target+" ") {
 			return line
 		}

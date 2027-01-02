@@ -135,6 +135,42 @@ type Result struct {
 	Asked string
 	// Plan answers ApplyJob with what that comes to, or came to.
 	Plan *JobPlan
+	// Made answers ApplyJob with the worktrees that floe made for the tasks of a job in a
+	// sandbox, as only it makes those.
+	Made []MadeTree
+	// Tree answers PlantTree.
+	Tree *Planted
+}
+
+// PlantTree settles whether a window that is to open in a worktree of Branch, of the
+// repository in Dir, will be in a sandbox, before anything is made for it. If it will,
+// the server makes the worktree, as only it makes those for a sandbox. With Unmake it
+// removes the one that it made in Made again, and the branch if that was new.
+type PlantTree struct {
+	Dir, Branch string
+	// Sandbox and Agent are those of the CreateWindow that follows.
+	Sandbox SandboxChoice
+	Agent   bool
+
+	Unmake    bool
+	Made      string
+	NewBranch bool
+}
+
+// Planted says what came of a PlantTree. Unless Boxed, the window will be in no sandbox
+// and nothing was made: its worktree is whoever asked to make. Else the worktree is in
+// Path, and Created if it was not there before.
+type Planted struct {
+	Boxed              bool
+	Path               string
+	Created, NewBranch bool
+}
+
+// MadeTree is a git worktree that floe made for a task.
+type MadeTree struct {
+	Branch, Path string
+	// NewBranch is set if the branch was made too.
+	NewBranch bool
 }
 
 // IdentifyClient tells the server which process the client is, so a script
@@ -208,6 +244,8 @@ type SplitWindow struct {
 // means half the area, centered.
 type NewWindow struct {
 	Frame Rect
+	// Sandbox is as in CreateWindow.
+	Sandbox SandboxChoice
 }
 
 // FocusDirection moves focus to the neighbor of a window in direction Dir.
@@ -420,6 +458,10 @@ type CreateWindow struct {
 	Tiled bool
 	// Leader is the pane of the agent that the one in the window is to work for, or 0.
 	Leader PaneID
+	// Sandbox says whether the window is to be in a sandbox, and Agent that Program is a
+	// coding agent, which the user's setting can go by.
+	Sandbox SandboxChoice
+	Agent   bool
 }
 
 // SendKeys types Keys into a window's pane. It is refused from an agent while
@@ -448,6 +490,14 @@ type Program struct {
 	Args []string
 	// Env is its environment, plus floe's variables. Empty means the server's.
 	Env []string
+	// Sandbox has the program started in a sandbox, or a shell without Args. It then never
+	// runs outside of one: if the sandbox cannot be had, nothing starts. Join is the pane
+	// that stands for the run that it has to be in, or 0 for that of the folder it starts in.
+	// Own is for a folder that floe made for the sandbox of that run, such as a git worktree:
+	// the program gets a run of its own there, in the same sandbox.
+	Sandbox bool
+	Join    PaneID
+	Own     bool
 }
 
 // IsShell reports whether there is no program, so the pane runs the shell.
@@ -543,6 +593,8 @@ type ApplyJob struct {
 	// Trials are what came of the checks that the plan was to be proven by, by the names
 	// of their criteria.
 	Trials map[string]Trial
+	// Outside asks for the job to be in no sandbox, whatever the user's setting is.
+	Outside bool
 }
 
 // AgentStart is how to start an agent for a job.
@@ -682,6 +734,7 @@ func (AnswerAgent) command()      {}
 func (AnswerPassed) command()     {}
 func (GiveTask) command()         {}
 func (ApplyJob) command()         {}
+func (PlantTree) command()        {}
 func (EndTask) command()          {}
 func (ReviewTask) command()       {}
 func (ShowTask) command()         {}

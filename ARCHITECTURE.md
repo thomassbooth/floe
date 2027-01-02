@@ -81,6 +81,7 @@ flowchart TB
         release["<b>release</b><br/>downloads of floe"]
         hooks["<b>hooks</b>"]
         worktree["<b>worktree</b><br/>git worktrees, and<br/>what changed in them"]
+        sandbox["<b>sandbox</b><br/>fsb, and the runs<br/>of it that are up"]
         jobfile["<b>jobfile</b><br/>jobs written<br/>as YAML"]
         check["<b>check</b><br/>the checks of<br/>tasks and jobs"]
         handover["<b>handover</b><br/>a newer floe in<br/>the server's place"]
@@ -95,6 +96,7 @@ flowchart TB
         domain["<b>domain</b><br/>sessions, pages, windows,<br/>commands, events"]
         agent["<b>agent</b><br/>what agents are"]
         lifecycle["<b>lifecycle</b><br/>what is seen of agents"]
+        heard["<b>heard</b><br/>what an agent says, and where"]
         observed["<b>observed</b><br/>the words for what is seen"]
     end
 
@@ -103,6 +105,7 @@ flowchart TB
         input["<b>input</b>"]
         script["<b>script</b>"]
         observe["<b>observe</b><br/>events told in<br/>floe's own words"]
+        gate["<b>gate</b><br/>what a sandbox can<br/>ask of the server"]
         theme["<b>theme</b>"]
         queue["<b>queue</b>"]
         stage["<b>stage</b><br/>the steps that<br/>profiles time"]
@@ -110,23 +113,24 @@ flowchart TB
     end
 
     cmd --> ui & cli & remote & service & domain & queue & stage
-    cmd --> terminal & store & settings & socket & machines & ssh & release & opener & check & handover & worktree & process & profile
+    cmd --> terminal & store & settings & socket & machines & ssh & release & opener & check & handover & worktree & sandbox & process & profile
     cli --> hooks & worktree & jobfile & process & script & observe & input & domain & harness & observed & agent & stage
-    ui --> input & theme & domain & stage
-    remote --> protocol & queue & domain & stage
+    ui --> input & theme & domain & stage & heard
+    remote --> protocol & queue & domain & stage & heard
     machines --> remote & ssh & release & settings & atomicfile & domain
     terminal --> agentscreen & domain & harness & observed & process & queue & stage
     profile --> stage
-    store --> domain & atomicfile
-    handover --> store & domain
+    store --> domain & atomicfile & heard
+    handover --> store & domain & heard
     jobfile --> domain
-    check --> domain & process & observed & queue
+    check --> domain & process & observed & queue & heard
     worktree --> domain & queue
+    sandbox --> domain
     hooks --> domain & harness & atomicfile & observed & agent
     settings --> atomicfile & input & theme
     process --> observed & queue
-    service --> agentscreen & domain & lifecycle & observed & agent & queue & stage
-    domain --> observed
+    service --> agentscreen & domain & lifecycle & observed & agent & queue & stage & heard
+    domain --> observed & heard
     agentscreen --> domain & harness
     lifecycle --> agent & observed
     observed --> agent
@@ -139,24 +143,25 @@ flowchart TB
     classDef inStyle fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e
     classDef outStyle fill:#dcfce7,stroke:#16a34a,color:#14532d
     classDef helperStyle fill:#fef3c7,stroke:#d97706,color:#451a03
-    class service,agentscreen,harness,domain,agent,lifecycle,observed coreStyle
+    class service,agentscreen,harness,domain,agent,lifecycle,observed,heard coreStyle
     class ui,cli,remote inStyle
-    class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,jobfile,check,handover,process,profile outStyle
-    class protocol,input,script,observe,theme,queue,stage,atomicfile helperStyle
+    class terminal,store,settings,socket,machines,ssh,release,opener,hooks,worktree,sandbox,jobfile,check,handover,process,profile outStyle
+    class protocol,input,script,observe,gate,theme,queue,stage,atomicfile helperStyle
 ```
 
 | Layer | Packages | Job |
 |---|---|---|
 | Domain | `domain` | What sessions, their pages and their windows are, and the rules for them |
 | Agents | `agent` | What agents are, whatever they run on, and the rules for their lifecycle |
+| Heard | `heard` | The type of what an agent says, with the sandbox that it may come from, which has to be let out by name |
 | Observed | `observed` | The words for what is seen of an agent or said by it, which is all that those who tell of one, or carry what is told, know of the model |
 | Lifecycle | `lifecycle` | Works out which agent and turn an observation is about, and what it means |
 | Service | `service` | Runs the domain: one actor goroutine, per-responsibility services, ports |
 | Harnesses | `harness` | The coding agents floe knows by name: what people call them and how to recognise their programs |
 | Agent screens | `agentscreen` | Which agent a program is, what its screen and title say it is doing, what its dialogs ask and the keys that answer them |
 | Adapters in | `adapter/ui`, `adapter/cli`, `adapter/remote` | Drive the service: the terminal UI, the commands for scripts and agents, and the socket bridge |
-| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `jobfile`, `check`, `handover`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees and what tasks changed in them, job files, the checks of tasks and jobs, replacing the server by a newer one, when processes end, profiles |
-| Helpers | `protocol`, `input`, `script`, `observe`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
+| Adapters out | `adapter/terminal`, `store`, `settings`, `socket`, `machines`, `ssh`, `release`, `opener`, `hooks`, `worktree`, `sandbox`, `jobfile`, `check`, `handover`, `process`, `profile` | Talk to the OS: PTYs, files, sockets, other machines, the desktop, coding agents' settings, git worktrees and what tasks changed in them, job files, the checks of tasks and jobs, replacing the server by a newer one, when processes end, profiles |
+| Helpers | `protocol`, `input`, `script`, `observe`, `gate`, `theme`, `queue`, `stage`, `atomicfile` | Pure building blocks |
 | Root | `cmd/floe` | `floe` runs the client, `floe server` the server |
 
 ## Trying floe
@@ -311,6 +316,166 @@ checkout that ignores it, such as `.claude/worktrees`, Go records the commit of
 the outer checkout and misses any changes. To try a commit on two platforms, use
 `go install github.com/thomassbooth/floe/cmd/floe@<commit>` for each.
 
+## What a sandbox can ask
+
+What `protocol` carries is not for a program that is not trusted. Its messages are in gob,
+which Go says is not hardened against hostile input, and the commands in them can do all that
+the user can. A program in a sandbox has a socket of its own instead, a gate for each window.
+`gate` is the protocol for that, and [docs/gate.md](docs/gate.md) describes it.
+
+- **Nothing in it is a domain type.** It imports nothing of floe's, so a new command or field
+  is out of reach until someone adds it there and the server turns it into a command.
+- **No request says who makes it.** There is no field for the sender's window, process or
+  environment, and one that is not known is refused. A question to another agent goes without the words
+  that say who asks, which the server adds.
+- **A line is measured before it is decoded.** `shape` walks it once, without taking memory, and
+  refuses too many bytes, brackets or values. The count of values is what bounds the decoder, as
+  `{}` is two bytes and can stand for a struct of hundreds. Each field has a limit
+  after that, in `check`.
+- **Whether it is allowed is not decided there.** That a request is well formed says nothing of whether
+  the window is the sender's to type into. `service/confined.go` decides that, on the actor, as
+  it carries the request out, so that nothing can change in between.
+- **Tasks and jobs come as text.** The replies have only what a command has to decide on, and
+  the rest as floe prints it, so that `domain.Job` can change without a new version.
+
+The way of a request:
+
+- **The socket** (`adapter/socket`). The gates are in a folder that holds nothing else, each with a
+  random name that is never used again, so that a sandbox which is let in to one learns of no other. The path
+  that programs are given has its links followed, as sandboxes go by the real one.
+- **The connection** (`adapter/remote/gates.go`, `gate_conn.go`). It holds to the limits, and
+  a panic ends that connection alone.
+- **Who it is.** The gate says which run of a sandbox, and within it the pane is worked out as below. The process is what the system says of the other end of the
+  socket, and `cli.SpeakerOf` finds the agent among those above it, but never looks past the server.
+- **What it may do** (`service.Confined`). A window is *born* in a sandbox if floe started its program in one.
+  Any other that speaks by its gate is a *guest*: a sandbox started by hand, with the user's shell below it, in
+  which nothing from a sandbox is ever typed. Windows opened from one another are a *group*, which is what a
+  sandbox sees. The folder that one says it works in is not looked into, it is told no git branch, as that is read
+  from files that it can make lead anywhere, and a task that it gives has no folder. What it says of an agent is
+  kept apart from agents that are not in the same sandbox, whatever process or conversation it names
+  (`observed.Origin.Sandbox`), and in a guest's window it is told of no agent but those in the sandbox. An
+  answer to a question from a sandbox is not left to a leader outside, and no conversation from a sandbox is
+  resumed outside of it after a restart (`persistence.go`).
+- **What is not known to be inside is outside.** A job counts as a sandbox's own only if floe opened the windows of
+  its leader and of all its agents there. `Party.Left` still says so once one has closed, and nothing does after a restart.
+- **What an agent says has a type of its own.** Reports, messages, questions, names of windows, descriptions,
+  what a check printed and the folder that an agent is in are `heard.Heard`: the value with the sandbox that it may
+  come from. Its fields are hidden from every package, the domain too, so code that takes one for a string does not
+  compile. There are four ways out, and each says to whom it goes: `Within` gives it back to the
+  same sandbox, `Or` puts a neutral reference in its place for everyone else, `ForUser` takes out what a
+  terminal could act on, for the user's screen and commands, and `ForFile` is for floe's own files, which
+  keep the sandbox too. fmt and JSON take anything, so what they get of it says only that it is from a sandbox. After a
+  restart nobody is in the same sandbox any more. So what floe types of a task into an agent outside
+  has the number of a window for a name that is from a sandbox, and says that there is a report from one without
+  quoting it, and so do receipts. Any other window goes by its name, and one that was in a
+  sandbox does again once it is titled or named from outside. A title
+  that a program left behind comes with `PaneNotice.Left`, as it may be the sandbox's (`confinedService.titles`).
+  `service` marks what it puts in the domain by `confinedService.source`, but a report or a description that came by
+  floe's own socket is from outside, whatever else speaks in that window. `agent`, `lifecycle` and
+  `observed` have plain strings, as they only keep apart what each sandbox says.
+- **What an agent outside asks for** leaves that out as well (`cli/outsider.go` and `outsider_jobs.go`). That is done by the
+  commands, as the server cannot tell an agent from the user who types them: whoever has an agent among the processes above it is
+  one. `floe agent read` prints a screen all the same, and warns. So this keeps text out of an agent's way, and is no lock.
+- **What the user clicks** in a window with a sandbox is shown before it is followed (`ui/linkquestion.go`), and the outer terminal
+  is not given such a link, as it would open it without asking.
+- **How much there is of it.** The actor goes through a window's agents at each thing that they say, so the limits on
+  requests do not do alone: one in a sandbox could make up agents until every window waits. `Lifecycle.Bound` has only
+  so many agents, calls and questions go on at once in a sandbox, `Lifecycle.Trim` forgets those that ended first, and long texts are cut.
+  The windows of a sandbox share what there can be (`confinedService.beside`), as they all add to what one observation
+  costs. That cost grows little with the agents of other windows, as the live ones are kept by window and by team.
+  A call or a question that is long is left out instead (`heldWhole`), as half of it could pass for another. There is
+  a limit on the keys of a request, as the actor types them all at once, and on the prompts and tasks that are open, as
+  it goes through those each time too. What takes long to work out, such as whether a call is what a dialog asks or where a prompt is in a text, is kept. None of
+  these limits holds for an agent outside. Of the observations that make no sense the log gets a few lines a minute for
+  each window (`lifeService.log`), as it is cut only when a server starts.
+- **Starting programs** is behind the port `service.Sandbox`, which says whether a program can be started in the
+  sandbox of a group. Without one, windows cannot be opened from inside. See [Windows in a sandbox](#windows-in-a-sandbox).
+- **Jobs.** A job is all inside one sandbox or all outside, and `domain.Jobs.InSandbox` is the one place that
+  decides which: the file's `sandbox: true`, being applied from inside, or the user's setting. It refuses what
+  would take a job out or put one in, and `Jobs` keeps the names of all that ever were in one, which the store
+  saves beside the jobs and a handover passes on, as what ran inside can have written the file that a name is
+  applied from. `Job.Sandbox` and `Task.Sandbox` are what is kept, never read back from a file, and `Task.Inside`
+  marks a task that was given from inside, which has a limit of its own (`maxInsideTasks`).
+  For such a job the server does what the client does for one outside (`service/apply_sandbox.go`): it finds
+  the real folder and the root of its project (`Sandbox.Folder`), runs the checks before the work in the sandbox,
+  has `worktree.Git` make the worktrees from that root with hooks off (`TreeMake`, and `TreeUnmake` if the job
+  does not begin), asks how each agent starts (`Sandbox.Inside`, with `Program.Own` for a run of its own in a
+  worktree), opens the windows, and lets the job be there only once it knows the sandbox of each window and all
+  are in one (`jobService.together`). Each step comes back to the actor, which never waits for one.
+  A check is marked `domain.Check.Sandbox` by the domain, for a job in a sandbox and for any task that a sandbox
+  gave or whose agent is in one. `checkService` then asks `Sandbox.Check` for the command that runs it through
+  fsb, off the actor, and passes that on as `Check.Args`: `adapter/check` runs those in place of its own shell, knows
+  nothing of jobs or fsb, and never runs a check that is marked without them. The adapter refuses a folder that is
+  not below the root that fsb finds for it, by the names alone, so that one swapped for a link leads nowhere.
+  What the gate's requests about jobs answer is put into words by the port `service.JobWords`, which
+  `cli.Words` implements, so that the commands print the same inside and the service knows no formats.
+
+`remote.GateClient` is the other end: a `cli.Server` that puts floe's commands in the words of the gate. So
+the commands are the same inside, and `App.Run` refuses those that a sandbox has no use for before they
+could, say, start a second server in there. Each side has its own half of the translation, as neither takes the
+other's word for what it means, and `property_confined_test.go` holds the two together.
+
+A gate begins with the program of its window (`Options.PaneOpens` of `terminal.Host`) and ends with it, unless it
+is the gate of a run, which ends with the run's last window.
+
+### Windows in a sandbox
+
+A window is started in a sandbox by `--sandbox`, by `ctrl+b` `S`, by the setting `sandbox`
+(`domain.Sandboxing.Wanted`), or because it is opened from inside one. The service only marks the program
+(`domain.Program.Sandbox`, and `Join` with the group for one opened from inside) and the window
+(`Window.Sandbox`, which is saved). It asks the port `Sandbox` no more than whether there is an fsb (`Ready`, which
+never waits) and whether a folder is of the caller's project (`Inside`), off the actor.
+
+- **The command line** is made where the pane starts, by `Options.Sandbox` of `terminal.Host`, which `cmd/floe`
+  gives `sandbox.Runs.Start`. It is always `fsb --own-terminal ... -- PROGRAM`, run as the first program of the
+  pane's terminal and never by a shell: `--name`, `--socket` with the gate, `--env` for the variables that floe
+  sets, and `--read` for floe's own binary, a file with its links followed and never a folder, as a folder of
+  floe's could have a socket in it. The program gets no `FLOE`, so the server's own socket has no name inside.
+  The command of an agent first gets what it needs in there (`sandbox.Options.Fit`, which is `Harness.Inside` of
+  `hooks`). That runs nothing, as the caller can be in a sandbox: what has to be asked of the program is asked inside.
+  If fsb is missing or lacks an option, `Start` fails with what to install, and the host starts nothing:
+  `TestAProgramForASandboxDoesNotStartWithoutOne`.
+- **A run** (`sandbox.run`) is one sandbox with the windows in it. The folder says which: fsb is asked with
+  `--dry-run` for the home and the root of the folder's project, and a window in a project whose run is up joins
+  it with `--join`, once the run's socket is there. The worktrees of a repository have one home and a root each,
+  and fsb lets nothing join from another root, so each has a run of its own. A run's sockets are fixed when it starts, so it has one gate, that of
+  the window that began it, and the pane of that window is the run's *group*. `Runs` tells the service of a pane's
+  run (`Service.Sandboxed`) before fsb starts, so that it is known before anything inside can ask.
+  The pane keeps the root of the run's project, and that is its folder for a restart (`Host.WorkingDir`): never
+  what a program in it printed or changed to, as the sandbox started there would let it write there. A window
+  split off it starts where its program is only if that is inside the root, with links followed.
+- **A window that can get no sandbox** still opens, unless it was asked for from inside one: floe is never without
+  a window. The host starts `floe unboxed` in place of the program (`terminal.Options.Unboxed`), which says why and
+  reads nothing, and tells the service (`NoticeNoSandbox`), which marks the window `SandboxWithout`. While the pane
+  waits, the host passes no input on to its terminal. Only enter in a `domain.SendKey`, which is a key that the user
+  pressed and never one that a command types, has the service call `PaneHost.StartShell`: the host then signals the
+  program, which throws away what the terminal still holds and becomes the user's shell. That is saved like a sandboxed window, so a sandbox is tried again at the next
+  start. Other windows are refused at once while fsb is missing; a session's first is not.
+- **Who speaks at a run's gate** is one of its windows (`confinedService.speaker`): the one that the peer's process is
+  found in (`terminal.Host.PaneOf`, by the processes above it, which macOS shows), else the one that it names with
+  `from_window`, else the one that began the run. None counts unless it is of that run. The line is the run, as all
+  in one run can reach each other inside the sandbox anyway.
+- **A sandbox started by hand** is not a run of floe's. What it opens is a new run with that window's gate, in the
+  project that the window's shell is really in (`Host.ProcessDir`, not what a program printed), started in the
+  project's root so that a folder swapped for a link leads nowhere. Its window gets the gate in `FSB_OPTIONS`
+  only once `~/.fsb/options` allows it (`sandbox.Guests`), as fsb does not start at all with an option that is
+  not allowed.
+  That gate lasts as long as the run: `Runs.Over` keeps it when the window it was typed in closes, and ends it
+  with the run's last window. An agent that the watcher sees below a hand-started fsb (`PaneNotice.Guest`, by the
+  command lines above its process) counts as a guest at once, whether or not it ever reports by the gate.
+- **Inside the pane** fsb is the first process and the program is another, which fsb puts in front of the
+  terminal in a process group of its own. The pane takes that for its shell or program (`pane.own`), so `floe run`,
+  the working folder and the prompt work as outside. What such a pane copies is dropped unless the setting allows it.
+- **When it ends.** Closing the window ends fsb as it ends any first process, and fsb ends what it started.
+  After a restart the window is started through fsb again (`SavedWindow.Sandboxed`), and after an upgrade the runs
+  are taken over with their names (`HeldConfined.Run`, `Runs.Adopt`), their projects asked for again (`Runs.Learn`).
+- **The marks** (`domain.SandboxMark`, `ui/sandboxmark.go`) are worked out by the server and drawn by the client
+  where no text of a window comes: before the number on the frame, at the end of the line in the sidebar.
+
+Two of the tests fill every request by reflection: each has to survive the way there, and each of
+its texts and lists has to be refused once it is over a limit. A new field without a limit
+fails them.
+
 ## Upgrading the server
 
 When a client of a later release meets the server, that release takes the server's place
@@ -351,6 +516,10 @@ sequenceDiagram
   is known to the byte what was shown and what was typed: what the program has not read goes
   along. `Host.using` keeps all else from looking at a pane meanwhile. `Host.TakeBack` makes the
   panes anew from what was written down.
+- **The gates** are passed on in a list of their own, never as sockets that speak gob. Each keeps its
+  file, as a sandbox can have that very file and not its path. The next server takes them over before
+  the panes, one of which may have ended, and lets connections wait until there is a service to ask.
+  Windows that a release without gates opened have none until they are opened again.
 - **Programs that end.** The host asks for the end of each program by its process ID, whenever
   a child has ended (`terminal/reaper.go`), rather than wait for it as `exec.Cmd` does, which
   could not be called off. During a handover it does not ask, so one that ends then stays a
@@ -673,6 +842,13 @@ read as another's: only a state that its command names counts. One without a
 `--kind` is Claude Code's, as older versions of floe installed those. A harness
 without an entry can have its own hook or plugin say what happens with
 `floe agent observe`, described [below](#agents-that-say-what-happens-in-floes-words).
+
+Every function that touches an agent's files gets the `Home` they are in
+(`adapter/hooks/home.go`): the user's own, or `~/.fsb/setup` for agents in the sandbox fsb
+(`--sandbox`). The `Home` does all reading, writing and removing, so that the second has one
+place that refuses a link out of it, and puts floe's path in the commands, as hooks in a sandbox
+may find no floe on `PATH`. `FLOE_BIN` still goes first there, so whoever sets that for a
+sandbox has to name a file that the sandbox can run.
 
 The window that an `ObserveAgent` is for is its `Pane`. The service puts that on
 each of its observations, whatever window they name, so a sender cannot mix the two
@@ -1213,6 +1389,24 @@ actor it goes through the agents that something may have to be decided about, ea
   own with a `WaitDelay`, so that the limit holds whatever it started. Each answer also says what is checked out
   (`TreeResult.Branch`), and the domain takes only the task's own branch for its work, as that is what gets merged: a
   commit left on the branch while another is checked out would pass otherwise.
+- Git that floe runs never goes into a repository inside the folder it is asked about (`worktree/guard.go`). An agent,
+  or a sandbox, can make one in its checkout and stage it with `git add`, and a plain `git status` outside then obeys
+  that repository's own config: the program that its `core.fsmonitor` names runs as the user. So every git of
+  `adapter/worktree` is set to watch no files through a program, to take a repository inside for a folder that it does
+  not look into (`diff.ignoreSubmodules`, `submodule.recurse`), and, where the server runs it, to run no hook, as floe
+  lists a submodule by running git in it. `worktree.EnsureGuarded` is how a worktree is made for a repository that a
+  sandbox works in. Which repository a folder is of, the adapter does not find out there: `cmd/floe` hands it
+  `sandbox.RepositoryOf` as its `worktree.Ask`, which goes by the lines `root`, `project` and `write` of `fsb --dry-run`,
+  and `held` in `guard.go` is the one way from a request for a sandbox to the folders that git runs with
+  (`GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`) and that `plant.go` writes in, through no link. No git writes there:
+  see `own` and `plant.go` for how files, a branch and a worktree come to be. `floe agent start --worktree` asks the
+  server first (`domain.PlantTree`): it settles whether the window will be in a sandbox, and if so makes the worktree
+  the same way, so the client's own git (`worktree.Ensure`) is only for a window outside. The same answers place a job's
+  file (`cli.placeOf`) and the branch that a sandboxed window shows (`terminal.Options.HeldHead`).
+  `archtest/sandboxgit_test.go` lists every function that starts git and every call of the user's own way from outside the
+  adapter, and fails for one that is not listed. It goes by names in the source: it does not follow whether a request
+  is marked as a sandbox's, nor see git started through a shell or files of git's read without it.
+  The branch that a window shows is read from `HEAD` by floe itself (`terminal/git.go`), with no git at all.
 - A task may merge the work that it builds on. When floe finds a task done after a listing, it keeps the commit that
   its branch was at (`Task.Tip`, from `TreeResult.Head`), which no agent can make up. For that, a task that is held to
   nothing is listed too if one that is limited comes after it (`Jobs.awaited`), and then nothing that the listing says
@@ -2431,6 +2625,7 @@ either of them.
 | A key binding | `input/keymap.go`; its name then works in `keybinds.conf`, and as a command for scripts, such as `floe tidy`, once `aim` in `service/scripted.go` allows its command. The words it takes are in `script` |
 | A command for scripts | `adapter/cli/commands.go` lists them by group, for `floe help`; each takes `-t` and sends `domain.Scripted`, through `serverConn.script` for a window or `onSession` for a session. A new domain command for it also goes in `aim` |
 | A command or event between client and server | `domain/command.go` or `event.go`, then `protocol/register.go`. A command that only rearranges or relabels a session's windows is carried out by `Session.Apply` in `domain/session_apply.go`; one that starts or stops programs, by `applyTo` in `service/actor.go`. A zero window ID means the focused window, which `Session.Target` works out. One that names a window also gets a `Session` and a `window()` method: each session numbers its windows from one, so the UI says which session it pointed at, and `applyTo` refuses the command with `ErrOtherSession` if the client is shown another by then. A test in `protocol` fails if one names a window without it. An event that carries a whole state, so that a newer one makes it stale, belongs in `domain.Supersedes`: a client that falls behind then gets only the newest |
+| Something that a program in a sandbox can ask for | `Begin` in `service/confined.go` decides who may, and `carryOut` in `adapter/remote/gate_client.go` has floe's own commands ask it. A type with a `check` in `gate/request.go`, `observe.go` or `job.go`, in `requests`, and a row in `docs/gate.md`, which a test looks for. Any change to what is there is a new `Version` |
 | A command whose sender needs to know how it went | Send it with `Request` rather than `Apply`: the result comes back on a channel instead of as a `CommandFailed` event. An overlay gets it by implementing `awaiter` |
 | Something the UI knows of a session, a window or a pane | `view` in `adapter/ui/view.go` rather than `Model`, as each machine has its own |
 | A window rule, such as how windows snap | `domain/session_arrange.go`, or `session_focus.go` for focus and marks |

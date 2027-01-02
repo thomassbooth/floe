@@ -12,10 +12,11 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 func named(name string, w domain.WindowInfo) domain.WindowInfo {
-	w.Label = name
+	w.Label = heard.Outside(name)
 	return w
 }
 
@@ -25,21 +26,21 @@ func zoomFleet(t *testing.T, w, h int) (*fleet, *fakeBackend) {
 	t.Helper()
 	f := sized(t, w, h, "workbox", "buildbox")
 	fix := ago(working, 8*time.Minute)
-	fix.Branch, fix.About = "fix/scroll", "Keeping the scroll position when a window is resized"
+	fix.Branch, fix.About = heard.Outside("fix/scroll"), heard.Outside("Keeping the scroll position when a window is resized")
 	fix.Subagents = []domain.Subagent{
-		{ID: "a", Description: "find the reset", State: domain.AgentWorking, Since: sidebarNow.Add(-2 * time.Minute)},
-		{ID: "b", Description: "check other panes", State: domain.AgentBlocked, Message: "Allow go test ./...?", Since: sidebarNow.Add(-time.Minute)},
-		{ID: "c", Description: "read the docs", State: domain.AgentIdle, Failed: true, Message: "Out of tokens"},
-		{ID: "d", Description: "list the callers", State: domain.AgentIdle, Since: sidebarNow.Add(-10 * time.Second)},
+		{ID: "a", Description: heard.Outside("find the reset"), State: domain.AgentWorking, Since: sidebarNow.Add(-2 * time.Minute)},
+		{ID: "b", Description: heard.Outside("check other panes"), State: domain.AgentBlocked, Message: heard.Outside("Allow go test ./...?"), Since: sidebarNow.Add(-time.Minute)},
+		{ID: "c", Description: heard.Outside("read the docs"), State: domain.AgentIdle, Failed: true, Message: heard.Outside("Out of tokens")},
+		{ID: "d", Description: heard.Outside("list the callers"), State: domain.AgentIdle, Since: sidebarNow.Add(-10 * time.Second)},
 	}
 	asks := ago(blocked, 22*time.Minute)
-	asks.Branch, asks.About = "ui/sidebar-ages", "Hidden behind the question"
-	asks.Question = &domain.Question{ID: "q", Kind: domain.QuestionPermission, Items: []domain.QuestionItem{{
+	asks.Branch, asks.About = heard.Outside("ui/sidebar-ages"), heard.Outside("Hidden behind the question")
+	asks.Question = heard.Outside(&domain.Question{ID: "q", Kind: domain.QuestionPermission, Items: []domain.QuestionItem{{
 		Header: "Bash command", Text: "make bench BASE=origin/main\nCompare the speed with main",
 		Options: []domain.QuestionOption{{Label: "Yes"}, {Label: "No"}},
-	}}}
+	}}})
 	rest := ago(idle, 3*time.Hour)
-	rest.Dir, rest.About = "notes", "Sorting the notes"
+	rest.Dir, rest.About = heard.Outside("notes"), heard.Outside("Sorting the notes")
 
 	s := session("floe", "claude")
 	s.Windows[0].Name, s.Windows[0].Agent = "fix scroll", fix
@@ -55,10 +56,10 @@ func zoomFleet(t *testing.T, w, h int) (*fleet, *fakeBackend) {
 	}})
 
 	limits := ago(blocked, 3*time.Minute)
-	limits.Message = "Which limit should come first when a caller is over both of them, the one per key or the one per address, and should the answer say which of the two it was?"
-	limits.Branch = "api/rate-limits-for-callers-without-a-key-of-their-own"
+	limits.Message = heard.Outside("Which limit should come first when a caller is over both of them, the one per key or the one per address, and should the answer say which of the two it was?")
+	limits.Branch = heard.Outside("api/rate-limits-for-callers-without-a-key-of-their-own")
 	down := ago(failed, 5*time.Minute)
-	down.Message, down.Branch = "API error 529, overloaded.", "fix/checkout"
+	down.Message, down.Branch = heard.Outside("API error 529, overloaded."), heard.Outside("fix/checkout")
 	b := f.connect("workbox")
 	f.from(b, sessionsNamed("api"))
 	f.from(b, domain.AgentsChanged{Agents: []domain.WindowInfo{
@@ -82,12 +83,12 @@ func zoomCrowd(t *testing.T, w, h, n int) *client {
 		if i%7 == 6 {
 			a = ago(blocked, time.Duration(i)*time.Minute)
 		}
-		a.Branch = fmt.Sprintf("feature/%d", i)
+		a.Branch = heard.Outside(fmt.Sprintf("feature/%d", i))
 		if i%2 == 0 {
-			a.About = "Working through a list of things that is far too long to say on one line of a narrow terminal"
+			a.About = heard.Outside("Working through a list of things that is far too long to say on one line of a narrow terminal")
 		}
 		if i%5 == 0 {
-			a.Subagents = []domain.Subagent{{Description: "look around", State: domain.AgentWorking, Since: sidebarNow}, {Description: "write it down", State: domain.AgentIdle}}
+			a.Subagents = []domain.Subagent{{Description: heard.Outside("look around"), State: domain.AgentWorking, Since: sidebarNow}, {Description: heard.Outside("write it down"), State: domain.AgentIdle}}
 		}
 		s := i/10 + 2
 		c.m.agents = append(c.m.agents, named(fmt.Sprintf("agent-%02d", i), agentIn(domain.SessionID(s), fmt.Sprint("session-", s), domain.WindowID(i+1), domain.PaneID(i+10), a)))
@@ -255,7 +256,7 @@ func TestZoomedOutCountsSubagentsWithoutRoom(t *testing.T) {
 	c := newClient(t)
 	busy := working
 	for i := range 8 {
-		busy.Subagents = append(busy.Subagents, domain.Subagent{ID: fmt.Sprint(i), Description: fmt.Sprintf("part %d", i), State: domain.AgentWorking})
+		busy.Subagents = append(busy.Subagents, domain.Subagent{ID: fmt.Sprint(i), Description: heard.Outside(fmt.Sprintf("part %d", i)), State: domain.AgentWorking})
 	}
 	c.m.agents = []domain.WindowInfo{agentIn(2, "other", 2, 2, busy), agentIn(3, "third", 3, 3, idle)}
 	c.send(tea.WindowSizeMsg{Width: 60, Height: 10})
@@ -337,11 +338,11 @@ func TestTheChosenAgentStaysChosenWhileZoomedOut(t *testing.T) {
 	list := c.m.agents
 	// One before it goes, and then the agent itself.
 	c.send(eventMsg{event: domain.AgentsChanged{Agents: list[1:]}})
-	if v := o.layout(c.m); v.agents[o.at].Label != "agent-02" {
+	if v := o.layout(c.m); v.agents[o.at].Label.ForUser() != "agent-02" {
 		t.Errorf("%s is chosen", v.agents[o.at].Label)
 	}
 	c.send(eventMsg{event: domain.AgentsChanged{Agents: append(list[1:2:2], list[3:]...)}})
-	if v := o.layout(c.m); v.agents[o.at].Label != "agent-03" {
+	if v := o.layout(c.m); v.agents[o.at].Label.ForUser() != "agent-03" {
 		t.Errorf("%s is chosen, not the one that came after", v.agents[o.at].Label)
 	}
 	c.send(eventMsg{event: domain.AgentsChanged{}})

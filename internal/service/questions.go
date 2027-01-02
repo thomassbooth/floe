@@ -10,6 +10,7 @@ import (
 	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/agentscreen"
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // questionService has what agents ask about their tasks go to the agents that lead them,
@@ -23,6 +24,8 @@ type questionService struct {
 	wake   func(time.Time)
 	// changed takes the sessions whose windows did.
 	changed func(domain.SessionID)
+	// crosses reports whether what one agent asks must not be typed into another.
+	crosses func(from, to domain.PaneID) bool
 
 	// open is what each agent asks, or last asked, and ended the turn in which it said that
 	// a task of its own was over.
@@ -134,6 +137,9 @@ func (s *questionService) route() {
 			q.leader, q.task = 0, 0
 			if t, ok := about[pane]; ok {
 				q.leader, q.task = s.jobs.AsksWhom(t).Pane, t.ID
+				if s.crosses(pane, q.leader) {
+					q.leader = 0 // the user's to answer
+				}
 			}
 		}
 		switch {
@@ -193,11 +199,9 @@ func (s *questionService) carryOut(pane domain.PaneID, q *openQuestion, r domain
 }
 
 // current is what is known of the question that an agent asks now.
-func (s *questionService) current(pane domain.PaneID, asks *domain.Question) *openQuestion {
-	id, requests := "", s.agents.requests(pane)
-	if asks != nil {
-		id = asks.ID
-	}
+func (s *questionService) current(pane domain.PaneID, asks heard.Heard[*domain.Question]) *openQuestion {
+	id, _ := domain.AskedAs(asks)
+	requests := s.agents.requests(pane)
 	q := s.open[pane]
 	same := q.requests == requests
 	if id != "" && q.id != "" {
@@ -234,7 +238,8 @@ func (s *questionService) of(leader domain.PaneID, untold bool) []domain.Asked {
 		}
 		// While floe has yet to read it there is nothing to tell.
 		w, ok := s.server.WindowOfPane(pane)
-		if t, known := s.jobs.Task(q.task); ok && known && !s.jobs.Paused(t) && s.agents.asked(pane) == askedChoice && w.Agent.Question.ID == q.id {
+		id, _ := domain.AskedAs(w.Agent.Question)
+		if t, known := s.jobs.Task(q.task); ok && known && !s.jobs.Paused(t) && s.agents.asked(pane) == askedChoice && id == q.id {
 			out = append(out, domain.Asked{Task: t, Question: w.Agent.Question})
 		}
 	}
@@ -246,14 +251,16 @@ func (s *questionService) of(leader domain.PaneID, untold bool) []domain.Asked {
 func (s *questionService) still(leader domain.PaneID, asked []domain.Asked) bool {
 	now := s.of(leader, false)
 	return !slices.ContainsFunc(asked, func(a domain.Asked) bool {
-		return !slices.ContainsFunc(now, func(b domain.Asked) bool { return a.Task.ID == b.Task.ID && a.Question.ID == b.Question.ID })
+		return !slices.ContainsFunc(now, func(b domain.Asked) bool {
+			return a.Task.ID == b.Task.ID && domain.SameQuestion(a.Question, b.Question)
+		})
 	})
 }
 
 func (s *questionService) tell(leader domain.PaneID, asked []domain.Asked) {
 	for _, a := range asked {
 		q := s.open[a.Task.Agent.Pane]
-		if q == nil || q.id != a.Question.ID {
+		if id, _ := domain.AskedAs(a.Question); q == nil || q.id != id {
 			continue
 		}
 		times := 1
@@ -316,12 +323,12 @@ func (a *agentService) asked(pane domain.PaneID) askedKind {
 			inputs++
 		}
 	}
-	q := w.Agent.Question
+	id, asks := domain.AskedAs(w.Agent.Question)
 	_, reads := agentscreen.DriverFor(s.seen.kind)
 	switch {
-	case len(needs) > 1 && inputs < len(needs), q != nil && q.Kind != domain.QuestionChoice:
+	case len(needs) > 1 && inputs < len(needs), id != "" && asks != domain.QuestionChoice:
 		return askedUnsure
-	case q != nil:
+	case id != "":
 		return askedChoice
 	case inputs > 0 || reads:
 		return askedUnread

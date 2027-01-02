@@ -36,6 +36,10 @@ current directory; `--name NAME`; `--no-focus`, which opens the window
 behind the focused one so whoever is typing there carries on; and `--json`
 to describe the window as JSON instead of printing its target. They run
 COMMAND instead of a shell if given, and the window closes when it exits.
+`--sandbox` starts the shell or COMMAND in a [sandbox](configuration.md#sandboxes), and fails
+if there is no `fsb` to start it with. `--no-sandbox` starts it outside of one, whatever the
+setting `sandbox` says. From inside a sandbox every window opens in that sandbox, and
+`--no-sandbox` is refused.
 
 A window that opens with `--no-focus`, or moves, leaves the page on screen as it is, and
 `focus-window` goes to the page of its window. `agent list --all --json` lists every window
@@ -99,15 +103,26 @@ you have answered in the agent's window.
 A window is named `session:window`, such as `main:3` or `main:logs`, or
 just by its number or name in the current session. `--worktree BRANCH`
 runs the agent in a git worktree of that branch, made if needed beside the
-repository in `<repo>-worktrees/<branch>`, and `--no-focus` opens its
+repository in `<repo>-worktrees/<branch>` (for an agent in a
+[sandbox](sandbox.md#weaker-than-it-looks) only at the root of its project), and `--no-focus` opens its
 window behind the focused one. With `--helper` it opens minimized. `prompt` is refused while the agent is
 blocked, so it never answers a question by mistake, or `quiet`, as it may be
 asking one, and when the window's
 shell is at its prompt, so the shell never runs it as a command.
 
+Where a window is in a [sandbox](configuration.md#sandboxes), `list` has a column `SANDBOX`. What an agent in one
+says can be written by hostile code, so floe does not tell it to an agent outside that runs `list` or `events`: the name,
+message, description, directory, branch, question and subagents' words are left out, a note on stderr says so, and in
+`--json` that entry has `text_left_out`. The same goes for what an agent asks when `floe agent wait` or `prompt` ends with 4, and for
+[tasks and jobs](#jobs-and-tasks). `--sandbox-text` shows them all the same. At your own prompt you always see
+them. This keeps such text out of an agent's way and is no lock: `floe agent read` and `wait-output` show the text of any window, and
+`floe agent ask` the answer, and only say on stderr that it is from a sandbox.
+
 With `--json`, `list` and `events` also say where each agent works and what
 it has started: `dir`, its directory's absolute path, `branch`, its git
-branch, `description`, what it says it is doing, and `subagents`, oldest
+branch, `sandbox`, which is `sandboxed` in a window that floe started in a [sandbox](configuration.md#sandboxes),
+`guest` with one that was started by hand and `bare` for an agent in none though the setting asks for one, or a window that could get none,
+`description`, what it says it is doing, and `subagents`, oldest
 first, those running and those that finished in the last minute. Each has a
 `state` and `since`, and where known an `id`, `kind`, `description` and the
 `message` it is blocked on. An agent whose last turn failed has the `status`
@@ -239,11 +254,17 @@ what and which agents do them. floe opens the agents and hands out the tasks:
 ```sh
 floe job apply export.yaml         # begin it, or update the one of that name
 floe job apply export.yaml --lead  # the agent that runs this leads the job
+floe job apply export.yaml --outside  # outside any sandbox, whatever the setting sandbox says
 ```
 
 `apply` prints the job with the window of each agent, and exits with 1 without having done
 anything if any of it cannot be. A job piped in with `-` is
 [saved in the project](jobs.md#where-jobs-are-kept), to edit and apply again.
+
+A job whose file says `sandbox: true`, or that an agent in a sandbox applies, is [all in that
+sandbox](jobs.md#jobs-in-a-sandbox) and stays there. In a project where programs have run in a sandbox, a new
+job that would run outside is refused until you add `--outside`. From inside a sandbox the commands for jobs
+and tasks are the same, and know of the jobs of that sandbox only.
 
 Tasks make up a job. The tasks that an agent gives are one job, which it leads, until all
 of them are over: what it gives then begins a new one. Such a job goes by the name of the
@@ -298,6 +319,11 @@ and the `question`, `options` and `answer` of each part, and `answers_lost` how 
 agent had said that it was stuck: `gave again`, `dropped` or `applied`, which is the job's file, with the tasks that this `added` and `changed`, and why the task was `stuck`, in
 its agent's words, since `stuck_at`. `dropped` are the
 tasks of the job that were dropped, each with its `status` then, its failed `tries` and the same counts of breaches, and `dropped_lost` how many earlier ones are no longer kept.
+
+For an agent outside, `floe task` `list`, `show` and `wait` and `floe job` `list`, `show`, `wait` and `proof` leave out what a
+program in a [sandbox](sandbox.md) can have written: names, prompts, reports, what checks printed and all that the file of a job in
+a sandbox says. What floe knows itself stays, such as states, exit codes and commits. Such a task or job goes by its number, as in `#7`, which every
+command takes in place of a name. `floe job output` is refused for one. `--sandbox-text` shows it all.
 
 A task was once called a job. `floe job give`, `done` and `stuck` still work, and `show`,
 `wait` and `drop` also take the name of a task. If a job and a task go by the same name, that

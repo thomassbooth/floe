@@ -119,6 +119,8 @@ Run it after upgrading Claude Code too: some hooks only work in newer
 versions, so floe asks `claude --version` and installs those yours knows.
 `floe agent status` says when the hooks are out of date.
 
+For agents that run in the sandbox fsb, [install them there too](#in-the-sandbox-fsb).
+
 Codex's hooks go in `$CODEX_HOME/hooks.json`, or else `~/.codex/hooks.json`.
 Codex runs them only once you trust them: at its next start it says "Hooks
 need review", where you pick "Trust all and continue", or look at them first.
@@ -298,3 +300,63 @@ What you see:
 
 Scripts can start, prompt and answer agents as well: see
 [Scripting](scripting.md#driving-agents).
+
+## In the sandbox fsb
+
+This is about installing. [Agents in a sandbox](sandbox.md) has how to use them.
+
+An agent that runs in [fsb](https://github.com/thomassbooth/fsb) has a home folder of its
+own for each project, without your hooks. Install them for those apart from your own:
+
+```sh
+floe agent install claude --sandbox    # for any agent of the table with hooks
+floe agent status                      # says what is installed in both places
+floe agent uninstall claude --sandbox  # takes out what floe put there, and only that
+```
+
+This puts the hooks and the skill in `~/.fsb/setup`, which fsb copies to the home of each project
+before a run. So an agent has them from the next run of fsb, and Codex asks you to trust them
+once in each project.
+
+- A file that fsb copies takes the place of the one by that name in a project's home. If you
+  changed an agent's settings in a sandbox, put those that you want to keep in `~/.fsb/setup` first. The
+  copies of older files that floe keeps beside them (`.floe-backup`) go to each home as well.
+- The hooks name floe by its path, as a sandbox may not have it on its `PATH`. After you move
+  floe, `floe agent status` says that they are out of date. On Linux, a sandbox has a
+  floe in your home folder, such as `~/.local/bin/floe`, only with `fsb --read` and that path.
+- If a file there is a link to your own settings, outside `~/.fsb/setup`, floe says so and changes
+  nothing: the hooks for sandboxes would end up in your own. Put a copy in its place. A link to
+  another file in `~/.fsb/setup` is fine.
+
+In a [sandboxed window](configuration.md) floe adds to the command of some agents what they need there,
+unless the command says otherwise itself:
+
+| Agent | Added | Why |
+|---|---|---|
+| Codex | `--no-daemon`, if its help has it | Its daemon is shared by all folders, and so would be outside or in another sandbox |
+| Codex, on macOS | `--sandbox danger-full-access` | macOS allows no sandbox in another, so Codex could run nothing. Codex then asks only about commands such as `rm -rf`, and fsb is what holds the others |
+| Cursor, on macOS | `--sandbox disabled` | As for Codex |
+| OpenCode 2, on macOS | `--standalone` | A sandbox there has the same localhost as you, where your own OpenCode has the port of its server |
+
+It does so only if the agent is the program that the window starts, and not for one started from a shell.
+
+These were tried on macOS in January 2027, against a stand-in for the model:
+
+| Agent | State | Question answered from floe | Subagents | To know |
+|---|---|---|---|---|
+| Claude Code 2.1.355 | yes | yes | yes | |
+| Codex 0.180.0 | yes | yes | yes | Trust the folder and the hooks once in each project |
+| Copilot CLI 1.0.129 | yes | no, as outside | yes | |
+| Gemini CLI 0.74.1 | yes | yes | yes | |
+| Kilo Code 7.11.3 | yes | yes | yes | |
+| Kimi Code 2.11.0 | yes | yes | yes | |
+| Letta Code | yes | not tried | yes | With `--backend local`; the cloud needs a login |
+| Maki | yes | yes | yes | |
+| MastraCode 0.52.3 | yes | not tried | not tried | |
+| OpenCode 2.5.1 | yes | yes | yes | |
+| Qwen Code 0.32.0 | yes | yes | yes | Its shell fails with `posix_openpt failed`, as fsb allows no new terminals on macOS. Set `tools.shell.enableInteractiveShell` to `false` in `~/.fsb/setup/.qwen/settings.json` |
+| Cursor, Droid, Qoder | not tried | not tried | not tried | They start, and need a login in the sandbox |
+| Pi | not tried | not tried | not tried | One installed in your home folder is not found in the sandbox |
+
+If the hooks of an agent fail with `spawn EPERM` on macOS, a folder on your `PATH` that the sandbox
+hides has the program that they start, such as `bash`. Put that folder later on the `PATH`.

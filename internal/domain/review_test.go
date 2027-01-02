@@ -5,9 +5,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
-var critic = Party{Pane: 40, Name: "api review", Session: "work", Window: 40}
+var critic = Party{Pane: 40, Name: heard.Outside("api review"), Session: "work", Window: 40}
 
 // reviewing is the job of export, with api said to be done, its check passed and its
 // review to begin.
@@ -104,7 +106,7 @@ func (js *jobsAt) finds(reviewer Party, command string) Check {
 
 func TestATaskWithAReviewerIsReviewedOnceItsCheckPassed(t *testing.T) {
 	js, api := reviewing(t)
-	if api.State != TaskReviewing || api.State.String() != "reviewing" || api.Round.Phase != ReviewPreparing || api.Report != "GET /export" {
+	if api.State != TaskReviewing || api.State.String() != "reviewing" || api.Round.Phase != ReviewPreparing || api.Report.ForUser() != "GET /export" {
 		t.Fatalf("got %+v", api)
 	}
 	if state := js.Awaited()[api.Agent.Pane]; state != TaskReviewing {
@@ -278,7 +280,7 @@ func TestAnotherReviewerIsOpenedIfTheOneThatFoundSomethingIsGone(t *testing.T) {
 	if js.ReviewerKept(api.ID, js.tick()) {
 		t.Fatal("a reviewer that is gone reviews it")
 	}
-	next := Party{Pane: 41, Name: "api review", Window: 41}
+	next := Party{Pane: 41, Name: heard.Outside("api review"), Window: 41}
 	js.opened("c2", next)
 	got := js.named("api")
 	if got.Round.Again || !strings.Contains(js.ReviewBrief(got), "An earlier review of the commit c1 found a problem") {
@@ -432,7 +434,7 @@ func TestATaskPassesOnceItsReviewerOnlyHandsInWhatIsRefused(t *testing.T) {
 func TestTheReceiptSaysWhatBecameOfAFindingThatWasNotActedOn(t *testing.T) {
 	js, api := found(t)
 	// Its agent says that it is stuck, and its leader gives the task again.
-	if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, "what is\nmissing?", js.tick()); err != nil {
+	if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, heard.Outside("what is\nmissing?"), js.tick()); err != nil {
 		t.Fatal(err)
 	}
 	if text := receiptText(js.List()[0]); !strings.Contains(text, "      since: no reviewer has passed the task since: its agent said that it was stuck\n") {
@@ -487,7 +489,7 @@ func TestAReviewerIsToldWhoGaveItsTaskAgain(t *testing.T) {
 	js, api := found(t)
 	// The same words, twice.
 	for _, giver := range []Party{lead, lead} {
-		if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, "why?", js.tick()); err != nil {
+		if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, heard.Outside("why?"), js.tick()); err != nil {
 			t.Fatal(err)
 		}
 		again, err := js.Give(Task{Name: "api", Prompt: api.Prompt, Agent: api.Agent, Dir: api.Dir}, giver, nil, js.tick())
@@ -533,7 +535,7 @@ func TestAReviewerIsNotToldAnOrderThatFloeDidNotSee(t *testing.T) {
 		t.Fatal(err)
 	}
 	js.Begin(again.ID, js.tick())
-	if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, "why?", js.tick()); err != nil {
+	if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, heard.Outside("why?"), js.tick()); err != nil {
 		t.Fatal(err)
 	}
 	js.says(api.Agent.Pane, "as it was")
@@ -582,7 +584,7 @@ func TestWhatALeaderDoesForATaskThatIsStuckIsKept(t *testing.T) {
 		js := newJobsAt(t)
 		api := js.applies(export(), lead, true).Tasks[1]
 		js.Begin(api.ID, js.tick())
-		if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, "which format?", js.tick()); err != nil {
+		if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, heard.Outside("which format?"), js.tick()); err != nil {
 			t.Fatal(err)
 		}
 		return js, api
@@ -700,7 +702,7 @@ func TestATaskWhoseReviewersAreLostIsDoneAndSaidNotToBeReviewed(t *testing.T) {
 	if got := js.named("api"); got.State != TaskReviewing || got.Round.Phase != ReviewPreparing || got.Round.Scratch != "" || got.Round.Opened != 1 {
 		t.Fatalf("got %+v", got)
 	}
-	next := Party{Pane: 41, Name: "api review", Window: 41}
+	next := Party{Pane: 41, Name: heard.Outside("api review"), Window: 41}
 	js.opened("c1", next)
 	if got := js.named("api"); got.Reviews.Rounds != 1 || got.Round.Opened != 2 {
 		t.Fatalf("got %+v", got)
@@ -785,7 +787,7 @@ func TestOnlyWorkThatIsNotCommittedBeforeTheCheckGoesBack(t *testing.T) {
 	js.says(pane, "fixed")
 	js.looks("coverage.out", "notes.txt")
 	got = js.named("api")
-	if got.State != TaskWorking || got.Tries != 3 || got.Failure.Output != "notes.txt" {
+	if got.State != TaskWorking || got.Tries != 3 || got.Failure.Output.ForUser() != "notes.txt" {
 		t.Fatalf("got %+v", got)
 	}
 
@@ -882,11 +884,11 @@ func TestARestartBeginsAReviewAgain(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 	js.checksOut()
-	js.opened("c1", Party{Pane: 50, Name: "api review"})
+	js.opened("c1", Party{Pane: 50, Name: heard.Outside("api review")})
 	if _, err := js.Review(50, Verdict{Pass: true}, js.tick()); err != nil {
 		t.Fatal(err)
 	}
-	if got = js.named("api"); got.State != TaskDone || got.Reviews.Rounds != 2 || got.Report != "GET /export" {
+	if got = js.named("api"); got.State != TaskDone || got.Reviews.Rounds != 2 || got.Report.ForUser() != "GET /export" {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -894,7 +896,7 @@ func TestARestartBeginsAReviewAgain(t *testing.T) {
 func TestARestartClosesTheWindowsOfReviewers(t *testing.T) {
 	t.Parallel()
 	// They are known by their windows, as panes are not kept over a restart.
-	first, second := Party{Name: "api review", Session: "work", Window: 40}, Party{Name: "docs review", Session: "home", Window: 2}
+	first, second := Party{Name: heard.Outside("api review"), Session: "work", Window: 40}, Party{Name: heard.Outside("docs review"), Session: "home", Window: 2}
 	reads := ReviewRound{Phase: ReviewReading, Reviewer: first}
 	for name, tc := range map[string]struct {
 		tasks []Task
@@ -905,7 +907,7 @@ func TestARestartClosesTheWindowsOfReviewers(t *testing.T) {
 		"one waits to confirm":        {[]Task{{ID: 1, State: TaskWorking, Finder: second}}, []Party{second}},
 		"both, the one at work first": {[]Task{{ID: 1, State: TaskReviewing, Round: reads, Finder: second}}, []Party{first, second}},
 		"in the order that was saved": {[]Task{{ID: 2, State: TaskWorking, Finder: second}, {ID: 1, State: TaskReviewing, Round: reads}}, []Party{second, first}},
-		"one without a session":       {[]Task{{ID: 1, State: TaskWorking, Finder: Party{Name: "x", Window: 3}}}, nil},
+		"one without a session":       {[]Task{{ID: 1, State: TaskWorking, Finder: Party{Name: heard.Outside("x"), Window: 3}}}, nil},
 	} {
 		js := newJobsAt(t)
 		if got := js.Restore([]Job{{ID: 1, Leader: lead, Tasks: tc.tasks}}, js.tick()); !slices.Equal(got, tc.want) {
@@ -950,7 +952,7 @@ func TestTheReceiptSaysWhatCameOfEachReview(t *testing.T) {
 	if !strings.Contains(text, want) || !strings.Contains(text, "with --finding N for the command of a finding") {
 		t.Errorf("no %q in:\n%s", want, text)
 	}
-	if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, "I cannot", js.tick()); err != nil {
+	if _, err := js.Finish(api.Agent.Pane, "", TaskStuck, heard.Outside("I cannot"), js.tick()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -994,7 +996,7 @@ func TestAReviewerCountsAmongTheAgentsOfItsJob(t *testing.T) {
 	// The reviewer of the next commit is another agent.
 	js.says(js.named("api").Agent.Pane, "fixed")
 	js.checksOut()
-	js.opened("c2", Party{Pane: 41, Name: "api review", Session: "work", Window: 41})
+	js.opened("c2", Party{Pane: 41, Name: heard.Outside("api review"), Session: "work", Window: 41})
 	if got := js.List()[0].Cost(js.now).Agents; got != before+2 {
 		t.Errorf("the job has %d agents after two reviewers, and had %d", got, before)
 	}

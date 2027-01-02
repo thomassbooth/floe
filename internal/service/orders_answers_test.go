@@ -153,11 +153,11 @@ func (w *answersWorld) step(name string) {
 	case "answer":
 		win, _ := w.server.WindowOfPane(1)
 		q := win.Agent.Question
-		if q == nil {
+		if !q.Any() {
 			break
 		}
-		g := &given{line: q.Items[0].Text, typed: w.typed()}
-		g.reply = w.does(1, domain.AnswerAgent{Pane: 1, Question: q.ID, Answers: []domain.Answer{{Picks: []int{1}}}})
+		g := &given{line: q.ForUser().Items[0].Text, typed: w.typed()}
+		g.reply = w.does(1, domain.AnswerAgent{Pane: 1, Question: q.ForUser().ID, Answers: []domain.Answer{{Picks: []int{1}}}})
 		w.answers = append(w.answers, g)
 	case "asks the same":
 		w.asks("c2", "touch a")
@@ -287,7 +287,7 @@ func (w *answersWorld) ends() []string {
 		switch {
 		case win.Agent.State != domain.AgentBlocked:
 			w.wrongs = append(w.wrongs, fmt.Sprintf("the agent asks, but shows as %v", win.Agent.State))
-		case win.Agent.Question == nil:
+		case !win.Agent.Question.Any():
 			w.wrongs = append(w.wrongs, "the agent asks, but nobody can read or answer it from outside its window")
 		}
 	}

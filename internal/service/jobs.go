@@ -3,10 +3,13 @@ package service
 import (
 	"cmp"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"time"
 
 	"github.com/thomassbooth/floe/internal/domain"
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // jobService carries out what domain.Jobs decide. It tells them how their agents get on,
@@ -31,6 +34,13 @@ type jobService struct {
 	reviewers map[domain.PaneID]bool
 	// returned is persistenceService's.
 	returned func(domain.PaneID) domain.Return
+	// sandbox is the one that what the agent in a pane says may come from, or 0.
+	sandbox func(domain.PaneID) heard.Sandbox
+
+	// trials and asks are the checks and the requests to git that floe runs itself for a
+	// job in a sandbox before that begins. Each is told what came of it, in place of the jobs.
+	trials map[domain.CheckID]trial
+	asks   map[domain.CheckID]func(domain.TreeResult)
 
 	jobs domain.Jobs
 	// failed is the last turn of the agent in each pane that counted as failed.
@@ -49,6 +59,11 @@ type jobService struct {
 	timerAt time.Time
 }
 
+type trial struct {
+	check domain.Check
+	ended func(domain.CheckEnd)
+}
+
 type jobWait struct {
 	client domain.ClientID
 	// job is what is waited for, or task if that is 0.
@@ -64,6 +79,7 @@ func newJobService(server *domain.Server, host PaneHost, agents *agentService, d
 		failed: make(map[domain.PaneID]failedTurn),
 		gone:   make(map[domain.PaneID]time.Time), rested: make(map[domain.PaneID]domain.TaskID),
 		reviewers: make(map[domain.PaneID]bool),
+		trials:    make(map[domain.CheckID]trial), asks: make(map[domain.CheckID]func(domain.TreeResult)),
 	}
 	s.questions = newQuestionService(server, agents, &s.jobs, now, s.wake)
 	return s
@@ -118,7 +134,11 @@ func (s *jobService) begin(saved []domain.Job, take func() []domain.Party) {
 }
 
 func partyOf(w domain.WindowInfo) domain.Party {
-	return domain.Party{Pane: w.Pane, Name: cmp.Or(w.Label, w.Agent.Kind, w.Target()), Session: w.SessionName, Window: w.Window}
+	name := w.Label
+	if !name.Any() {
+		name = heard.Outside(cmp.Or(w.Agent.Kind, w.Target()))
+	}
+	return domain.Party{Pane: w.Pane, Name: name, Session: w.SessionName, Window: w.Window}
 }
 
 // giver is the agent in a pane that a command came from, or else the user.
@@ -165,6 +185,20 @@ func (s *jobService) aboutTask(t domain.Task) domain.Result {
 	return domain.Result{Task: &t, Jobs: []domain.Job{job}}
 }
 
+// endInside is an EndTask that came by the gate of a window. What comes by floe's own socket is
+// from outside, whatever else speaks in that window, unless floe opened it in a sandbox.
+type endInside struct{ domain.EndTask }
+
+func (s *jobService) end(c domain.EndTask, from heard.Sandbox) (domain.Task, error) {
+	delete(s.rested, c.From)
+	delete(s.gone, c.From)
+	t, err := s.jobs.Finish(c.From, c.Name, c.State, heard.From(from, c.Report), s.now())
+	if err == nil {
+		s.questions.end(c.From, t.ID)
+	}
+	return t, err
+}
+
 func (s *jobService) run(cmd domain.Command) domain.Result {
 	one := func(t domain.Task, err error) domain.Result {
 		if err != nil {
@@ -177,13 +211,9 @@ func (s *jobService) run(cmd domain.Command) domain.Result {
 	case domain.GiveTask:
 		return one(s.give(c))
 	case domain.EndTask:
-		delete(s.rested, c.From)
-		delete(s.gone, c.From)
-		t, err := s.jobs.Finish(c.From, c.Name, c.State, c.Report, s.now())
-		if err == nil {
-			s.questions.end(c.From, t.ID)
-		}
-		return one(t, err)
+		return one(s.end(c, s.jobs.SandboxOf(c.From)))
+	case endInside:
+		return one(s.end(c.EndTask, s.sandbox(c.From)))
 	case domain.ReviewTask:
 		// A finding that is refused is kept too, as one that did not count.
 		s.changed = true
@@ -220,6 +250,17 @@ func (s *jobService) switched(to func(string, domain.Party, time.Time) (domain.J
 	return domain.Result{Jobs: s.shown(j)}
 }
 
+// mixes refuses a task that someone in a sandbox gives across its line: floe types nothing
+// that comes from a sandbox into a window that is not in it. Its gate refuses that already,
+// and this holds whatever the task came by.
+func (s *jobService) mixes(giver domain.Party, to domain.WindowInfo) error {
+	source := s.sandbox(giver.Pane)
+	if giver.IsUser() || source == heard.Nowhere || s.jobs.SandboxOf != nil && s.jobs.SandboxOf(to.Pane) == source {
+		return nil
+	}
+	return fmt.Errorf("%s is not a window that floe opened in your sandbox, and floe types nothing that comes from a sandbox anywhere else. Give the task to an agent in a window that you opened from here", to.Target())
+}
+
 func (s *jobService) give(c domain.GiveTask) (domain.Task, error) {
 	w, ok := s.server.WindowOfPane(c.Pane)
 	if !ok {
@@ -235,8 +276,15 @@ func (s *jobService) give(c domain.GiveTask) (domain.Task, error) {
 			return domain.Task{}, err
 		}
 	}
-	// Its folder is where a check that it takes over from an older one is to run.
-	t, err := s.jobs.Give(domain.Task{Name: c.Name, Prompt: c.Prompt, Agent: partyOf(w), Dir: w.Agent.Path}, giver, c.After, s.now())
+	// Its folder is where a check that it takes over from an older one is to run. From a
+	// sandbox it could be that of a job outside, whose worktree git would then look into.
+	dir := w.Agent.Path.Or(heard.Nowhere, "")
+	// What a sandbox gives, or whoever is in one works on, is never checked outside it.
+	inside := s.sandbox(c.From) != 0
+	if err := s.mixes(giver, w); err != nil {
+		return domain.Task{}, err
+	}
+	t, err := s.jobs.Give(domain.Task{Name: c.Name, Prompt: c.Prompt, Agent: partyOf(w), Dir: dir, Inside: inside, Sandbox: inside || s.sandbox(c.Pane) != 0}, giver, c.After, s.now())
 	if err == nil && !giver.IsUser() {
 		s.server.Assign(c.Pane, giver.Pane)
 	}
@@ -354,7 +402,7 @@ func (s *jobService) forget(pane domain.PaneID) {
 // answered keeps, with the job, that an agent answered what the agent of one of its tasks
 // asked, in place of the user. Only floe agent answer tells floe of an answer: what an
 // agent types into another's window is not known to be one.
-func (s *jobService) answered(c domain.AnswerAgent, q *domain.Question) {
+func (s *jobService) answered(c domain.AnswerAgent, q heard.Heard[*domain.Question]) {
 	by, ok := s.server.WindowOfPane(c.From)
 	if !ok {
 		return
@@ -401,6 +449,11 @@ const maxTaskText = 2000
 // checked takes in what came of the checks that have ended.
 func (s *jobService) checked() {
 	for _, end := range s.checks.take() {
+		if t, ok := s.trials[end.ID]; ok {
+			delete(s.trials, end.ID)
+			t.ended(end)
+			continue
+		}
 		if s.jobs.Checked(end, s.now()) {
 			s.changed = true
 		}
@@ -410,6 +463,11 @@ func (s *jobService) checked() {
 // treed takes in what git said of the worktrees of tasks.
 func (s *jobService) treed() {
 	for _, r := range s.trees.take() {
+		if told, ok := s.asks[r.ID]; ok {
+			delete(s.asks, r.ID)
+			told(r)
+			continue
+		}
 		switch id, begins := s.trees.begins(r.ID); {
 		case begins:
 			s.trees.grounded(id, s.jobs.Ground(id, r, s.now()))
@@ -427,7 +485,7 @@ func (s *jobService) news() (jobs []domain.Job, changed bool) {
 		jobs[i].MarkQueued(s.checks.waits) // on criteria of its own
 		for k := range jobs[i].Criteria {
 			c := &jobs[i].Criteria[k]
-			c.Failure.Output = endOf(c.Failure.Output)
+			c.Failure.Output = c.Failure.Output.Trimmed(endOf)
 		}
 		jobs[i].Decisions = slices.Clone(jobs[i].Decisions)
 		for k, d := range jobs[i].Decisions {
@@ -435,8 +493,8 @@ func (s *jobService) news() (jobs []domain.Job, changed bool) {
 		}
 		for k := range jobs[i].Tasks {
 			t := &jobs[i].Tasks[k]
-			t.Prompt, t.Filed, t.Report = cutShort(t.Prompt), "", cutShort(t.Report)
-			t.Failure.Output = endOf(t.Failure.Output)
+			t.Prompt, t.Filed, t.Report = cutShort(t.Prompt), "", t.Report.Trimmed(cutShort)
+			t.Failure.Output = t.Failure.Output.Trimmed(endOf)
 			t.Round.Paths, t.Round.Finding.Command = nil, cutShort(t.Round.Finding.Command)
 			t.Reviews.Findings = slices.Clone(t.Reviews.Findings)
 			for f := range t.Reviews.Findings {
@@ -453,11 +511,14 @@ func (s *jobService) news() (jobs []domain.Job, changed bool) {
 }
 
 func cutShort(s string) string {
-	if len(s) <= maxTaskText {
-		return s
-	}
-	if r := []rune(s); len(r) > maxTaskText {
-		return string(r[:maxTaskText-1]) + "…"
+	n, last := 0, 0
+	for i := range s {
+		switch n++; n {
+		case maxTaskText:
+			last = i
+		case maxTaskText + 1:
+			return s[:last] + "…"
+		}
 	}
 	return s
 }
@@ -484,6 +545,9 @@ func (s *jobService) wake(at time.Time) {
 // refresh acts on what the windows show now.
 func (s *jobService) refresh() {
 	checks, begun := s.jobs.ToCheck()
+	for _, id := range slices.Sorted(maps.Keys(s.trials)) {
+		checks = append(checks, s.trials[id].check)
+	}
 	queued := s.checks.keepTo(checks, s.jobs.Has)
 	s.trees.keepTo(s.jobs.ToScope(), func(id domain.TaskID) bool {
 		t, ok := s.jobs.Task(id)
@@ -493,7 +557,7 @@ func (s *jobService) refresh() {
 	s.reviews()
 	// Whoever started an agent meant this to come before any task.
 	s.driver.handFirst()
-	if !s.jobs.Open() && len(s.waiting) == 0 {
+	if !s.jobs.Open() && len(s.waiting) == 0 && len(s.trials) == 0 {
 		if s.questions.route(); !s.questions.any() {
 			return
 		}

@@ -6,9 +6,11 @@ package service
 
 import (
 	"math/rand/v2"
+	"slices"
 	"sync/atomic"
 	"time"
 
+	"github.com/thomassbooth/floe/internal/agent"
 	"github.com/thomassbooth/floe/internal/domain"
 	"github.com/thomassbooth/floe/internal/queue"
 )
@@ -16,6 +18,9 @@ import (
 // Options configures a Service.
 type Options struct {
 	Title string
+	// StartedIn is the folder that floe was started in, for the first window of a session
+	// that was made without one.
+	StartedIn string
 	// Now is time.Now when nil; tests set it to control time.
 	Now func() time.Time
 	// After is a timer's channel when nil; tests set it alongside Now.
@@ -29,12 +34,16 @@ type Options struct {
 	// Roll picks a number from 0 to 1 by chance, and is rand.Float64 when nil.
 	Roll func() float64
 	// Checks runs what tasks and jobs have to pass; nil has them wait for it forever.
+	// Words print jobs and tasks for those in a sandbox, or nil if nothing does.
+	Words  JobWords
 	Checks CheckRunner
 	// MaxChecks is how many of those may run at once, or 0 for the default. LimitChecks
 	// changes it later.
 	MaxChecks int
 	// Worktrees tells what tasks changed; with nil no task is held to what it may change.
 	Worktrees Worktrees
+	// Sandbox starts programs for those in a sandbox; with nil they can start none.
+	Sandbox Sandbox
 	// From is what the server before this one handed over, in place of what is in Store
 	// and Jobs, or nil.
 	From *domain.Handover
@@ -49,6 +58,9 @@ type Service struct {
 	// stopped is closed once Run has returned.
 	stopped chan struct{}
 	from    *domain.Handover
+	// sandbox is never called on the actor.
+	sandbox Sandbox
+	words   JobWords
 
 	// Owned by the actor goroutine; see actor.go.
 	server      *domain.Server
@@ -74,6 +86,7 @@ type Service struct {
 	past        *pastService
 	driver      *driverService
 	jobs        *jobService
+	confined    *confinedService
 	// opening are the jobs whose windows are being opened.
 	opening []*opening
 	// dirty lists sessions whose layout must be republished.
@@ -99,7 +112,9 @@ func New(host PaneHost, opts Options) *Service {
 	clients := newClientService(server)
 	layout := newLayoutService(host, opts.Now, clients.outdate)
 	windows := newWindowService(server, host, layout, opts.Title)
+	windows.sandbox = opts.Sandbox
 	sessions := newSessionService(server, host, windows)
+	sessions.startedIn = opts.StartedIn
 	activity := newActivityService(server, layout, opts.Now, opts.After)
 	clock := &agentClock{wall: opts.Now}
 	life := newLifeService(opts.Processes, clock.Now)
@@ -116,6 +131,8 @@ func New(host PaneHost, opts Options) *Service {
 		handovers:   make(chan handover),
 		stopped:     make(chan struct{}),
 		from:        opts.From,
+		sandbox:     opts.Sandbox,
+		words:       opts.Words,
 		server:      server,
 		clients:     clients,
 		sessions:    sessions,
@@ -138,14 +155,25 @@ func New(host PaneHost, opts Options) *Service {
 		past:        newPastService(opts.Now),
 		driver:      driver,
 		jobs:        jobs,
+		confined:    newConfinedService(server, &jobs.jobs),
 		dirty:       make(map[domain.SessionID]bool),
 	}
 	s.prompts = newPromptService(server, host, activity, s.notePrompt, clock.Now, opts.After)
 	activity.entered = s.noteEntered
 	driver.prompt = s.prompts.startIf
+	jobs.checks.sandbox, jobs.checks.later = opts.Sandbox, s.onActor
+	s.persist.boxed = jobs.jobs.Sandboxed
 	jobs.open = s.openBeside
 	jobs.returned = s.persist.returned
 	jobs.questions.changed = s.markDirty
+	jobs.questions.crosses = s.confined.crosses
+	s.persist.sandboxed = func(pane domain.PaneID) bool { return s.confined.source(pane) != 0 && !s.confined.born(pane) }
+	s.confined.shows = func(pane domain.PaneID) bool {
+		return slices.ContainsFunc(life.life.In(paneWindow(pane)), func(id agent.ID) bool { return life.life.Origin(id).Sandbox != "" })
+	}
+	life.life.Bound(s.confined.most, s.confined.windowsBeside)
+	agents.source, s.promptTurns.source = s.confined.source, s.confined.source
+	jobs.sandbox, jobs.jobs.SandboxOf = s.confined.source, s.confined.home
 	s.answers.answered = jobs.answered
 	activity.typedInto = s.answers.keyed
 	return s
@@ -155,6 +183,50 @@ func New(host PaneHost, opts Options) *Service {
 // that wait start at once, and none that runs is ended.
 func (s *Service) LimitChecks(most int) {
 	s.inbox.Push(request{kind: requestLimitChecks, most: most})
+}
+
+// SetSandboxing takes the user's setting for which new windows start in a sandbox, and
+// whether a program in one may set the clipboard.
+func (s *Service) SetSandboxing(to domain.Sandboxing, clipboard bool) {
+	s.onActor(func() {
+		s.confined.clipboard = clipboard
+		if s.server.Sandboxing() != to {
+			s.server.SetSandboxing(to)
+			s.markAllDirty()
+		}
+	})
+}
+
+// Sandboxed says that the program of a pane is about to start in a run, called run, of the
+// sandbox that the pane group stands for, which has the gate of the pane gate. Whoever starts
+// the program calls it before that, so that it is known here before anything from inside can
+// ask.
+func (s *Service) Sandboxed(pane, group, gate domain.PaneID, run string) {
+	s.onActor(func() {
+		in := s.server.SandboxOf(pane)
+		// One that was opened from inside stays in the sandbox that it was opened from.
+		if !in.Born() || in.Group != 0 && in.Group != group {
+			return
+		}
+		in.Group, in.Run, in.Gate = group, run, gate
+		if gate == group {
+			in.Gate = 0
+		}
+		if s.server.SetSandbox(pane, in) {
+			s.confined.titled(pane)
+			s.confined.changed()
+		}
+		s.told()
+	})
+}
+
+// onActor has do run on the actor, in turn with all requests, unless the service has stopped.
+func (s *Service) onActor(do func()) {
+	s.inbox.Push(request{kind: requestConfined, do: func(stopped bool) {
+		if !stopped {
+			do()
+		}
+	}})
 }
 
 // Connect registers a new client. It starts unattached: send AttachSession or

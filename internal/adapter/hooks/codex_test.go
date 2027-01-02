@@ -12,7 +12,7 @@ const floeCodexHandler = `{"type": "command", "command": "\"${FLOE_BIN:-floe}\" 
 
 func addCodex(t *testing.T, in string) string {
 	t.Helper()
-	got, err := AddCodex([]byte(in))
+	got, err := AddCodex(Home{}, []byte(in))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestAddCodexUpdatesAnOlderHookInItsPlace(t *testing.T) {
 		"Stop": [{"hooks": [` + old + `, {"type": "command", "command": "mine"}]}, {"hooks": [{"type": "command", "command": "last"}, ` + old + `]}],
 		"PreCompact": [{"hooks": [` + old + `]}]
 	}}`
-	st, err := CodexStatus([]byte(in))
+	st, err := CodexStatus(Home{}, []byte(in))
 	if err != nil || st.Current() || st.None() || st.Stale != 3 {
 		t.Fatalf("status = %+v, %v; want three stale hooks", st, err)
 	}
@@ -119,7 +119,7 @@ func TestAddCodexUpdatesAnOlderHookInItsPlace(t *testing.T) {
 	if h := handlers(t, got, "PreCompact"); h != nil {
 		t.Errorf("an event that floe does not listen to has %q", h)
 	}
-	if st, err := CodexStatus([]byte(got)); err != nil || !st.Current() {
+	if st, err := CodexStatus(Home{}, []byte(got)); err != nil || !st.Current() {
 		t.Errorf("status = %+v, %v", st, err)
 	}
 }
@@ -131,7 +131,7 @@ func TestABrokenCodexFileIsLeftAlone(t *testing.T) {
 		if err := os.WriteFile(path, []byte(in), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := InstallCodex(path); err == nil || !strings.Contains(err.Error(), path) {
+		if _, err := InstallCodex(Home{}, path); err == nil || !strings.Contains(err.Error(), path) {
 			t.Errorf("%q: got %v, want an error that names the file", in, err)
 		}
 		if got, _ := os.ReadFile(path); string(got) != in {

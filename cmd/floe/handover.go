@@ -49,6 +49,7 @@ type giver struct {
 	// sessions and jobs are nil if nothing is kept between runs.
 	sessions *store.File
 	jobs     *store.Jobs
+	gates    *windowGates
 }
 
 // handOver returns only if the server goes on.
@@ -79,6 +80,12 @@ func (g giver) pass(exe string, h domain.Handover, endWork func()) error {
 		// Nothing is being saved meanwhile.
 		state.SessionsRefused, state.JobsRefused = g.sessions.Refused(), g.jobs.Refused()
 	}
+	gates, goOn, err := g.gates.hold()
+	if err != nil {
+		return err
+	}
+	defer goOn()
+	state.Gates = gates
 	f, err := handover.Write(handoverDir(), state)
 	if err != nil {
 		return err

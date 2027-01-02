@@ -308,7 +308,7 @@ func TestAQuestionReadTooLateStaysWithTheUser(t *testing.T) {
 	c.agentUntil(2, asksUser)
 	h.asks(2, "r1", agent.Input, pickOne("Which format?"))
 	h.pass(c, time.Minute)
-	c.agentUntil(2, func(a domain.Agent) bool { return a.Question != nil && a.AsksUser() })
+	c.agentUntil(2, func(a domain.Agent) bool { return a.Question.Any() && a.AsksUser() })
 	h.told(1, 0)
 	if n := calls.n(); n != 1 {
 		t.Errorf("the user was called %d times", n)

@@ -124,9 +124,9 @@ func (j Job) provenCriterion(c Criterion) (standing, string) {
 	case !c.Run.Passed():
 		return onWord, "floe has no run of its check after the work, so it is for someone to judge"
 	case before == "":
-		return isShown, "passes now, but was not run before the work"
+		return isShown, "passes now" + c.Run.where() + ", but was not run before the work"
 	}
-	return isShown, before + "passes now"
+	return isShown, before + "passes now" + c.Run.where()
 }
 
 func (j Job) provenTask(t Task) (standing, string) {
@@ -157,9 +157,9 @@ func (j Job) provenTask(t Task) (standing, string) {
 	case !t.Run.Passed():
 		return onWord, "floe has no run of its check, so done on its agent's word"
 	case limited && !j.lookedAtAll(t):
-		return onWord, "its check passed when it was done, but floe has not looked whether it changed what it may not"
+		return onWord, "its check passed when it was done" + t.Run.where() + ", but floe has not looked whether it changed what it may not"
 	}
-	why := "its check passed when it was done"
+	why := "its check passed when it was done" + t.Run.where()
 	if len(t.Review) > 0 {
 		why += ", and its reviewer passed it"
 		if n := t.Reviews.Counted; n > 0 {

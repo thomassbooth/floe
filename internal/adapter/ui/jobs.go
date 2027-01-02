@@ -108,7 +108,7 @@ func placeJobs(all []domain.Job, groups []sessionGroup, agentsOf []domain.Window
 			}
 			key--
 			lead = key
-			agents[lead] = placedAgent{window: domain.WindowView{Title: j.Leader.Name, Minimized: true}, session: agents[j.Tasks[i].Agent.Pane].session}
+			agents[lead] = placedAgent{window: domain.WindowView{Title: j.Leader.Name.ForUser(), Minimized: true}, session: agents[j.Tasks[i].Agent.Pane].session}
 			order = append(order, lead)
 		}
 		old, ok := jobOf[lead]
@@ -149,7 +149,7 @@ func placeJobs(all []domain.Job, groups []sessionGroup, agentsOf []domain.Window
 		if _, here := agents[pane]; !here {
 			key--
 			pane = key
-			agents[pane] = placedAgent{window: domain.WindowView{Title: t.Agent.Name}}
+			agents[pane] = placedAgent{window: domain.WindowView{Title: t.Agent.Name.ForUser()}}
 		}
 		taskOf[pane] = t.Task
 		if pane < 0 || t.lead < 0 {
@@ -329,9 +329,9 @@ const helperName = 10
 
 // helperLine has the name of an agent with a task and how long it has been at it,
 // or the first task that it waits for and how many more.
-func (m Model) helperLine(left, name, more string, label lipgloss.Style, at jobPlace, since, now time.Time, age, bg lipgloss.Style) string {
+func (m Model) helperLine(left, name, more string, label lipgloss.Style, at jobPlace, since, now time.Time, age, bg lipgloss.Style, tail string) string {
 	right := agentAge(since, now)
-	room := sidebarWidth - lipgloss.Width(left) - 1
+	room := sidebarWidth - lipgloss.Width(left) - 1 - tailWidth(tail)
 	if at.task.State == domain.TaskWaiting && age.GetForeground() == bg.Foreground(m.theme.BarDim).GetForeground() {
 		right = "waiting"
 		if len(at.after) > 0 {
@@ -347,7 +347,7 @@ func (m Model) helperLine(left, name, more string, label lipgloss.Style, at jobP
 		room -= lipgloss.Width(right) + 1
 	}
 	name = shorten(name, room-lipgloss.Width(more)) + more
-	return fill(left+label.Render(name), age.Render(right)+bg.Render(" "), bg)
+	return fill(left+label.Render(name), age.Render(right)+bg.Render(" ")+withTail(tail, bg), bg)
 }
 
 // jobAt is a job on a machine.

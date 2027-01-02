@@ -2,6 +2,7 @@ package jobfile
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"regexp"
@@ -372,5 +373,24 @@ func TestPlaceSaysWhereWhatOnlyTheCallerKnowsIsWrong(t *testing.T) {
 	}
 	if err := Place([]byte(text), nil); err != nil {
 		t.Errorf("without mistakes: %v", err)
+	}
+}
+
+func TestAJobFileAsksForASandbox(t *testing.T) {
+	const file = "job: x\ngoal: y\nsandbox: %s\ntasks:\n  one:\n    agent: codex\n    prompt: do it\n"
+	for value, want := range map[string]bool{"true": true, "false": false} {
+		spec, err := Read(strings.NewReader(fmt.Sprintf(file, value)))
+		if err != nil || spec.Sandbox != want {
+			t.Errorf("sandbox: %s reads as %v, %v", value, spec.Sandbox, err)
+		}
+	}
+	if spec, err := Read(strings.NewReader("job: x\ngoal: y\ntasks:\n  one:\n    agent: codex\n    prompt: do it\n")); err != nil || spec.Sandbox {
+		t.Errorf("a file that says nothing of it reads as %v, %v", spec.Sandbox, err)
+	}
+	// Nothing but yes or no: a word that was meant as yes is not to leave the job outside.
+	for _, value := range []string{"yes", "on", "1", "fsb", "[true]"} {
+		if spec, err := Read(strings.NewReader(fmt.Sprintf(file, value))); err == nil || !strings.Contains(err.Error(), "line 3") {
+			t.Errorf("sandbox: %s reads as %v, %v", value, spec.Sandbox, err)
+		}
 	}
 }
