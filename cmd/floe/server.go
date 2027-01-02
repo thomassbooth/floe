@@ -132,11 +132,7 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 	if err != nil {
 		return fmt.Errorf("find floe binary: %w", err)
 	}
-	// svc is there before any pane is.
-	var svc *service.Service
-	gates := openGates(path, begun.from, func(pane domain.PaneID, peer int) remote.Confined {
-		return svc.Confine(pane, cli.SpeakerOf(peer, os.Getpid()))
-	})
+	gates := openGates(path, begun.from)
 	host := terminal.NewHost(terminal.Options{
 		Shell:   shell,
 		Env:     []string{"TERM=xterm-256color", "COLORTERM=truecolor", insideEnv + "=" + path, binEnv + "=" + lastingPath(exe)},
@@ -171,8 +167,10 @@ func serve(ready func(string), logs *serverLog, handed int) error {
 			jobs.Refuse(from.JobsRefused)
 		}
 	}
-	svc = service.New(host, options)
-	gates.takeOver(begun.from)
+	svc := service.New(host, options)
+	gates.begin(func(pane domain.PaneID, peer int) remote.Confined {
+		return svc.Confine(pane, cli.SpeakerOf(peer, os.Getpid()))
+	})
 	defer followConfig(host, svc)()
 
 	runCtx, stopRun := context.WithCancel(context.Background())
