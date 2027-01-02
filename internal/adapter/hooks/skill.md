@@ -174,6 +174,13 @@ job's when they want to see it. `--lead` makes you the leader: you hear how they
   began with and what it has since, and shows you and the user.
 - An agent sees only the goal, its task and the reports of the tasks before it, so put
   all it needs in the prompt.
+  Name the files and the parts of the project's guides that the task needs, not "read all of it": what
+  every agent reads first is time that every task pays.
+- Say what must hold as a rule about how the work is built, not as a list of cases to cover: "no git
+  runs where a sandbox can write" can be reviewed once, a list of what to switch off is found short one
+  case at a time.
+- Keep the chain of tasks that wait on each other short. What only needs the shape of another task's
+  work, such as its protocol or types, comes `after` the small task that settles that, not after all of it.
 - One review for each piece of work, as a task `after` it. Its prompt says what the work has to
   hold against, such as the criteria. It is over once it finds nothing at that bar: no second
   look, and no other reviewer.
@@ -182,6 +189,9 @@ job's when they want to see it. `--lead` makes you the leader: you hear how they
   has passed, in a checkout of what the task committed, and sends the task back only for a finding
   whose command fails when floe runs it. Such a task needs a `worktree`. The reviewer that found
   something stays and confirms the fix itself, so it counts as one of the job's agents, once.
+  Each finding that counts takes one of the task's tries, and a task that runs out of them stops until
+  you give it again: where findings are likely, as for work that has to hold against misuse, give the
+  task `retry: 6`.
   Never give a task what its job has `frozen` or what is outside its `touches` to change: its agent
   will rightly leave that alone, and floe refuses a reviewer's finding that asks for it.
 - If a command can tell whether a task is done, such as its tests, make that its `check`. floe
