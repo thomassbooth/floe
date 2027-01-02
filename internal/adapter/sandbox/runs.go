@@ -31,8 +31,8 @@ type Options struct {
 	// Home is the user's home folder, where fsb keeps its own files.
 	Home string
 	// Gate returns the path of the gate of a pane, with links followed, and makes it if there
-	// is none. Drop ends one that Gate made for a run, once that run has no window left.
-	Gate func(domain.PaneID) (string, error)
+	// is none, which it says. Drop ends one that Gate made for a run, once that run has no window left.
+	Gate func(domain.PaneID) (path string, made bool, err error)
 	Drop func(domain.PaneID)
 	// Dir returns the folder that the first process of a pane is in, as the system has it.
 	Dir func(domain.PaneID) (string, bool)
@@ -353,12 +353,16 @@ func (r *Runs) enter(pane, group domain.PaneID, of project, mayBegin bool) (*run
 		}
 		// Its gate is that of the window that stands for it, which for one that a sandbox
 		// started by hand opens is there already.
-		if in.gate, err = r.opts.Gate(in.group); err != nil {
+		made := false
+		if in.gate, made, err = r.opts.Gate(in.group); err != nil {
 			return nil, fmt.Errorf("floe cannot be reached from the sandbox: %w", err)
 		}
 		if in.gate == "" {
 			return nil, errors.New("floe cannot be reached from the sandbox: it has no folder for gates")
 		}
+		// That window can have closed since it was asked for this one. Nothing else would end
+		// a gate that was made for it then.
+		in.left = made && !in.owns
 		r.runs[in.group] = in
 		if in.owns {
 			r.homes[in.key()] = in.group
@@ -396,7 +400,7 @@ func (r *Runs) enterBeside(pane domain.PaneID, known *run, of project) (*run, er
 		}
 	}
 	if in == nil {
-		gate, err := r.opts.Gate(pane)
+		gate, _, err := r.opts.Gate(pane)
 		if err != nil || gate == "" {
 			return nil, errors.New("floe cannot be reached from the sandbox: it has no gate for it")
 		}

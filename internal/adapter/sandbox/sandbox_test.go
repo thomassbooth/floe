@@ -56,8 +56,8 @@ func newTrial(t *testing.T, program string) *trial {
 	tr.Runs = New(Options{
 		Program: func() string { return tr.program },
 		Self:    "/opt/floe/bin/floe", Shell: "/bin/zsh", Home: home,
-		Gate: func(pane domain.PaneID) (string, error) {
-			return filepath.Join("/gates", strings.Repeat("G", int(pane))), nil
+		Gate: func(pane domain.PaneID) (string, bool, error) {
+			return filepath.Join("/gates", strings.Repeat("G", int(pane))), true, nil
 		},
 		Drop: func(pane domain.PaneID) { tr.dropped = append(tr.dropped, pane) },
 		Dir:  func(pane domain.PaneID) (string, bool) { return tr.dirs[pane], tr.dirs[pane] != "" },

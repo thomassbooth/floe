@@ -19,25 +19,39 @@ type runsWorld struct {
 	next domain.PaneID
 	open []domain.PaneID
 	// guests are windows outside of any run, in which a sandbox was started by hand.
-	guests  []domain.PaneID
-	dropped map[domain.PaneID]int
-	// began are the groups of the runs that had a gate made for them.
-	began map[domain.PaneID]bool
+	guests []domain.PaneID
+	// gates are the panes that have one, and twice those whose gate was ended without one.
+	gates map[domain.PaneID]bool
+	twice []domain.PaneID
 	log   []string
 }
 
 func newRunsWorld(home string) *runsWorld {
-	w := &runsWorld{home: home, dropped: map[domain.PaneID]int{}, began: map[domain.PaneID]bool{}}
-	w.r = New(Options{
-		Program: func() string { return "/nonexistent/fsb" }, Home: home,
-		Gate: func(pane domain.PaneID) (string, error) { return fmt.Sprintf("/gates/%d", pane), nil },
-		Drop: func(pane domain.PaneID) { w.dropped[pane]++ },
-	})
+	w := &runsWorld{home: home, gates: map[domain.PaneID]bool{}}
+	w.r = w.runs()
 	return w
 }
 
-// The steps: a window opens in a project, one is opened from inside a run, one closes, and
-// fsb begins or ends listening for a run.
+func (w *runsWorld) runs() *Runs {
+	return New(Options{Program: func() string { return "/nonexistent/fsb" }, Home: w.home, Gate: w.gate, Drop: w.drop})
+}
+
+func (w *runsWorld) gate(pane domain.PaneID) (path string, made bool, err error) {
+	made = !w.gates[pane]
+	w.gates[pane] = true
+	return fmt.Sprintf("/gates/%d", pane), made, nil
+}
+
+func (w *runsWorld) drop(pane domain.PaneID) {
+	if !w.gates[pane] {
+		w.twice = append(w.twice, pane)
+	}
+	delete(w.gates, pane)
+}
+
+// The steps: a window opens in a project, one is opened from inside a run or by a guest's
+// sandbox, also as the guest's window closes, one closes, and fsb begins or ends listening for
+// a run.
 func (w *runsWorld) steps() []string {
 	// a2 is another worktree of the repository of a: the same home with fsb, another root.
 	steps := []string{"open a", "open a2", "open b"}
@@ -45,7 +59,7 @@ func (w *runsWorld) steps() []string {
 		steps = append(steps, "guest")
 	}
 	for _, pane := range w.guests {
-		steps = append(steps, fmt.Sprintf("from %d", pane), fmt.Sprintf("shut %d", pane))
+		steps = append(steps, fmt.Sprintf("from %d", pane), fmt.Sprintf("shut %d", pane), fmt.Sprintf("late %d", pane))
 	}
 	for _, pane := range w.open {
 		steps = append(steps, fmt.Sprintf("close %d", pane))
@@ -73,14 +87,17 @@ func (w *runsWorld) do(step string) error {
 		if in.root != "/"+name {
 			return fmt.Errorf("a window in /%s joined the run of %s, which fsb refuses", name, in.root)
 		}
-		w.began[in.group] = true
 		w.open = append(w.open, w.next)
 	case step == "guest":
 		w.next++
-		w.guests, w.began[w.next] = append(w.guests, w.next), true
-	case strings.HasPrefix(step, "from "):
-		// A window that the guest's sandbox opens is in a run of its own, with the guest's gate.
-		fmt.Sscanf(step, "from %d", &arg)
+		w.guests, w.gates[w.next] = append(w.guests, w.next), true
+	case strings.HasPrefix(step, "from "), strings.HasPrefix(step, "late "):
+		// A window that the guest's sandbox opens is in a run of its own, with the guest's
+		// gate. It was let in before the guest's window closed, and enters after that if late.
+		fmt.Sscanf(step[len("from "):], "%d", &arg)
+		if strings.HasPrefix(step, "late ") {
+			w.shut(arg)
+		}
 		w.next++
 		if _, err := w.r.enter(w.next, arg, project{home: "g", root: "/g"}, false); err == nil {
 			w.open = append(w.open, w.next)
@@ -130,11 +147,7 @@ func (w *runsWorld) upgrade() {
 	}
 	w.r.mu.Unlock()
 	guests := slices.Clone(w.guests)
-	w.r = New(Options{
-		Program: func() string { return "/nonexistent/fsb" }, Home: w.home,
-		Gate: func(pane domain.PaneID) (string, error) { return fmt.Sprintf("/gates/%d", pane), nil },
-		Drop: func(pane domain.PaneID) { w.dropped[pane]++ },
-	})
+	w.r = w.runs()
 	w.r.Adopt(held, func(pane domain.PaneID) string { return fmt.Sprintf("/gates/%d", pane) }, func(pane domain.PaneID) bool { return slices.Contains(guests, pane) })
 }
 
@@ -142,7 +155,7 @@ func (w *runsWorld) upgrade() {
 // pane that Over says is in no run.
 func (w *runsWorld) shut(pane domain.PaneID) {
 	if !w.r.Over(pane) {
-		w.dropped[pane]++
+		w.drop(pane)
 	}
 	w.guests = slices.DeleteFunc(w.guests, func(p domain.PaneID) bool { return p == pane })
 }
@@ -176,7 +189,7 @@ func (w *runsWorld) holds() error {
 			return fmt.Errorf("the run of %d has no window and is still there", group)
 		case in.gate != fmt.Sprintf("/gates/%d", group) || in.group != group:
 			return fmt.Errorf("the run of %d has the gate %s", group, in.gate)
-		case w.dropped[group] != 0:
+		case !w.gates[group]:
 			return fmt.Errorf("the gate of the run of %d was ended while it has windows", group)
 		case names[in.name]:
 			return fmt.Errorf("two runs are called %s", in.name)
@@ -188,10 +201,13 @@ func (w *runsWorld) holds() error {
 			return fmt.Errorf("project %s has the run of %d, which is not its own", home, group)
 		}
 	}
-	for group, times := range w.dropped {
-		if times != 1 {
-			return fmt.Errorf("the gate of the run of %d was ended %d times", group, times)
+	for group := range w.gates {
+		if r.runs[group] == nil && !slices.Contains(w.guests, group) {
+			return fmt.Errorf("the gate of %d is still there, and nobody is to end it", group)
 		}
+	}
+	if len(w.twice) > 0 {
+		return fmt.Errorf("the gates of %v were ended twice", w.twice)
 	}
 	return nil
 }
@@ -223,8 +239,8 @@ func TestWindowsJoinAndLeaveRunsInAnyOrder(t *testing.T) {
 		if err := w.holds(); err != nil {
 			t.Fatalf("after %q: %v", w.log, err)
 		}
-		if len(w.dropped) != len(w.began) {
-			t.Fatalf("after %q %d runs had a gate, and %d of those were ended", w.log, len(w.began), len(w.dropped))
+		if len(w.gates) != 0 {
+			t.Fatalf("after %q the gates of %v are left", w.log, w.gates)
 		}
 		if len(w.r.runs)+len(w.r.homes)+len(w.r.panes) != 0 {
 			t.Fatalf("after %q there are %d runs, %d projects and %d panes left", w.log, len(w.r.runs), len(w.r.homes), len(w.r.panes))
@@ -248,13 +264,8 @@ func TestWindowsJoinAndLeaveRunsInAnyOrder(t *testing.T) {
 		for _, pane := range slices.Clone(up.guests) {
 			up.shut(pane)
 		}
-		for group, times := range up.dropped {
-			if times != 1 {
-				t.Fatalf("after %q and an upgrade, the gate of the run of %d was ended %d times", up.log, group, times)
-			}
-		}
-		if len(up.dropped) != len(up.began) || len(up.r.runs)+len(up.r.panes) != 0 {
-			t.Fatalf("after %q and an upgrade, %d runs had a gate and %d were ended, and %d runs and %d panes are left", up.log, len(up.began), len(up.dropped), len(up.r.runs), len(up.r.panes))
+		if len(up.twice)+len(up.gates)+len(up.r.runs)+len(up.r.panes) != 0 {
+			t.Fatalf("after %q and an upgrade, the gates of %v were ended twice, and the gates of %v, %d runs and %d panes are left", up.log, up.twice, up.gates, len(up.r.runs), len(up.r.panes))
 		}
 		_ = os.RemoveAll(home)
 		again := newRunsWorld(home)

@@ -74,15 +74,17 @@ func (g *windowGates) paneEnv(pane domain.PaneID) []string {
 }
 
 // pathFor returns the path of a pane's gate, which it makes if the pane has none: that of a
-// window whose program starts in a sandbox is made here, and not with its environment.
-func (g *windowGates) pathFor(pane domain.PaneID) (string, error) {
+// window whose program starts in a sandbox is made here, and not with its environment. made
+// reports whether it did.
+func (g *windowGates) pathFor(pane domain.PaneID) (path string, made bool, err error) {
 	if g.served == nil {
-		return "", errors.New("it has no folder for gates")
+		return "", false, errors.New("it has no folder for gates")
 	}
 	if path, ok := g.served.Path(pane); ok {
-		return path, nil
+		return path, false, nil
 	}
-	return g.served.Open(pane)
+	path, err = g.served.Open(pane)
+	return path, err == nil, err
 }
 
 func (g *windowGates) path(pane domain.PaneID) string {
