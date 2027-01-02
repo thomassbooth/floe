@@ -184,7 +184,8 @@ floe job apply export.yaml --outside  # outside, whatever the setting says
 - **floe does the groundwork itself.** The checks before the work, the worktrees and the reviewers' checkouts are
   run and made by the server, not by whoever applies the file, as that may be a program in the sandbox. Each
   worktree gets a sandbox run of its own, which is part of the same sandbox. A reviewer's checkout is a
-  worktree of the repository at no branch, so that the sandbox can read it. git that floe runs on such folders
+  worktree of the repository at no branch, so that the sandbox can read it. A reviewer that stays after a finding
+  gets the next commit in the same folder, made anew, as its sandbox reaches no other: what it left there is gone. git that floe runs on such folders
   runs none of the repository's hooks, and goes into no repository that an agent made inside.
 - **It stays there under its name.** A job that is or ever was in a sandbox cannot be applied with `--outside`,
   also after it was dropped and after floe restarts: what ran in there can have written its file. To run it
