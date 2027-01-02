@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"slices"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 const (
@@ -21,13 +23,20 @@ type Party struct {
 	// Pane is 0 once the window has closed.
 	Pane PaneID
 	// Name, Session and Window are what the window was last called.
-	Name    string
+	Name    heard.Text
 	Session string
 	Window  WindowID
 }
 
 // IsUser reports whether it is no agent.
 func (p Party) IsUser() bool { return p == Party{} }
+
+// unnamed stands in what floe keeps of a job for anything from a sandbox, as agents show that
+// to others.
+const unnamed = "(from inside a sandbox)"
+
+// known is the name by which agents may hear of it: its window's, unless that is from a sandbox.
+func (p Party) known() string { return p.Name.Or(heard.Nowhere, p.called()) }
 
 // Target names the window for the CLI, as WindowInfo.Target does, or is "" once
 // it has closed.
@@ -114,7 +123,7 @@ func (j Job) Title() string {
 	case j.Leader.IsUser():
 		return "you"
 	}
-	return j.Leader.Name
+	return j.Leader.known()
 }
 
 // Done counts the tasks that are done.
@@ -224,6 +233,8 @@ type outside interface {
 	awaited(t Task) bool
 	// repo is the folder whose repository the worktree of a task belongs to, or "".
 	repo(t Task) string
+	// place is the sandbox that the agent in a pane is in, if floe started it in one.
+	place(pane PaneID) heard.Sandbox
 	newTask() TaskID
 	newCheck() CheckID
 }

@@ -3,6 +3,8 @@ package domain
 import (
 	"fmt"
 	"slices"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // Before is what the check of a criterion has to do before any of the job's work is done.
@@ -132,14 +134,14 @@ func (c CriterionSpec) Refuted(t Trial) string {
 		return ""
 	case !t.Ran && failure.Failed():
 		return fmt.Sprintf("%s did not run to its end, %s, so floe cannot tell what it does before the work: make sure that it runs here\n%s",
-			c.Called(), failure.How, failure.printed())
+			c.Called(), failure.How, failure.printed(heard.Nowhere))
 	case !t.Ran:
 		return fmt.Sprintf("%s was not run before the work", c.Called())
 	case c.Before == BeforeFails && !failure.Failed():
 		return fmt.Sprintf(`%s passes already, before any work, so it cannot show that the work was done: correct it, or take out its "before: fails" if that is as it should be`, c.Called())
 	case c.Before == BeforePasses && failure.Failed():
 		return fmt.Sprintf("%s fails already, before any work, %s, so it cannot show that the work broke nothing: put that right first, or take out its \"before: passes\"\n%s",
-			c.Called(), failure.How, failure.printed())
+			c.Called(), failure.How, failure.printed(heard.Nowhere))
 	}
 	return ""
 }

@@ -223,6 +223,18 @@ func TestAnAgentRunByAnotherIsInsideIt(t *testing.T) {
 	f.want("agent-1#1 exited", "agent-2#2 working")
 }
 
+// Nor does one in a sandbox speak for the agent outside whose process it says it is under.
+func TestASandboxIsNotTheAgentAboveIt(t *testing.T) {
+	t.Parallel()
+	for sandbox, want := range map[string]string{"": "agent-1#1 idle", "w9": "agent-1#1 working"} {
+		f := start(t)
+		f.see(robot(1, "c1"), 1, "t1", observed.PromptTaken{})
+		inside := observed.Origin{Window: "w1", Harness: "robot", Outer: []observed.Process{pid(1)}, Sandbox: sandbox}
+		_, _ = f.l.Observe(observed.Observation{Who: inside, At: at(2), Turn: "t1", What: observed.TurnEnded{How: agent.Completed}})
+		f.want(want)
+	}
+}
+
 func TestAnAgentThatMovedOnIsNotInItsOldProcess(t *testing.T) {
 	t.Parallel()
 	f := start(t)

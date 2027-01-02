@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 const (
@@ -210,7 +212,7 @@ func (j *Job) decided(t Task, by Party, did Decided, now time.Time) {
 	if t.State != TaskStuck || by.IsUser() {
 		return
 	}
-	j.answered(Answered{At: now, Task: t.Name, Asker: t.Agent.Name, By: by.Name, Decided: did, Stuck: t.Report, StuckAt: t.Since})
+	j.answered(Answered{At: now, Task: t.Name, Asker: t.Agent.known(), By: by.known(), Decided: did, Stuck: t.Report.Or(heard.Nowhere, unnamed), StuckAt: t.Since})
 }
 
 func (j *Job) answered(a Answered) {

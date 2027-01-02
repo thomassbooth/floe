@@ -8,6 +8,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // MaxCheckTime is how long a check may run before floe ends it.
@@ -44,7 +46,7 @@ type CheckFailure struct {
 	// How goes on from "the check failed", such as "with exit code 1".
 	How string
 	// Output is the end of what it printed.
-	Output string
+	Output heard.Text
 	// Scope is set if no command failed: floe looked at what a task changed, and Output
 	// has the paths that it may not change, or what git said.
 	Scope bool
@@ -60,7 +62,7 @@ func (f CheckFailure) clean() CheckFailure {
 	if !f.Failed() {
 		return f
 	}
-	return CheckFailure{How: cmp.Or(CleanAgentText(f.How, maxAgentMessage), "for a reason that is not known"), Output: CleanOutput(f.Output), Scope: f.Scope, Review: f.Review}
+	return CheckFailure{How: cmp.Or(CleanAgentText(f.How, maxAgentMessage), "for a reason that is not known"), Output: f.Output.Trimmed(CleanOutput), Scope: f.Scope, Review: f.Review}
 }
 
 // CheckState is how far the check of a job's criterion is.

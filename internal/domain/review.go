@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 const (
@@ -320,7 +322,7 @@ func (t *Task) scratched(r TreeResult, out outside, now time.Time) {
 		t.unreviewed("floe could not make a checkout of its branch for a reviewer: "+r.Err, now)
 	// What is merged is the branch, so that is what a reviewer has to see.
 	case treeBranch(r.Branch) != t.Worktree:
-		t.failed(CheckFailure{Scope: true, How: offBranch, Output: fmt.Sprintf("the branch %s is not checked out there, but %s", t.Worktree, checkedOut(r.Branch))}.clean(), now)
+		t.failed(CheckFailure{Scope: true, How: offBranch, Output: heard.Outside(fmt.Sprintf("the branch %s is not checked out there, but %s", t.Worktree, checkedOut(r.Branch)))}.clean(), now)
 	case r.Scratch == "":
 		t.unreviewed("floe could not make a checkout of its branch for a reviewer", now)
 	default:
@@ -591,7 +593,7 @@ func (t *Task) proven(end CheckEnd, failure CheckFailure, out outside, now time.
 	f := t.Round.Finding
 	f.Run = end.Run.clean()
 	if end.Ran && failure.Failed() {
-		f.Output = failure.Output
+		f.Output = failure.Output.Or(heard.Nowhere, unnamed)
 		t.Reviews.Counted++
 		t.Reviews.Findings = append(slices.Clone(t.Reviews.Findings), f)
 		if over := len(t.Reviews.Findings) - maxFindings; over > 0 {
@@ -833,14 +835,14 @@ func (t Task) reviewReminder(scope Scope) string {
 }
 
 // reviewSetback is setback for a task whose reviewer found a problem that counted.
-func (t Task) reviewSetback(left string) string {
+func (t Task) reviewSetback(left string, out outside) string {
 	var f Finding
 	if n := len(t.Reviews.Findings); n > 0 {
 		f = t.Reviews.Findings[n-1]
 	}
 	printed := "It printed nothing.\n"
-	if t.Failure.Output != "" {
-		printed = "The end of what it printed:\n> " + strings.ReplaceAll(t.Failure.Output, "\n", "\n> ") + "\n"
+	if output := t.Failure.Output.Or(out.place(t.Agent.Pane), withheld); output != "" {
+		printed = "The end of what it printed:\n> " + strings.ReplaceAll(output, "\n", "\n> ") + "\n"
 	}
 	return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, as a reviewer found a problem, and the command that shows it failed, %s. floe ran it in a clean checkout of the commit %s, which your branch was at. The problem, as the reviewer put it:
 > %s

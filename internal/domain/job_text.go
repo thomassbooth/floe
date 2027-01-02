@@ -6,14 +6,18 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // maxTold bounds how much of a report floe types into another agent.
 const maxTold = 4000
 
 // quoted marks text from an agent as that, so that it does not pass for floe's
-// or the user's words. more is the command that prints all of it.
-func quoted(text, more string) string {
+// or the user's words. reader is where whoever is
+// to read it is, and more the command that prints all of it.
+func quoted(said heard.Text, reader heard.Sandbox, more string) string {
+	text := said.Or(reader, withheld)
 	cut := ""
 	if r := []rune(text); len(r) > maxTold {
 		text, cut = string(r[:maxTold]), "\n(cut short; all of it: "+more+")"
@@ -27,9 +31,8 @@ func (p Party) called() string {
 	return cmp.Or(p.Target(), "a window that has closed")
 }
 
-// brief is what floe types into an agent to hand it a task of the job. heard is a task
-// before it as that agent may be told of it.
-func (j *Job) brief(t Task, out outside, heard func(Task) Task) string {
+// brief is what floe types into an agent to hand it a task of the job.
+func (j *Job) brief(t Task, out outside) string {
 	var b strings.Builder
 	from := "the user"
 	switch {
@@ -53,8 +56,7 @@ func (j *Job) brief(t Task, out outside, heard func(Task) Task) string {
 		if !ok {
 			continue
 		}
-		first = heard(first)
-		fmt.Fprintf(&b, "\nWhat came before it, %q by %s, reported:\n%s\n", first.Name, first.Agent.called(), quoted(first.Report, "floe task show "+shellQuote(first.Name)))
+		fmt.Fprintf(&b, "\nWhat came before it, %q by %s, reported:\n%s\n", first.Name, first.Agent.called(), quoted(first.Report, out.place(t.Agent.Pane), "floe task show "+shellQuote(first.Name)))
 	}
 	if scope := out.Scope(t); t.Worktree != "" && scope.Limits() {
 		b.WriteString("\nOnce you say that it is finished, floe looks at what changed in your worktree since now, committed or not.")
@@ -136,14 +138,13 @@ func (js *Jobs) RestartNews(jobs []Job) string {
 			fmt.Fprintf(&b, "Of the job %q:\n", j.Name)
 		}
 		for _, t := range j.recovered() {
-			t = js.heardBy(j.Leader.Pane, t)
 			switch t.Recovery {
 			case AgentBack, CarriedOn:
 				fmt.Fprintf(&b, "- %q carries on, as its agent is back in its conversation.\n", t.Name)
 			case AgentAnew, BegunAgain:
 				fmt.Fprintf(&b, "- %q begins again, with a new agent in the same window and folder.\n", t.Name)
 			case GivenUp:
-				fmt.Fprintf(&b, "- %q stopped, and may not be done: %s.\n", t.Name, strings.TrimSuffix(t.Report, "."))
+				fmt.Fprintf(&b, "- %q stopped, and may not be done: %s.\n", t.Name, strings.TrimSuffix(t.Report.Or(js.place(j.Leader.Pane), withheld), "."))
 				if t.noUse() {
 					ask.WriteString(t.askTheUser())
 				} else {
@@ -183,14 +184,15 @@ func (f CheckFailure) said() string {
 }
 
 // printed has the end of what a check that failed printed, marked as not floe's words.
-func (f CheckFailure) printed() string {
-	if f.Scope && f.Output != "" {
-		return "> " + strings.ReplaceAll(f.Output, "\n", "\n> ") + "\n"
+func (f CheckFailure) printed(reader heard.Sandbox) string {
+	output := f.Output.Or(reader, withheld)
+	if f.Scope && output != "" {
+		return "> " + strings.ReplaceAll(output, "\n", "\n> ") + "\n"
 	}
-	if f.Output == "" {
+	if output == "" {
 		return "It printed nothing.\n"
 	}
-	return "The end of what it printed:\n> " + strings.ReplaceAll(f.Output, "\n", "\n> ") + "\n"
+	return "The end of what it printed:\n> " + strings.ReplaceAll(output, "\n", "\n> ") + "\n"
 }
 
 // setback is what floe types into an agent whose task is not done, as its check failed.
@@ -203,13 +205,13 @@ func (t Task) setback(out outside) string {
 		return t.scopeSetback(left, out)
 	}
 	if t.Failure.Review {
-		return t.reviewSetback(left)
+		return t.reviewSetback(left, out)
 	}
 	return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. The check is:
 %s
 %s
 Put that right and say again that the task is finished, and floe runs the check again. %s
-%s`, t.Name, t.Failure.How, t.Check, t.Failure.printed(), left, endings(t.ref()))
+%s`, t.Name, t.Failure.How, t.Check, t.Failure.printed(out.place(t.Agent.Pane)), left, endings(t.ref()))
 }
 
 // resumption is what floe types into an agent that is to go on after a turn that failed.
@@ -291,7 +293,7 @@ func (j Job) CheckReport() string {
 		if c.Says != "" {
 			fmt.Fprintf(&b, "It is to show: %s\n", c.Says)
 		}
-		fmt.Fprintf(&b, "The check is:\n%s\n%s", c.Check, c.Failure.printed())
+		fmt.Fprintf(&b, "The check is:\n%s\n%s", c.Check, c.Failure.printed(heard.Nowhere))
 	}
 	return b.String()
 }
@@ -347,36 +349,41 @@ func (j *Job) told(t Task) string {
 // Asked is a question that the agent of a task asks its leader.
 type Asked struct {
 	Task     Task
-	Question *Question
+	Question heard.Heard[*Question]
 }
 
 // Ask is what the leader is told of questions, each with how to answer it.
 func (js *Jobs) Ask(asked []Asked) string {
 	var b strings.Builder
 	for _, a := range asked {
+		q, ok := a.Question.Within(js.place(js.jobOf(a.Task).Leader.Pane))
+		if !ok {
+			fmt.Fprintf(&b, "%s waits for the user's answer to what it asks. %s\n", js.jobOf(a.Task).told(a.Task), withheld)
+			continue
+		}
 		fmt.Fprintf(&b, "%s waits for your answer. Its agent asks:\n%s\nTo answer, run: %s\n",
-			js.jobOf(a.Task).told(a.Task), quoted(a.Question.text(), "floe agent list --json"), a.Question.howToAnswer(a.Task.Agent.Target()))
+			js.jobOf(a.Task).told(a.Task), quoted(heard.Outside(q.text()), heard.Nowhere, "floe agent list --json"), q.howToAnswer(a.Task.Agent.Target()))
 	}
 	b.WriteString("Answer what is settled already, or ask another agent that may know. Otherwise ask the user here, with what you recommend, and do not guess. floe tells you of a question once.")
 	return b.String()
 }
 
 // tidings is what the job's leader is told of a task that is done, stuck or stopped.
-func (j *Job) tidings(t Task) string {
+func (j *Job) tidings(t Task, reader heard.Sandbox) string {
 	var b strings.Builder
 	more := "floe task show " + shellQuote(t.Name)
 	switch t.State {
 	case TaskDone:
-		fmt.Fprintf(&b, "%s is done. It reported:\n%s\n", j.told(t), quoted(t.Report, more))
+		fmt.Fprintf(&b, "%s is done. It reported:\n%s\n", j.told(t), quoted(t.Report, reader, more))
 		if t.Unreviewed() {
 			fmt.Fprintf(&b, "It was to be reviewed, and floe says of that: %s.\n", t.ReviewText())
 		}
 	case TaskStuck:
-		fmt.Fprintf(&b, "%s is stuck. It said:\n%s\nTo help it, run: floe agent prompt %s \"ANSWER\"\n", j.told(t), quoted(t.Report, more), shellQuote(t.Agent.Target()))
+		fmt.Fprintf(&b, "%s is stuck. It said:\n%s\nTo help it, run: floe agent prompt %s \"ANSWER\"\n", j.told(t), quoted(t.Report, reader, more), shellQuote(t.Agent.Target()))
 	default:
-		fmt.Fprintf(&b, "%s stopped, and may not be done: %s.\n", j.told(t), strings.TrimSuffix(t.Report, "."))
+		fmt.Fprintf(&b, "%s stopped, and may not be done: %s.\n", j.told(t), strings.TrimSuffix(t.Report.Or(reader, withheld), "."))
 		if t.Failure.Failed() {
-			b.WriteString(t.Failure.printed())
+			b.WriteString(t.Failure.printed(reader))
 		}
 		if t.noUse() {
 			b.WriteString(t.askTheUser())
@@ -419,7 +426,7 @@ func (js *Jobs) Tidings(news []Task, asked []Asked, finished []Job, now time.Tim
 		if i > 0 {
 			b.WriteString("\n")
 		}
-		b.WriteString(js.jobOf(t).tidings(js.heardBy(js.jobOf(t).Leader.Pane, t)))
+		b.WriteString(js.jobOf(t).tidings(t, js.place(js.jobOf(t).Leader.Pane)))
 		for _, o := range js.Tasks() {
 			if t.State != TaskDone && slices.Contains(o.After, t.ID) && o.State == TaskWaiting {
 				fmt.Fprintf(&b, "%q waits for it.\n", o.Name)

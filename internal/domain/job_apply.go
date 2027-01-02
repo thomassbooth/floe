@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // JobPlan is what applying a JobSpec comes to, worked out before anything is done.
@@ -459,7 +461,7 @@ func (j *Job) hold(spec JobSpec, plan JobPlan, trials map[string]Trial) {
 func (j *Job) fill(ts TaskSpec, plan JobPlan, seats Seats, now time.Time) {
 	t := j.task(ts.Name)
 	if t.State == TaskStopped {
-		t.to(TaskWaiting, "", now)
+		t.to(TaskWaiting, heard.Text{}, now)
 	}
 	t.Prompt, t.Filed, t.Check, t.Retry = CleanAnswer(ts.Prompt), "", ts.Check, ts.Retry
 	t.Touches = slices.Clone(ts.Touches)

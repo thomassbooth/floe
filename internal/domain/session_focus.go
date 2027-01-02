@@ -2,6 +2,8 @@ package domain
 
 import (
 	"slices"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // SetTitle changes a window's title and reports whether it changed.
@@ -27,8 +29,23 @@ func (s *Session) RenameWindow(id WindowID, name string) bool {
 	if !ok || w.Name == name {
 		return false
 	}
-	w.Name = name
+	w.Name, w.NameFrom = name, heard.Nowhere
 	return true
+}
+
+// NameHeard notes that the name of a window comes from a sandbox.
+func (s *Session) NameHeard(id WindowID, from heard.Sandbox) {
+	if w, ok := s.windows[id]; ok {
+		w.NameFrom = from
+	}
+}
+
+// TitleHeard notes that what a pane's window is titled may come from a sandbox. That holds for
+// as long as the window is there, as a title stays after whoever set it.
+func (s *Session) TitleHeard(pane PaneID, from heard.Sandbox) {
+	if id, ok := s.panes[pane]; ok {
+		s.windows[id].TitleFrom = from
+	}
 }
 
 // Focused returns the window with focus.

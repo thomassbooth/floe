@@ -3,6 +3,8 @@ package domain
 import (
 	"fmt"
 	"maps"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // SavedSession is a session written down to restore after a restart.
@@ -38,6 +40,8 @@ type SavedWindow struct {
 	Minimized bool
 	Pinned    bool
 	Name      string
+	// NameFrom is as in Window.
+	NameFrom heard.Sandbox
 	// Pane lets the caller look up details such as the directory. It means
 	// nothing after a restart, but does in a Handover.
 	Pane PaneID
@@ -119,6 +123,7 @@ func (s *Session) save() SavedSession {
 			Minimized:   s.isMinimized(id),
 			Pinned:      w.Pinned,
 			Name:        w.Name,
+			NameFrom:    w.NameFrom,
 			Pane:        w.Pane,
 		})
 	}

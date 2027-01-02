@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // Jobs are the jobs that agents work on. It finds the one that something is about and
@@ -25,34 +27,18 @@ type Jobs struct {
 	// restored is when the jobs were taken over from an earlier run, or zero.
 	restored time.Time
 	// SandboxOf returns the sandbox in which floe started the program of a pane, or 0.
-	SandboxOf func(PaneID) PaneID
+	SandboxOf func(PaneID) heard.Sandbox
 }
 
-// UnknownSandbox is one from before a restart, which no agent is in any more.
-const UnknownSandbox PaneID = -1
+// withheld is what floe says of a text that an agent may not have.
+const withheld = "(This is from inside a sandbox, so floe does not type it here.)"
 
-// From notes which sandbox the report of a task comes from, or 0 for none.
-func (js *Jobs) From(id TaskID, sandbox PaneID) {
-	if t := js.at(id); t != nil {
-		t.Sandbox = sandbox
+// place is the sandbox that the agent in a pane is in. Nothing from another is typed there.
+func (js *Jobs) place(pane PaneID) heard.Sandbox {
+	if js.SandboxOf == nil {
+		return heard.Nowhere
 	}
-}
-
-// heardBy is a task as floe may tell the agent in a pane of it: nothing that an agent in a
-// sandbox said is typed into one that is not in there too. A task that stopped has only
-// floe's own words, and what its check printed.
-func (js *Jobs) heardBy(pane PaneID, t Task) Task {
-	if t.Sandbox == 0 || js.SandboxOf != nil && js.SandboxOf(pane) == t.Sandbox {
-		return t
-	}
-	const withheld = "(This is from inside a sandbox, so floe does not type it here.)"
-	if t.State != TaskStopped {
-		t.Report = withheld
-	}
-	if t.Failure.Output != "" {
-		t.Failure.Output = withheld
-	}
-	return t
+	return js.SandboxOf(pane)
 }
 
 // List returns all jobs, oldest first.
@@ -155,9 +141,7 @@ func (js *Jobs) Restore(saved []Job, now time.Time) []Party {
 			js.handed[pane], begun[pane] = t.ID, t.Begun
 		}
 		t.restore(js, now)
-		if t.Sandbox != 0 {
-			t.Sandbox = UnknownSandbox
-		}
+		t.Report, t.Failure.Output, t.TurnFailure = t.Report.AfterRestart(), t.Failure.Output.AfterRestart(), t.TurnFailure.AfterRestart()
 		// The user is told of nothing, so what ended before is settled.
 		t.Heard = t.Heard || o.job.Leader.IsUser()
 	}
@@ -591,7 +575,7 @@ func (js *Jobs) Resume(id TaskID, now time.Time) bool {
 	if t == nil || t.State != TaskStuck || js.handed[t.Agent.Pane] != id {
 		return false
 	}
-	t.to(TaskWorking, "", now)
+	t.to(TaskWorking, heard.Text{}, now)
 	return true
 }
 
@@ -612,14 +596,14 @@ func (js *Jobs) Stop(id TaskID, why string, now time.Time) {
 // Finish takes the word of the agent in pane that its task is done or stuck. One that
 // stopped, or was stuck, can still be done. Without a name it is the task that the agent
 // was last handed, unless it is at work on another as well.
-func (js *Jobs) Finish(pane PaneID, name string, state TaskState, report string, now time.Time) (Task, error) {
-	report = CleanAnswer(report)
+func (js *Jobs) Finish(pane PaneID, name string, state TaskState, report heard.Text, now time.Time) (Task, error) {
+	report = report.Trimmed(CleanAnswer)
 	switch {
 	case state != TaskDone && state != TaskStuck:
 		return Task{}, fmt.Errorf("an agent cannot say that its task is %s", state)
-	case report == "" && state == TaskDone:
+	case !report.Any() && state == TaskDone:
 		return Task{}, errors.New("the report is empty: say what you did, and what whoever goes on needs to know")
-	case report == "":
+	case !report.Any():
 		return Task{}, errors.New("say why you are stuck")
 	}
 	own, err := js.meant(pane, name)
@@ -1179,7 +1163,7 @@ func (js *Jobs) Review(pane PaneID, v Verdict, now time.Time) (Task, error) {
 
 // Brief is what floe types into an agent to hand it a task.
 func (js *Jobs) Brief(t Task) string {
-	return js.jobOf(t).brief(t, js, func(first Task) Task { return js.heardBy(t.Agent.Pane, first) })
+	return js.jobOf(t).brief(t, js)
 }
 
 // Reminder is what floe types into an agent that rests with its task open.
@@ -1203,11 +1187,15 @@ func (js *Jobs) ReviewReminder(t Task) string { return t.reviewReminder(js.Scope
 
 // Answered notes that the agent by answered what the agent of a task asked, and reports
 // whether the task is still part of a job, which then keeps that.
-func (js *Jobs) Answered(task TaskID, by Party, q *Question, answers []Answer, now time.Time) bool {
+func (js *Jobs) Answered(task TaskID, by Party, asked heard.Heard[*Question], answers []Answer, now time.Time) bool {
 	j, t := js.find(task)
-	if t == nil || q == nil {
+	if t == nil || !asked.Any() {
 		return false
 	}
-	j.answered(Answered{At: now, Task: t.Name, Asker: t.Agent.Name, By: by.Name, Items: answered(q, answers)})
+	items := []AnsweredItem{{Text: unnamed}}
+	if q, ok := asked.Within(heard.Nowhere); ok {
+		items = answered(q, answers)
+	}
+	j.answered(Answered{At: now, Task: t.Name, Asker: t.Agent.known(), By: by.known(), Items: items})
 	return true
 }

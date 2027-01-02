@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 const (
@@ -536,7 +538,7 @@ func (t *Task) scopeEnded(r TreeResult, out outside, now time.Time) {
 			tip = r.Head
 		}
 		if len(loose) > 0 {
-			t.failed(CheckFailure{Scope: true, How: uncommitted, Output: breaches(loose)}.clean(), now)
+			t.failed(CheckFailure{Scope: true, How: uncommitted, Output: heard.Outside(breaches(loose))}.clean(), now)
 			return
 		}
 		t.unbreached(tip, out, now)
@@ -548,14 +550,14 @@ func (t *Task) scopeEnded(r TreeResult, out outside, now time.Time) {
 		t.Breaches = t.Breaches.plus(found)
 	}
 	if r.Err != "" {
-		failure.How, failure.Output = "as floe could not tell what the task changed", r.Err
+		failure.How, failure.Output = "as floe could not tell what the task changed", heard.Outside(r.Err)
 	} else if treeBranch(r.Branch) != t.Worktree {
 		// What is merged is the branch, whatever is checked out and so on disk.
-		failure.How, failure.Output = offBranch, fmt.Sprintf("the branch %s is not checked out there, but %s", t.Worktree, checkedOut(r.Branch))
+		failure.How, failure.Output = offBranch, heard.Outside(fmt.Sprintf("the branch %s is not checked out there, but %s", t.Worktree, checkedOut(r.Branch)))
 	} else if len(lines) > 0 {
-		failure.How, failure.Output = "as it changed what it may not", breaches(lines)
+		failure.How, failure.Output = "as it changed what it may not", heard.Outside(breaches(lines))
 	} else if len(loose) > 0 {
-		failure.How, failure.Output = uncommitted, breaches(loose)
+		failure.How, failure.Output = uncommitted, heard.Outside(breaches(loose))
 	} else {
 		t.unbreached(r.Head, out, now)
 		return
@@ -605,14 +607,16 @@ func (s Scope) changed(r TreeResult) int {
 
 // failed has a task that is not done after all be tried again, or stop.
 func (t *Task) failed(failure CheckFailure, now time.Time) {
+	// What the work of an agent in a sandbox prints is as much its word as its report.
+	failure.Output = failure.Output.AlsoFrom(t.Report.From())
 	t.Failure = failure
 	switch again := t.tryAgain(); {
 	case !again:
-		t.to(TaskStopped, t.tried(failure.said()), now)
+		t.to(TaskStopped, heard.Outside(t.tried(failure.said())), now)
 	case t.Agent.Pane == 0:
-		t.to(TaskStopped, t.tried(failure.said())+", and the window of its agent is closed", now)
+		t.to(TaskStopped, heard.Outside(t.tried(failure.said())+", and the window of its agent is closed"), now)
 	default:
-		t.to(TaskWorking, "", now)
+		t.to(TaskWorking, heard.Text{}, now)
 		t.Untold = true
 	}
 }
@@ -621,23 +625,24 @@ const offBranch = "as its worktree is not on its branch"
 
 // scopeSetback is setback for a task that changed what it may not.
 func (t Task) scopeSetback(left string, out outside) string {
+	said := strings.ReplaceAll(t.Failure.Output.Or(out.place(t.Agent.Pane), withheld), "\n", "\n> ")
 	if t.Failure.How == offBranch {
 		return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. floe goes by what its branch has, which is what gets merged:
 > %s
 Check %s out again in your worktree, with all of your work on it, then say again that the task is finished, and floe looks again. %s
-%s`, t.Name, t.Failure.How, strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), shellQuote(t.Worktree), left, endings(t.ref()))
+%s`, t.Name, t.Failure.How, said, shellQuote(t.Worktree), left, endings(t.ref()))
 	}
 	if t.Failure.How == uncommitted {
 		return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. Another agent reviews what the branch %s has, which is what gets merged, and these are in no commit:
 > %s
 Commit them, or take out what is no part of the work, then say again that the task is finished. %s
-%s`, t.Name, t.Failure.How, shellQuote(t.Worktree), strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), left, endings(t.ref()))
+%s`, t.Name, t.Failure.How, shellQuote(t.Worktree), said, left, endings(t.ref()))
 	}
 	if !strings.HasPrefix(t.Failure.How, "as it changed") {
 		return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. Before a task is done floe looks at what changed in its worktree, and git said:
 > %s
 Put that right and say again that the task is finished, and floe looks again. %s
-%s`, t.Name, t.Failure.How, strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), left, endings(t.ref()))
+%s`, t.Name, t.Failure.How, said, left, endings(t.ref()))
 	}
 	var may strings.Builder
 	scope := out.Scope(t)
@@ -661,7 +666,7 @@ Put that right and say again that the task is finished, and floe looks again. %s
 	return fmt.Sprintf(`[floe] Your task %q is not done yet: its check failed, %s. Before a task is done floe looks at what changed in its worktree since the commit %s that it began from, committed or not:
 > %s
 %s%s, and remove those that are new: on disk, and in a new commit if you committed them. Then say again that the task is finished, and floe looks again. %s
-%s`, t.Name, t.Failure.How, shortCommit(t.Base), strings.ReplaceAll(t.Failure.Output, "\n", "\n> "), may.String(), back, left, endings(t.ref()))
+%s`, t.Name, t.Failure.How, shortCommit(t.Base), said, may.String(), back, left, endings(t.ref()))
 }
 
 func shortCommit(commit string) string {

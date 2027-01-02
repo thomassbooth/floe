@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/thomassbooth/floe/internal/heard"
 )
 
 // TaskID numbers tasks in the order they were given, for as long as they are kept.
@@ -132,7 +134,7 @@ type Task struct {
 	// FailedTurns counts the turns of its agent that failed since the last that did not,
 	// and TurnFailure is why the last of them did, or "".
 	FailedTurns int
-	TurnFailure string
+	TurnFailure heard.Text
 	// RetryAt is when floe asks its agent to go on after a turn that failed, or zero. The
 	// task is TaskWorking until then.
 	RetryAt time.Time
@@ -158,9 +160,6 @@ type Task struct {
 	AgentSeen    bool
 	AgentStarted time.Time
 	Revivals     int
-	// Sandbox is the one that Report comes from, by the pane where it began, UnknownSandbox, or
-	// 0 for a report from outside of any. Only agents in the same one are typed what it says.
-	Sandbox PaneID
 	// Since is when the task came to its State.
 	Since time.Time
 	// Given is when the task was given.
@@ -169,7 +168,7 @@ type Task struct {
 	Begun time.Time
 	// Report is what the agent said once it was done, also while that is checked, or
 	// stuck, or why the task stopped.
-	Report string
+	Report heard.Text
 	// Reminded is set once the agent was told that the task is still open.
 	Reminded bool
 	// Heard is set once the job's leader knows of its State.
@@ -252,7 +251,7 @@ func (t Task) Progress() string {
 // ErrTaskDropped ends a wait for a task that is no more.
 var ErrTaskDropped = errors.New("the task was dropped")
 
-func (t *Task) to(state TaskState, report string, now time.Time) {
+func (t *Task) to(state TaskState, report heard.Text, now time.Time) {
 	t.State, t.Report, t.Since, t.Tip = state, report, now, ""
 	t.Heard, t.Reminded, t.Untold, t.CheckID, t.Scoping, t.Checked, t.RetryAt = false, false, false, 0, false, false, time.Time{}
 	t.Round, t.Committed, t.Failing, t.Pending, t.ReviewBegan = ReviewRound{}, false, false, CheckFailure{}, time.Time{}
@@ -288,8 +287,8 @@ func (t *Task) restore(out outside, now time.Time) {
 	t.lookAgain(out, now)
 	if t.Agent.Pane == 0 && t.Recovery == CutOff {
 		why := "floe was restarted, and its agent's window did not come back"
-		if t.State == TaskStuck && t.Sandbox == 0 {
-			why += ". It was stuck: " + t.Report
+		if said, ok := t.Report.Within(heard.Nowhere); ok && t.State == TaskStuck {
+			why += ". It was stuck: " + said
 		}
 		t.stop(why, now)
 	}
@@ -315,7 +314,7 @@ func (t *Task) lookAgain(out outside, now time.Time) {
 
 // begin says that the agent was handed the task.
 func (t *Task) begin(now time.Time) {
-	t.to(TaskWorking, "", now)
+	t.to(TaskWorking, heard.Text{}, now)
 	t.Begun, t.Revivals = now, 0
 }
 
@@ -331,7 +330,7 @@ func (t *Task) stop(why string, now time.Time) {
 		why = sentence(why) + "Before that, " + t.tried(t.Failure.said())
 	}
 	cut := t.Recovery == CutOff || t.Recovery == AgentAnew
-	t.to(TaskStopped, CleanAnswer(why), now)
+	t.to(TaskStopped, heard.Outside(CleanAnswer(why)), now)
 	if cut {
 		t.Recovery = GivenUp
 	}
@@ -339,8 +338,8 @@ func (t *Task) stop(why string, now time.Time) {
 
 // finish takes the word of its agent that the task is done, which what it changed and its
 // check have yet to bear out if it has a scope or a check, or that it is stuck.
-func (t *Task) finish(state TaskState, report string, out outside, now time.Time) {
-	t.FailedTurns, t.TurnFailure, t.Revivals = 0, "", 0
+func (t *Task) finish(state TaskState, report heard.Text, out outside, now time.Time) {
+	t.FailedTurns, t.TurnFailure, t.Revivals = 0, heard.Text{}, 0
 	if scoped := t.scoped(out); state == TaskDone && (scoped || t.Check != "") {
 		t.to(TaskChecking, report, now)
 		t.CheckID, t.Scoping = out.newCheck(), scoped
