@@ -120,3 +120,24 @@ func layoutOf(fsb, dir string) (layout, error) {
 	}
 	return l, nil
 }
+
+// ProjectOf returns what the fsb that program names, or else the one on PATH, says of the
+// project of a folder: the root that it works at, whether that is a checkout of a
+// repository of its own, and whether its home is there, as it is once something has run
+// in a sandbox in the project.
+func ProjectOf(program, dir string) (root string, repository, ran, ok bool) {
+	fsb, err := locate(program)
+	if err != nil {
+		return "", false, false, false
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", false, false, false
+	}
+	l, err := layoutOf(fsb, real)
+	if err != nil {
+		return "", false, false, false
+	}
+	info, err := os.Stat(l.home)
+	return l.root, slices.Contains(l.writes, filepath.Join(l.main, ".git")), err == nil && info.IsDir(), true
+}

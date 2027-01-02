@@ -74,7 +74,7 @@ func TestTheTimeToApplyAJobBeginsOnceItsChecksBeforeTheWorkAreOver(t *testing.T)
 		synctest.Test(t, func(t *testing.T) {
 			conn := &serverConn{client: server}
 			checks := func() Checks { return &slowChecks{takes: 2 * applyTimeout, ended: make(chan struct{}, 1)} }
-			err = conn.apply(domain.ApplyJob{Spec: spec, Dir: dir}, jobSource{file: "export.yaml"}, checks, nil, nil)
+			err = conn.apply(domain.ApplyJob{Spec: spec, Dir: dir}, jobSource{file: "export.yaml"}, checks, nil, nil, nil)
 		})
 	})
 	if err != nil || server.applied != 1 || !strings.Contains(out, `The job "export" has begun.`) {

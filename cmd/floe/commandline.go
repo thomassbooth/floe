@@ -35,31 +35,34 @@ func commandLine() *cli.App {
 		Release:     release(),
 		Checks:      func() cli.Checks { return newChecks() },
 		SandboxHome: sandboxHome,
+		SandboxProject: func(dir string) (cli.SandboxProject, bool) {
+			root, repository, ran, ok := sandbox.ProjectOf(sandboxProgram(), dir)
+			return cli.SandboxProject{Root: root, Repository: repository, Ran: ran}, ok
+		},
 	})
 }
 
 var _ cli.GateServer = (*remote.GateClient)(nil)
 
+// sandboxProgram is the fsb that the user's settings name, or "" for the one on PATH.
+func sandboxProgram() string {
+	if path, err := settings.ConfigPath(); err == nil {
+		conf, _ := settings.ReadConfig(path)
+		return conf.SandboxProgram
+	}
+	return ""
+}
+
 // sandboxHome is where the user's fsb keeps its files for the project of a folder, if
 // anything has run in a sandbox there.
 func sandboxHome(dir string) (string, bool) {
-	program := ""
-	if path, err := settings.ConfigPath(); err == nil {
-		conf, _ := settings.ReadConfig(path)
-		program = conf.SandboxProgram
-	}
-	return sandbox.Home(program, dir)
+	return sandbox.Home(sandboxProgram(), dir)
 }
 
 // repositoryOf is what the user's fsb says of a folder as a checkout of a repository, which
 // is all that floe's git for a sandbox goes by.
 func repositoryOf(dir string) (worktree.Held, error) {
-	program := ""
-	if path, err := settings.ConfigPath(); err == nil {
-		conf, _ := settings.ReadConfig(path)
-		program = conf.SandboxProgram
-	}
-	r, err := sandbox.RepositoryOf(program, dir)
+	r, err := sandbox.RepositoryOf(sandboxProgram(), dir)
 	return worktree.Held{Root: r.Root, Common: r.Common, GitDir: r.GitDir}, err
 }
 

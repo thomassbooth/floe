@@ -31,6 +31,14 @@ type Server interface {
 	Close()
 }
 
+// SandboxProject is what the program for sandboxes says of the project of a folder: the
+// folder that it works at, whether that is a checkout of a repository of its own, and
+// whether anything has run in a sandbox there.
+type SandboxProject struct {
+	Root            string
+	Repository, Ran bool
+}
+
 // GateServer is a Server as it can be reached from inside a sandbox.
 type GateServer interface {
 	Server
@@ -93,6 +101,9 @@ type Options struct {
 	// SandboxHome returns where the sandbox keeps its files for the project of a folder, if
 	// anything has run in a sandbox there. Without it nothing is said of that.
 	SandboxHome func(dir string) (string, bool)
+	// SandboxProject returns what the sandbox says of the project of a folder, if it says
+	// anything. Without it floe goes by git alone for where a project begins.
+	SandboxProject func(dir string) (SandboxProject, bool)
 	// Guests returns what of fsb's own options lets a sandbox that the user starts by hand
 	// in a window reach floe. Without it nothing is said or changed of them.
 	Guests func() (GuestOptions, error)
