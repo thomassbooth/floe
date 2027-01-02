@@ -196,6 +196,11 @@ func (s *Service) handle(req request) {
 				s.applyJob(c, reply)
 			})
 			return
+		case domain.PlantTree:
+			s.agentRequest("making a worktree", req, func(reply func(domain.Result)) {
+				s.plantTree(c, reply)
+			})
+			return
 		case domain.ShowTask:
 			// It can wait until the task is over, as one for a job can.
 			s.agentRequest("showing a task", req, func(reply func(domain.Result)) {

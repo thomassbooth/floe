@@ -53,6 +53,18 @@ func TestOnlyTheRepositoryAtTheRootOfAProjectIsOneForASandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Something has run in a sandbox in the plain folder, and a repository is in it since.
+	of, err := projectOf(fsb, at("plain"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{of.home, at("plain", "made")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git(at("plain", "made"), "init", "-q")
+
 	for dir, want := range map[string]Repository{
 		at("repo"): {Root: at("repo"), Common: at("repo", ".git"), GitDir: at("repo", ".git")},
 		at("tree"): {Root: at("tree"), Common: at("repo", ".git"), GitDir: at("repo", ".git", "worktrees", "tree")},
@@ -65,6 +77,7 @@ func TestOnlyTheRepositoryAtTheRootOfAProjectIsOneForASandbox(t *testing.T) {
 		at("repo", "sub"):    "the root of its project",
 		at("plain"):          "a plain folder",
 		at("repo", "nested"): "lies in the repository in " + at("repo"),
+		at("plain", "made"):  "programs have run in a sandbox",
 		at("repo", "module"): "",
 		at("repo", "file"):   "a plain folder",
 		at("repo", "common"): "",

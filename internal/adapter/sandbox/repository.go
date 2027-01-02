@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -26,7 +27,7 @@ const whatToDo = "Apply the job at the root of its project, or leave out worktre
 // the project's .git only where fsb has found it to be a repository that leads nowhere else.
 // So this goes by the lines root, project, home and write, and refuses all that does not fit:
 // a folder below the root, one that fsb takes for a plain folder, and a repository that lies
-// in another.
+// in another or in a folder that a sandbox has worked in.
 func RepositoryOf(program, dir string) (Repository, error) {
 	fsb, err := locate(program)
 	if err != nil {
@@ -72,6 +73,11 @@ func RepositoryOf(program, dir string) (Repository, error) {
 		if err == nil && inFolder(o.root, l.main) {
 			if slices.Contains(o.writes, filepath.Join(o.main, ".git")) {
 				return refuse(fmt.Sprintf("it lies in the repository in %s, and floe works only in the one at the root of a project", o.root))
+			}
+			// As for a job that would run outside: what ran in a sandbox there can have
+			// made the repository, with a config and hooks of its choice.
+			if info, err := os.Stat(o.home); err == nil && info.IsDir() {
+				return refuse(fmt.Sprintf("it lies in %s, where programs have run in a sandbox and can have made it", o.root))
 			}
 			next = filepath.Dir(o.root)
 		}

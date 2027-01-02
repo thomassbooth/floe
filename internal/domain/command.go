@@ -138,6 +138,32 @@ type Result struct {
 	// Made answers ApplyJob with the worktrees that floe made for the tasks of a job in a
 	// sandbox, as only it makes those.
 	Made []MadeTree
+	// Tree answers PlantTree.
+	Tree *Planted
+}
+
+// PlantTree settles whether a window that is to open in a worktree of Branch, of the
+// repository in Dir, will be in a sandbox, before anything is made for it. If it will,
+// the server makes the worktree, as only it makes those for a sandbox. With Unmake it
+// removes the one that it made in Made again, and the branch if that was new.
+type PlantTree struct {
+	Dir, Branch string
+	// Sandbox and Agent are those of the CreateWindow that follows.
+	Sandbox SandboxChoice
+	Agent   bool
+
+	Unmake    bool
+	Made      string
+	NewBranch bool
+}
+
+// Planted says what came of a PlantTree. Unless Boxed, the window will be in no sandbox
+// and nothing was made: its worktree is whoever asked to make. Else the worktree is in
+// Path, and Created if it was not there before.
+type Planted struct {
+	Boxed              bool
+	Path               string
+	Created, NewBranch bool
 }
 
 // MadeTree is a git worktree that floe made for a task.
@@ -708,6 +734,7 @@ func (AnswerAgent) command()      {}
 func (AnswerPassed) command()     {}
 func (GiveTask) command()         {}
 func (ApplyJob) command()         {}
+func (PlantTree) command()        {}
 func (EndTask) command()          {}
 func (ReviewTask) command()       {}
 func (ShowTask) command()         {}

@@ -219,8 +219,9 @@ Which repository that is floe does not find out from the folder. It asks fsb, wi
 the repository that fsb reports for the root of the project: a `.git` file, a link or a `commondir` in a folder can be
 the work of what ran in a sandbox, and lead to another repository of yours. So a job in a sandbox gets a worktree, a
 branch or a reviewer's checkout only if the folder that you apply it in is the root of its project and fsb takes that
-for a repository of its own. In a folder below the root, in one that fsb takes for a plain folder, and in a repository
-that lies in another, a submodule included, floe refuses and says why: apply the job at the root of its project, or
+for a repository of its own. In a folder below the root, in one that fsb takes for a plain folder, in a repository
+that lies in another, a submodule included, and in one that lies in a folder where programs have run in a sandbox,
+floe refuses and says why: apply the job at the root of its project, or
 leave out `worktree` and `review`. In the repository itself floe writes through no link, be it in the place of its
 worktrees, its branches or a folder of them. Nor does it look into a submodule that an agent fetches in its worktree,
 or into a repository that it makes there and commits as one: the files in it count as work that is not committed.
